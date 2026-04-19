@@ -259,6 +259,10 @@ final class LiveVehiclesViewModel: ObservableObject {
         }
     }
     
+    /// Nombre max de retries automatiques pour le chargement initial
+    private static let maxRetries = 1
+    private static let retryDelay: UInt64 = 2_000_000_000 // 2s
+    
     func loadVehicles() async {
         guard !isLoading else { return }
         
@@ -270,26 +274,45 @@ final class LiveVehiclesViewModel: ObservableObject {
             isLoading = false
         }
         
-        do {
-            let fetchedVehicles = try await SIRILiteService.shared.fetchVehiclePositions()
+        var lastError: Error?
+        let attempts = isInitialLoadComplete ? 1 : (Self.maxRetries + 1)
+        
+        for attempt in 1...attempts {
+            do {
+                let fetchedVehicles = try await SIRILiteService.shared.fetchVehiclePositions()
+                
+                updateAnimatedVehicles(with: fetchedVehicles)
+                
+                vehicles = fetchedVehicles
+                lastUpdate = Date()
+                error = nil
+                isInitialLoadComplete = true
+                
+                // Mettre à jour les véhicules filtrés et clusters
+                updateFilteredVehicles()
+                // Forcer la mise à jour des clusters pour actualiser leur position quand les véhicules bougent
+                updateClustersIfNeeded(force: shouldShowClusters)
+                return
+            } catch let siriError as SIRIError {
+                lastError = siriError
+                print("⚠️ Erreur SIRI tentative \(attempt)/\(attempts): \(siriError.errorDescription ?? "inconnue")")
+            } catch {
+                lastError = error
+                print("⚠️ Erreur véhicules tentative \(attempt)/\(attempts): \(error.localizedDescription)")
+            }
             
-            updateAnimatedVehicles(with: fetchedVehicles)
-            
-            vehicles = fetchedVehicles
-            lastUpdate = Date()
-            error = nil
-            isInitialLoadComplete = true
-            
-            // Mettre à jour les véhicules filtrés et clusters
-            updateFilteredVehicles()
-            // Forcer la mise à jour des clusters pour actualiser leur position quand les véhicules bougent
-            updateClustersIfNeeded(force: shouldShowClusters)
-        } catch let siriError as SIRIError {
+            // Retry avec délai seulement si ce n'est pas la dernière tentative
+            if attempt < attempts {
+                print("🔄 Retry véhicules dans 2s...")
+                try? await Task.sleep(nanoseconds: Self.retryDelay)
+            }
+        }
+        
+        // Toutes les tentatives ont échoué
+        if let siriError = lastError as? SIRIError {
             self.error = siriError.errorDescription
-            print("⚠️ Erreur SIRI (non-bloquante): \(siriError.errorDescription ?? "inconnue")")
-        } catch {
-            self.error = error.localizedDescription
-            print("⚠️ Erreur véhicules (non-bloquante): \(error.localizedDescription)")
+        } else {
+            self.error = lastError?.localizedDescription
         }
     }
     

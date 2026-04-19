@@ -145,6 +145,10 @@ final class AlertViewModel: ObservableObject {
         alerts.filter { $0.ligneCom == line.ligneCom || $0.ligneCli == line.ligneCli }
     }
     
+    /// Nombre max de retries automatiques pour le chargement initial
+    private static let maxRetries = 1
+    private static let retryDelay: UInt64 = 2_000_000_000 // 2s
+    
     func loadAlerts() async {
         guard !isLoading else { return }
         
@@ -152,21 +156,38 @@ final class AlertViewModel: ObservableObject {
         error = nil
         defer { isLoading = false }
         
-        do {
-            let fetchedAlerts = try await TCLAPIService.shared.fetchAlerts()
-            alerts = fetchedAlerts
-            lastUpdate = Date()
+        let isFirstLoad = lastUpdate == nil
+        let attempts = isFirstLoad ? (Self.maxRetries + 1) : 1
+        var lastError: Error?
+        
+        for attempt in 1...attempts {
+            do {
+                let fetchedAlerts = try await TCLAPIService.shared.fetchAlerts()
+                alerts = fetchedAlerts
+                lastUpdate = Date()
+                error = nil
+                
+                extractLinesFromAlerts(fetchedAlerts)
+                
+                // Traiter les nouvelles alertes pour les notifications
+                NotificationService.shared.processNewAlerts(fetchedAlerts, subscriptionService: subscriptionService)
+                
+                print("✅ AlertViewModel: \(fetchedAlerts.count) alertes chargées depuis l'API")
+                return
+            } catch {
+                lastError = error
+                print("⚠️ Erreur alertes tentative \(attempt)/\(attempts): \(error.localizedDescription)")
+            }
             
-            extractLinesFromAlerts(fetchedAlerts)
-            
-            // Traiter les nouvelles alertes pour les notifications
-            NotificationService.shared.processNewAlerts(fetchedAlerts, subscriptionService: subscriptionService)
-            
-            print("✅ AlertViewModel: \(fetchedAlerts.count) alertes chargées depuis l'API")
-        } catch {
-            self.error = error.localizedDescription
-            print("⚠️ Erreur alertes (non-bloquante): \(error.localizedDescription)")
+            // Retry avec délai seulement si ce n'est pas la dernière tentative
+            if attempt < attempts {
+                print("🔄 Retry alertes dans 2s...")
+                try? await Task.sleep(nanoseconds: Self.retryDelay)
+            }
         }
+        
+        // Toutes les tentatives ont échoué
+        self.error = lastError?.localizedDescription
     }
     
     private func extractLinesFromAlerts(_ alerts: [TCLAlert]) {
