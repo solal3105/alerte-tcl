@@ -76,6 +76,23 @@ test("une alerte sans précision d'heure garde la période publiée", () => {
   assert.deepEqual(fenetres, [{ debut: "2026-11-23 04:30:00", fin: "2026-11-24 01:30:00" }]);
 });
 
+test("des jours cités comme ceux où la ligne circule normalement sont retirés de la coupure", () => {
+  // Alerte du métro D publiée le 30 novembre 2026 : les 7 et 8 décembre ne sont pas les seuls jours coupés.
+  const { fenetres, contradiction } = lireCalendrier({
+    titre: "Travaux modernisation ligne D - Du 30/11 au 15/12",
+    message: "En raison de travaux de modernisation, du 30 novembre au 15 décembre, les lundis et mardis à partir de 21h20 environ, la ligne D circule uniquement de Gare de Vaise à Vieux-Lyon Cathédrale Saint-Jean. Derniers départs complets de la ligne : De Gare de Vénissieux vers Gare de Vaise : 21h20 De Gare de Vaise vers Gare de Vénissieux : 21h32Plus d'information en cliquant ici. Les 7 et 8 décembre, à l'occasion de la Fête des Lumières, la ligne circule normalement.",
+    debut: "2026-11-30 21:20:00",
+    fin: "2026-12-16 01:30:00",
+  });
+  assert.equal(contradiction, false);
+  assert.deepEqual(fenetres, [
+    { debut: "2026-11-30 21:20:00", fin: "2026-12-01 01:30:00" },
+    { debut: "2026-12-01 21:20:00", fin: "2026-12-02 01:30:00" },
+    { debut: "2026-12-14 21:20:00", fin: "2026-12-15 01:30:00" },
+    { debut: "2026-12-15 21:20:00", fin: "2026-12-16 01:30:00" },
+  ]);
+});
+
 test("deux publications qui ne diffèrent que par l'heure ont le même contenu", () => {
   assert.ok(memeContenu(publie, { ...publie, genere: "2026-11-22T11:00:00.000Z" }));
   assert.ok(!memeContenu(publie, { ...publie, coupures: publie.coupures.slice(1) }));
