@@ -1,0 +1,71 @@
+diff --git a/AlerteTCL/Views/LiveMapView.swift b/AlerteTCL/Views/LiveMapView.swift
+index 2a2f64f..902644c 100644
+--- a/AlerteTCL/Views/LiveMapView.swift
++++ b/AlerteTCL/Views/LiveMapView.swift
+@@ -128,6 +128,16 @@ struct LiveMapView: View {
+         }
+         .onAppear {
+             #if DEBUG
++            // Captures des maquettes (temporaire) : cadrage imposé par les arguments de lancement.
++            if let lat = UserDefaults.standard.string(forKey: "capture.lat").flatMap(Double.init),
++               let lon = UserDefaults.standard.string(forKey: "capture.lon").flatMap(Double.init),
++               let span = UserDefaults.standard.string(forKey: "capture.span").flatMap(Double.init) {
++                mapRegion = MKCoordinateRegion(
++                    center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
++                    span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
++                )
++                hasSetInitialLocation = true
++            }
+             // Mode démo : cadrer la scène simulée et ouvrir la fiche du cas demandé.
+             if DemoShowcase.isActive {
+                 // En portrait MapKit élargit le latitudeDelta pour respecter le ratio :
+@@ -418,6 +428,7 @@ struct LiveMapView: View {
+                 }
+                 .padding(.trailing, 24)
+                 .padding(.bottom, 24)
++                .opacity(UserDefaults.standard.bool(forKey: "capture.bare") ? 0 : 1)
+             }
+         }
+     }
+diff --git a/AlerteTCL/Views/NetworkCutsMapLayer.swift b/AlerteTCL/Views/NetworkCutsMapLayer.swift
+index 4a127bf..dc0fad8 100644
+--- a/AlerteTCL/Views/NetworkCutsMapLayer.swift
++++ b/AlerteTCL/Views/NetworkCutsMapLayer.swift
+@@ -82,7 +82,7 @@ final class NetworkCutsMapLayer {
+                 : mapCut.traces.map { $0.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) } }
+             let overlays = mapCut.traces.isEmpty && !mapCut.greysLine ? [] : Self.polylines(for: mapCut, traces: traces)
+             mapView.addOverlays(overlays, level: .aboveLabels)
+-            let annotation = Self.anchor(of: mapCut, traces: traces).map { CutAnnotation(mapCut: mapCut, coordinate: $0) }
++            let annotation = UserDefaults.standard.bool(forKey: "capture.noPastille") ? nil : Self.anchor(of: mapCut, traces: traces).map { CutAnnotation(mapCut: mapCut, coordinate: $0) }
+             if let annotation { mapView.addAnnotation(annotation) }
+             drawn[key] = Drawn(overlays: overlays, annotation: annotation)
+         }
+diff --git a/AlerteTCL/Views/ParkingMapView.swift b/AlerteTCL/Views/ParkingMapView.swift
+index e04e314..769e0b8 100644
+--- a/AlerteTCL/Views/ParkingMapView.swift
++++ b/AlerteTCL/Views/ParkingMapView.swift
+@@ -60,6 +60,16 @@ struct ParkingMapView: View {
+         }
+         .onAppear {
+             #if DEBUG
++            // Captures des maquettes (temporaire) : cadrage imposé par les arguments de lancement.
++            if let lat = UserDefaults.standard.string(forKey: "capture.lat").flatMap(Double.init),
++               let lon = UserDefaults.standard.string(forKey: "capture.lon").flatMap(Double.init),
++               let span = UserDefaults.standard.string(forKey: "capture.span").flatMap(Double.init) {
++                mapCameraPosition = .region(MKCoordinateRegion(
++                    center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
++                    span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
++                ))
++                hasSetInitialLocation = true
++            }
+             // Mode démo « velov… » : la carte est centrée sur la scène place Bellecour, puis la fiche
+             // d'une station s'ouvre pour « velov-station ».
+             if let demo = DemoShowcase.current, demo.hasPrefix("velov") {
+@@ -316,6 +326,7 @@ struct ParkingMapView: View {
+         }
+         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.isLoadingInBackground)
+         .animation(.default, value: viewModel.velovForecastAvailable)
++        .opacity(UserDefaults.standard.bool(forKey: "capture.bare") ? 0 : 1)
+     }
+ }
+ 

@@ -21,6 +21,7 @@ env:
 
 jobs:
   android:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -69,7 +70,7 @@ jobs:
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Captures
-        run: bash .github/ecrans/ios.sh
+        run: bash .github/ecrans/ios2.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,19 +86,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: .github/ecrans/shots
+          path: .github/ecrans/shots2
       - name: Relever les données du relais
         run: |
-          mkdir -p .github/ecrans/shots/donnees
+          mkdir -p .github/ecrans/shots2/donnees
           for p in coupures alerts velov horaires/index.json line-mapping; do
             f=$(echo "$p" | tr '/' '-')
-            curl -s --max-time 60 "https://tcl-proxy.solalgendrin.workers.dev/$p" -o ".github/ecrans/shots/donnees/$f.json" || true
+            curl -s --max-time 60 "https://tcl-proxy.solalgendrin.workers.dev/$p" -o ".github/ecrans/shots2/donnees/$f.json" || true
           done
-          ls -la .github/ecrans/shots/donnees
+          ls -la .github/ecrans/shots2/donnees
       - name: Déposer les captures sur la branche
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add -f .github/ecrans/shots
-          git commit -m "Captures de l'appli actuelle (temporaire)"
+          git add -f .github/ecrans/shots2
+          git commit -m "Captures de l'appli actuelle, deuxième série (temporaire)"
           git push origin HEAD:${{ github.ref_name }}
