@@ -354,6 +354,9 @@ const NOM_JOUR = `(?:${Object.keys(JOURS).join("|")})s?`;
 const NUMERO = "\\d{1,2}(?:er)?";
 // « les 1, 2, 3 et 11 novembre », « le mercredi 11 novembre 2026 », « sauf 7 et 8 décembre ».
 const RE_DATES = new RegExp(`\\b(les?|sauf(?: les?)?)\\s+(?:${NOM_JOUR}\\s+)?((?:${NUMERO}\\s*(?:,|et)\\s*)*${NUMERO})\\s+(${Object.keys(MOIS).join("|")})(?:\\s+(\\d{4}))?`, "g");
+// « Les 7 et 8 décembre, la ligne circule normalement » : des jours cités comme exceptions, pas comme
+// les seuls jours de la coupure.
+const RE_SERVICE_NORMAL = /\b(?:circule\w* normalement|fonctionne\w* normalement|(?:trafic|service|circulation) normal|pas de (?:travaux|coupure|fermeture))/;
 // « Depuis le 1er septembre » ou « à compter du » donnent le début de la période, pas une date isolée.
 const RE_AVANT_DEBUT = /\b(?:depuis|partir|compter|des)\s*$/;
 // « les lundis et mardis », mais pas « les dimanches 1er et 29 novembre », lu comme des dates.
@@ -376,23 +379,27 @@ export function lireCalendrier(a) {
   if (!a.debut || !a.fin) return { fenetres: publiee, precis: false, restreint: false };
   // Les phrases sur les bus relais ou sur des départs précis ont leurs propres heures (« un départ
   // toutes les 12 minutes de 4h28 à 12h05 », « sur le trajet de 11h20 les mercredis ») : on les écarte.
-  const t = `${a.titre || ""}. ${a.message || ""}`
+  const phrases = `${a.titre || ""}. ${a.message || ""}`
     .split(/(?<=[.!?:;·•])\s*|\s+-\s+|(?<=[a-zà-ÿ0-9])(?=[A-ZÀ-Ý][a-zà-ÿ])/)
     .map((p) => sansAccents(p).replace(/\s+/g, " "))
-    .filter((p) => !/bus relais|navette|depart|trajet/.test(p))
-    .join(" ");
+    .filter((p) => !/bus relais|navette|depart|trajet/.test(p));
+  const t = phrases.join(" ");
   const premier = jourDeService(a.debut), dernier = jourDeService(a.fin);
   const annees = [...new Set([premier.slice(0, 4), dernier.slice(0, 4)])];
 
   const dates = new Set(), sauf = new Set();
   let citees = 0;
-  for (const m of t.matchAll(RE_DATES)) {
-    if (RE_AVANT_DEBUT.test(t.slice(Math.max(0, m.index - 12), m.index))) continue;
-    for (const n of m[2].split(/\s*(?:,|et)\s*/)) {
-      const mmjj = `${String(MOIS[m[3]]).padStart(2, "0")}-${String(parseInt(n, 10)).padStart(2, "0")}`;
-      const j = (m[4] ? [m[4]] : annees).map((y) => `${y}-${mmjj}`).find((j) => j >= premier && j <= dernier);
-      if (!m[1].startsWith("sauf")) citees++;
-      if (j) (m[1].startsWith("sauf") ? sauf : dates).add(j);
+  for (const p of phrases) {
+    const normal = RE_SERVICE_NORMAL.test(p);
+    for (const m of p.matchAll(RE_DATES)) {
+      if (RE_AVANT_DEBUT.test(p.slice(Math.max(0, m.index - 12), m.index))) continue;
+      const exception = normal || m[1].startsWith("sauf");
+      for (const n of m[2].split(/\s*(?:,|et)\s*/)) {
+        const mmjj = `${String(MOIS[m[3]]).padStart(2, "0")}-${String(parseInt(n, 10)).padStart(2, "0")}`;
+        const j = (m[4] ? [m[4]] : annees).map((y) => `${y}-${mmjj}`).find((j) => j >= premier && j <= dernier);
+        if (!exception) citees++;
+        if (j) (exception ? sauf : dates).add(j);
+      }
     }
   }
   const jours = new Set();
