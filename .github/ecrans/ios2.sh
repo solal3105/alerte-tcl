@@ -36,7 +36,7 @@ mode() { xcrun simctl ui "$UDID" appearance "$1"; sleep 6; }
 both() { shot "$1-clair"; mode dark; shot "$1-sombre"; mode light; }
 flow() {
   { printf 'appId: %s\n---\n' "$BUNDLE"; cat; } > /tmp/flow.yaml
-  timeout 120 maestro test /tmp/flow.yaml || echo "::warning::Maestro a échoué"
+  maestro test /tmp/flow.yaml || echo "::warning::Maestro a échoué"
   sleep 3
 }
 # scene <nom> <lat> <lon> <span> [pastilles: YES|NO]
@@ -46,6 +46,8 @@ scene() {
   both "$1"
 }
 
+# Troisième passage : les cartes Transport sont déjà faites, seuls Vélo'v et l'appli d'avant manquent.
+if [ -n "${CARTES:-}" ]; then
 # Métro C à Croix-Rousse et Caluire, au zoom des arrêts : tel quel, puis sans pastille.
 scene m1-croix-rousse 45.7790 4.8335 0.026 NO
 scene m1-croix-rousse-nu 45.7790 4.8335 0.026 YES
@@ -54,6 +56,7 @@ scene m2-presquile 45.7615 4.8345 0.016 NO
 scene m2-presquile-nu 45.7615 4.8345 0.016 YES
 # Tout Lyon, sans pastille.
 scene m3-lyon-nu 45.7600 4.8450 0.12 YES
+fi
 
 # Cartes Vélo'v sans les commandes : entre Croix-Rousse et Part-Dieu (itinéraire), puis place Bellecour.
 velov() {
@@ -76,8 +79,10 @@ velov v2-velov-bellecour 45.7590 4.8330 0.012
 ouvrir() {
   xcrun simctl openurl "$UDID" "$1"
   sleep 3
+  # La boîte « Open in Lyon Pocket? » du système : bouton « Open » toujours au même endroit.
   flow <<'Y'
-- tapOn: "Open"
+- tapOn:
+    point: "66%, 54%"
 Y
   sleep 8
 }
