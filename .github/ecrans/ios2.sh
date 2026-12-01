@@ -78,7 +78,7 @@ Y
   sleep 30
   both "$1"
 }
-velov v1-velov-trajet 45.7680 4.8460 0.045
+# Trajet : déjà capturé au sixième passage.
 # Bellecour : déjà capturée au quatrième passage.
 
 # Avant : la carte Vélo'v telle qu'elle est, de jour (stations et panneau du curseur), puis la fiche d'une station.
@@ -93,17 +93,8 @@ Y
   sleep 8
 }
 launch -capture.lat 45.7590 -capture.lon 4.8330 -capture.span 0.012
-sleep 25
-flow <<'Y'
-- extendedWaitUntil:
-    visible: "Autour de moi"
-    timeout: 60000
-- tapOn: "Autour de moi"
-- extendedWaitUntil:
-    visible: "Stations V.lo.v"
-    timeout: 30000
-- tapOn: "Stations V.lo.v"
-Y
+sleep 30
+ouvrir "alertetcl://velov/0"
 sleep 30
 both a3-velov-carte
 flow <<'Y'
@@ -113,7 +104,4 @@ flow <<'Y'
 Y
 sleep 4
 both a3-velov-carte-plus-tard
-ouvrir "alertetcl://velov/2024"
-sleep 6
-both a4-velov-fiche
 ls -la shots
