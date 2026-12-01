@@ -46,7 +46,7 @@ scene() {
   both "$1"
 }
 
-# Quatrième passage : seules les cartes Vélo'v nues manquent (la boîte « serveurs au repos » est masquée).
+# Cinquième passage : seule la carte Vélo'v du trajet manque (la boîte « serveurs au repos » est masquée).
 if [ -n "${CARTES:-}" ]; then
 # Métro C à Croix-Rousse et Caluire, au zoom des arrêts : tel quel, puis sans pastille.
 scene m1-croix-rousse 45.7790 4.8335 0.026 NO
@@ -63,17 +63,23 @@ velov() {
   launch -capture.lat "$2" -capture.lon "$3" -capture.span "$4" -capture.bare YES
   sleep 25
   flow <<'Y'
+- extendedWaitUntil:
+    visible: "Autour de moi"
+    timeout: 60000
 - tapOn: "Autour de moi"
-Y
-  sleep 4
-  flow <<'Y'
+- extendedWaitUntil:
+    visible: "Stations V.lo.v"
+    timeout: 30000
 - tapOn: "Stations V.lo.v"
+- extendedWaitUntil:
+    visible: "Stations V.lo.v"
+    timeout: 30000
 Y
   sleep 30
   both "$1"
 }
 velov v1-velov-trajet 45.7680 4.8460 0.045
-velov v2-velov-bellecour 45.7590 4.8330 0.012
+# Bellecour : déjà capturée au quatrième passage.
 
 # Avant (feuille Trafic, carte et fiche Vélo'v) : déjà capturé au troisième passage.
 if [ -n "${AVANT:-}" ]; then
