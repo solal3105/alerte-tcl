@@ -81,7 +81,9 @@ struct LiveMapView: View {
             )
             .ignoresSafeArea()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            
+
+            MapBottomFade()
+
             overlayControls
         }
         .sheet(item: $selectedVehicle) { vehicle in

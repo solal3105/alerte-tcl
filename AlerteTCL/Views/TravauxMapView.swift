@@ -28,6 +28,7 @@ struct TravauxMapView: View {
     var body: some View {
         ZStack {
             mapContent
+            MapBottomFade()
             overlayControls
         }
         .sheet(item: $selectedTravaux) { travaux in

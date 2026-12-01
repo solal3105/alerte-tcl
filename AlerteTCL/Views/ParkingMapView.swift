@@ -3,32 +3,26 @@ import MapKit
 import CoreLocation
 import Shared
 
-/// Carte d'un jeu de stationnement (`parkingType`), ouverte depuis l'accueil de l'onglet Ville.
+/// Carte d'un jeu de stationnement (`parkingType`), ouverte depuis l'accueil de l'onglet « Autour de moi ».
+/// Les Vélo'v ont leur onglet (`VelovMapView`).
 struct ParkingMapView: View {
     @StateObject private var viewModel: ParkingViewModel
     let parkingType: ParkingType
     @ObservedObject private var locationService = LocationService.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedParking: Parking?
-    @State private var selectedVelovStation: VelovStation?
-    /// Lien vers un parking ou une station reçu avant que les données soient chargées, résolu dès leur arrivée.
+    /// Lien vers un parking reçu avant que les données soient chargées, résolu dès leur arrivée.
     @State private var pendingParkingId: String?
-    @State private var pendingVelovId: Int?
     @State private var mapCameraPosition: MapCameraPosition = .region(
         MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659),
             span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
         )
     )
-    @State private var currentSpan: MKCoordinateSpan = MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
-    /// Niveau de zoom sur la grille partagée `MapStyle`, le même que sur Android.
-    @State private var mapZoom: Double = 0
     @State private var hasSetInitialLocation = false
     @State private var isSatellite = false
     @State private var showFilters = false
     @State private var transitLines: [TransitLine] = []
-    /// Hauteur du panneau de prévision Vélo'v : la carte garde ses mentions et son centre au-dessus de lui.
-    @State private var forecastPanelHeight: CGFloat = 0
     @Binding var link: WidgetLink?
 
     init(parkingType: ParkingType, link: Binding<WidgetLink?>) {
@@ -40,17 +34,12 @@ struct ParkingMapView: View {
     var body: some View {
         ZStack {
             mapContent
+            MapBottomFade()
             overlayControls
         }
         .sheet(item: $selectedParking) { parking in
             ParkingDetailSheet(parking: parking, viewModel: viewModel)
                 .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $selectedVelovStation) { station in
-            // Avec une prévision, la fiche s'ouvre en grand : le graphique des 24 heures en est le centre.
-            VelovStationSheet(station: station, viewModel: viewModel)
-                .presentationDetents(viewModel.velovForecastAvailable ? [.large] : [.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showFilters) {
@@ -59,21 +48,6 @@ struct ParkingMapView: View {
                 .presentationDragIndicator(.visible)
         }
         .onAppear {
-            #if DEBUG
-            // Mode démo « velov… » : la carte est centrée sur la scène place Bellecour, puis la fiche
-            // d'une station s'ouvre pour « velov-station ».
-            if let demo = DemoShowcase.current, demo.hasPrefix("velov") {
-                viewModel.selectVelovFilter(demo == "velov-electriques" ? .electric : .all)
-                mapCameraPosition = .region(MKCoordinateRegion(center: DemoShowcase.center, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006)))
-                hasSetInitialLocation = true
-                if demo == "velov-station" {
-                    Task {
-                        try? await Task.sleep(nanoseconds: 4_000_000_000)
-                        selectedVelovStation = Shared.DemoShowcase.shared.velovStations().first
-                    }
-                }
-            }
-            #endif
             // Lien reçu avant l'ouverture de cette carte.
             consumeLink()
             viewModel.onAppear()
@@ -98,128 +72,86 @@ struct ParkingMapView: View {
         .onChange(of: link) { _, _ in
             consumeLink()
             resolvePendingParking()
-            resolvePendingVelov()
         }
         .onChange(of: viewModel.parkings) { _, _ in resolvePendingParking() }
         .onChange(of: viewModel.parcRelais) { _, _ in resolvePendingParking() }
-        .onChange(of: viewModel.velovStations) { _, _ in resolvePendingVelov() }
     }
 
-    /// Garde le parking ou la station du lien jusqu'à ce que les données permettent d'ouvrir sa fiche.
+    /// Garde le parking du lien jusqu'à ce que les données permettent d'ouvrir sa fiche.
     private func consumeLink() {
-        switch link {
-        case .parking(let id): pendingParkingId = id
-        case .velov(let id): pendingVelovId = id
-        default: return
-        }
+        guard case .parking(let id) = link else { return }
+        pendingParkingId = id
         link = nil
     }
 
-    private func resolvePendingVelov() {
-        guard let id = pendingVelovId,
-              let station = viewModel.velovStations.first(where: { Int($0.id) == id }) else { return }
-        pendingVelovId = nil
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-            mapCameraPosition = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: station.lat, longitude: station.lng),
-                span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)
-            ))
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            await MainActor.run { selectedVelovStation = station }
-        }
-    }
-
-    
     private var mapContent: some View {
-        GeometryReader { geometry in
-            Map(position: $mapCameraPosition) {
-                // Lignes de transport en commun
-                ForEach(transitLines) { line in
-                    MapPolyline(coordinates: line.clLocationCoordinates)
-                        .stroke(line.lineColor.opacity(0.85), lineWidth: line.lineWidth)
-                }
+        Map(position: $mapCameraPosition) {
+            // Lignes de transport en commun
+            ForEach(transitLines) { line in
+                MapPolyline(coordinates: line.clLocationCoordinates)
+                    .stroke(line.lineColor.opacity(0.85), lineWidth: line.lineWidth)
+            }
 
-                // Afficher les clusters de parkings
-                ForEach(viewModel.displayClusters, id: \.id) { cluster in
-                    Annotation("", coordinate: cluster.coordinate) {
-                        ParkingClusterMarker(cluster: cluster)
-                            .onTapGesture {
-                                // Zoom sur le cluster au tap
-                                withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                    mapCameraPosition = .region(
-                                        MKCoordinateRegion(
-                                            center: cluster.coordinate,
-                                            span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
-                                        )
+            // Afficher les clusters de parkings
+            ForEach(viewModel.displayClusters, id: \.id) { cluster in
+                Annotation("", coordinate: cluster.coordinate) {
+                    ParkingClusterMarker(cluster: cluster)
+                        .onTapGesture {
+                            // Zoom sur le cluster au tap
+                            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
+                                mapCameraPosition = .region(
+                                    MKCoordinateRegion(
+                                        center: cluster.coordinate,
+                                        span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
                                     )
-                                }
+                                )
                             }
-                    }
-                }
-                
-                // Afficher les parkings non clusterisés
-                ForEach(viewModel.displayParkings) { parking in
-                    Annotation(parking.nom, coordinate: parking.coordinate) {
-                        ParkingMarker(parking: parking, currentZoomLevel: viewModel.currentZoomLevel)
-                            .onTapGesture {
-                                selectedParking = parking
-                            }
-                    }
-                    .annotationTitles(.hidden)
-                    .tag(parking.id)
-                }
-                
-                // P+R TCL (toujours affichés dans l'onglet voiture)
-                if viewModel.selectedParkingType == .car && viewModel.showParcRelais {
-                    ForEach(viewModel.visibleParcRelais) { pr in
-                        Annotation("", coordinate: pr.coordinate) {
-                            ParkingMarker(parking: pr, currentZoomLevel: viewModel.currentZoomLevel)
-                                .onTapGesture { selectedParking = pr }
                         }
-                    }
-                }
-
-                // Stations Vélo'v : point de loin, carré avec le nombre compté (ou la fourchette prévue)
-                // dès le zoom des arrêts. Chaque annotation est identifiée par sa station : quand le
-                // curseur d'heure glisse, son marqueur change de texte et de couleur sur place, sans être
-                // retiré puis reposé, et seuls les marqueurs qui changent sont redessinés.
-                if viewModel.selectedParkingType == .velov {
-                    let compact = mapZoom < MapStyle.shared.ZOOM_STOPS
-                    ForEach(viewModel.visibleVelovMarkers) { marker in
-                        Annotation("", coordinate: CLLocationCoordinate2D(latitude: marker.station.lat, longitude: marker.station.lng)) {
-                            VelovMarker(marker: marker, compact: compact)
-                                .equatable()
-                                .onTapGesture { selectedVelovStation = marker.station }
-                        }
-                    }
-                }
-
-                if locationService.currentLocation != nil {
-                    UserAnnotation()
                 }
             }
-            .mapStyle(isSatellite ? .imagery(elevation: .realistic) : .standard(pointsOfInterest: .excludingAll))
-            .mapControlVisibility(.hidden)
-            .safeAreaPadding(.bottom, viewModel.velovForecastAvailable ? forecastPanelHeight : 0)
-            .ignoresSafeArea(edges: .top)
-            .onMapCameraChange { context in
-                currentSpan = context.region.span
-                mapZoom = MapStyle.shared.zoomLevel(longitudeDelta: context.region.span.longitudeDelta, widthPoints: Double(geometry.size.width))
-                viewModel.updateZoomLevel(context.region.span)
-                viewModel.updateVisibleRegion(context.region)
+            
+            // Afficher les parkings non clusterisés
+            ForEach(viewModel.displayParkings) { parking in
+                Annotation(parking.nom, coordinate: parking.coordinate) {
+                    ParkingMarker(parking: parking, currentZoomLevel: viewModel.currentZoomLevel)
+                        .onTapGesture {
+                            selectedParking = parking
+                        }
+                }
+                .annotationTitles(.hidden)
+                .tag(parking.id)
             }
-            .overlay {
-                if let error = viewModel.error {
-                    ServerErrorOverlay(error: error) {
-                        Task { await viewModel.refreshLiveData() }
+            
+            // P+R TCL (toujours affichés dans l'onglet voiture)
+            if viewModel.selectedParkingType == .car && viewModel.showParcRelais {
+                ForEach(viewModel.visibleParcRelais) { pr in
+                    Annotation("", coordinate: pr.coordinate) {
+                        ParkingMarker(parking: pr, currentZoomLevel: viewModel.currentZoomLevel)
+                            .onTapGesture { selectedParking = pr }
                     }
+                }
+            }
+
+            if locationService.currentLocation != nil {
+                UserAnnotation()
+            }
+        }
+        .mapStyle(isSatellite ? .imagery(elevation: .realistic) : .standard(pointsOfInterest: .excludingAll))
+        .mapControlVisibility(.hidden)
+        .ignoresSafeArea(edges: .top)
+        .onMapCameraChange { context in
+            viewModel.updateZoomLevel(context.region.span)
+            viewModel.updateVisibleRegion(context.region)
+        }
+        .overlay {
+            if let error = viewModel.error {
+                ServerErrorOverlay(error: error) {
+                    Task { await viewModel.refreshLiveData() }
                 }
             }
         }
     }
-    
+
     /// Résout le deep link parking en attente dès que les données nécessaires arrivent.
     ///
     /// Piloté par l'état plutôt que par un délai fixe : un chargement plus lent que
@@ -255,14 +187,8 @@ struct ParkingMapView: View {
     
     private var overlayControls: some View {
         VStack {
-            // Sous le titre, sur le dégradé du haut ; pour les Vélo'v, le choix de ce que les stations affichent.
-            MapTopBar {
-                if viewModel.selectedParkingType == .velov {
-                    VelovFilterBar(selected: viewModel.velovFilter) { viewModel.selectVelovFilter($0) }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
-                }
-            }
+            // Le dégradé du haut, sous le titre.
+            MapTopBar {}
 
             Spacer()
             
@@ -275,7 +201,7 @@ struct ParkingMapView: View {
                         withAnimation { isSatellite.toggle() }
                     }
 
-                    // Filtres : voitures seulement, les Vélo'v ont leur barre en haut de la carte
+                    // Filtres : voitures seulement
                     if viewModel.selectedParkingType == .car {
                         let hasActiveFilters = !viewModel.showRealtimeParkings || !viewModel.showParcRelais
                         MapGlassButton(systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
@@ -300,22 +226,10 @@ struct ParkingMapView: View {
                     }
                 }
                 .padding(.trailing, 24)
-                .padding(.bottom, viewModel.velovForecastAvailable ? 4 : 24)
-            }
-
-            // Vélo'v : le curseur d'heure, seulement quand une prévision est disponible.
-            if viewModel.velovForecastAvailable {
-                VelovForecastTimePanel(originEpochMs: viewModel.velovOriginEpochMs, step: viewModel.velovForecastStep) {
-                    viewModel.selectVelovForecastStep($0)
-                }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 12)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { forecastPanelHeight = $0 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .padding(.bottom, 24)
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.isLoadingInBackground)
-        .animation(.default, value: viewModel.velovForecastAvailable)
     }
 }
 
