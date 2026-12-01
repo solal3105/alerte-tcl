@@ -46,7 +46,7 @@ scene() {
   both "$1"
 }
 
-# Troisième passage : les cartes Transport sont déjà faites, seuls Vélo'v et l'appli d'avant manquent.
+# Quatrième passage : seules les cartes Vélo'v nues manquent (la boîte « serveurs au repos » est masquée).
 if [ -n "${CARTES:-}" ]; then
 # Métro C à Croix-Rousse et Caluire, au zoom des arrêts : tel quel, puis sans pastille.
 scene m1-croix-rousse 45.7790 4.8335 0.026 NO
@@ -75,6 +75,8 @@ Y
 velov v1-velov-trajet 45.7680 4.8460 0.045
 velov v2-velov-bellecour 45.7590 4.8330 0.012
 
+# Avant (feuille Trafic, carte et fiche Vélo'v) : déjà capturé au troisième passage.
+if [ -n "${AVANT:-}" ]; then
 # Avant : l'appli telle qu'elle est (feuille Trafic, fiche de ligne, carte et fiche Vélo'v), vraies données.
 ouvrir() {
   xcrun simctl openurl "$UDID" "$1"
@@ -134,4 +136,5 @@ flow <<'Y'
 - scroll
 Y
 both a4-velov-fiche-2
+fi
 ls -la shots

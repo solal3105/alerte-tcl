@@ -41,7 +41,7 @@ index 4a127bf..dc0fad8 100644
              drawn[key] = Drawn(overlays: overlays, annotation: annotation)
          }
 diff --git a/AlerteTCL/Views/ParkingMapView.swift b/AlerteTCL/Views/ParkingMapView.swift
-index e04e314..769e0b8 100644
+index e04e314..4c60ffe 100644
 --- a/AlerteTCL/Views/ParkingMapView.swift
 +++ b/AlerteTCL/Views/ParkingMapView.swift
 @@ -60,6 +60,16 @@ struct ParkingMapView: View {
@@ -61,6 +61,15 @@ index e04e314..769e0b8 100644
              // Mode démo « velov… » : la carte est centrée sur la scène place Bellecour, puis la fiche
              // d'une station s'ouvre pour « velov-station ».
              if let demo = DemoShowcase.current, demo.hasPrefix("velov") {
+@@ -211,7 +221,7 @@ struct ParkingMapView: View {
+                 viewModel.updateVisibleRegion(context.region)
+             }
+             .overlay {
+-                if let error = viewModel.error {
++                if let error = viewModel.error, !UserDefaults.standard.bool(forKey: "capture.bare") {
+                     ServerErrorOverlay(error: error) {
+                         Task { await viewModel.refreshLiveData() }
+                     }
 @@ -316,6 +326,7 @@ struct ParkingMapView: View {
          }
          .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.isLoadingInBackground)
