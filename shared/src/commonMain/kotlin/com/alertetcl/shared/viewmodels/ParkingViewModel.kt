@@ -78,14 +78,18 @@ class ParkingViewModel(
     /** Le dernier relevé rendu par [velovService] : une autre liste est un relevé neuf, la même une copie gardée. */
     private var velovReading: List<VelovStation>? = null
 
-    /** Heure où [velovReading] est arrivé : le départ des prévisions, le même pour la carte et pour la fiche. */
-    private var velovOriginEpochMs: Long? = null
+    private val _velovOrigin = MutableStateFlow<Long?>(null)
+    /**
+     * Heure où [velovReading] est arrivé (epoch, ms) : le départ des prévisions, le même pour la carte, la
+     * fiche et le trajet ; null avant le premier relevé.
+     */
+    val velovOrigin: StateFlow<Long?> = _velovOrigin.asStateFlow()
 
     /** Vrai s'il y a des prévisions à montrer pour ce relevé ([VelovForecastService.isAvailable]). */
     private var velovForecastAvailable = false
 
     /** Le départ des prévisions quand il y en a à montrer, null sinon. */
-    private val velovForecastOrigin: Long? get() = velovOriginEpochMs?.takeIf { velovForecastAvailable }
+    private val velovForecastOrigin: Long? get() = _velovOrigin.value?.takeIf { velovForecastAvailable }
 
     /** Ce que comptent les marqueurs ; chaque plateforme garde ce choix et le donne par [setVelovFilter]. */
     private var velovFilter = VelovFilter.ALL
@@ -254,13 +258,13 @@ class ParkingViewModel(
      */
     private suspend fun showVelovReading(stations: List<VelovStation>?) {
         val fresh = stations !== velovReading
-        val origin = if (fresh) stations?.let { Clock.System.now().toEpochMilliseconds() } else velovOriginEpochMs
+        val origin = if (fresh) stations?.let { Clock.System.now().toEpochMilliseconds() } else _velovOrigin.value
         val available = origin != null && forecastOrNull { velovForecastService.isAvailable(origin) } == true
         if (!fresh && available == velovForecastAvailable) return
         // Plus rien ne suspend à partir d'ici : relevé, heure de départ et prévision changent ensemble.
         velovReading = stations
         _velovStations.value = stations ?: emptyList()
-        velovOriginEpochMs = origin
+        _velovOrigin.value = origin
         velovForecastAvailable = available
         if (!available) _velovForecastStep.value = 0
         prepareVelovMarkers()

@@ -2,20 +2,13 @@ import Foundation
 import CoreLocation
 import Shared
 
-/// Le trajet Vélo'v de l'onglet : d'où l'on part, où l'on va, la recherche « Où allez-vous ? » qui les
-/// choisit, et les stations proposées. Ce qui s'écrit et se choisit vient du module partagé
-/// (`VelovTripSearch`, `PlaceSearchService`, `VelovForecastService.trip`) : cette classe ne garde que
-/// l'état de l'écran. Les stations, l'heure du relevé et le filtre sont ceux de la carte (`ParkingViewModel`).
+/// Le trajet Vélo'v de l'onglet : la recherche « Où allez-vous ? » et le trajet proposé. Ce qui s'écrit et se
+/// choisit vient du module partagé : l'état du choix (`VelovTripDraft`, le même que la vue modèle Android),
+/// la recherche (`VelovTripSearch`, `PlaceSearchService`) et le calcul (`VelovForecastService.trip`). Les
+/// stations, l'heure du relevé et le filtre sont ceux de la carte (`ParkingViewModel`).
 @MainActor
 final class VelovTripViewModel: ObservableObject {
-    /// Le bout du trajet que la recherche remplit.
-    enum Field { case from, to }
-
-    @Published private(set) var from: VelovPlace?
-    @Published private(set) var to: VelovPlace?
-    /// Vrai tant que la recherche est ouverte.
-    @Published private(set) var isSearching = false
-    @Published private(set) var field: Field = .to
+    @Published private(set) var draft = VelovTripDraft.companion.EMPTY
     @Published private(set) var query = ""
     /// Adresses et lieux trouvés pour `query`.
     @Published private(set) var places: [VelovPlace] = []
@@ -36,8 +29,12 @@ final class VelovTripViewModel: ObservableObject {
     private var searchTask: Task<Void, Never>?
     private var planTask: Task<Void, Never>?
 
+    var from: VelovPlace? { draft.from }
+    var to: VelovPlace? { draft.to }
+    var field: VelovTripField { draft.field }
+    var isSearching: Bool { draft.searching }
     /// Un trajet est montré dès que ses deux bouts sont choisis.
-    var isActive: Bool { from != nil && to != nil }
+    var isActive: Bool { draft.complete }
 
     /// La position, comme départ possible ; nil quand elle n'est pas connue.
     var myPosition: VelovPlace? {
@@ -54,26 +51,21 @@ final class VelovTripViewModel: ObservableObject {
         self.velov = velov
     }
 
-    /// « Où allez-vous ? » : le départ est la position quand elle est connue, sinon la recherche commence par lui.
-    func beginSearch() {
-        if from == nil { from = myPosition }
-        edit(from == nil ? .from : .to)
-        isSearching = true
-    }
+    func beginSearch() { change(draft.beginSearch(position: myPosition)) }
 
-    /// « Partir d'ici » sur une station : elle devient le départ, et la recherche demande l'arrivée.
-    func start(from station: VelovStation) {
-        reset()
-        from = VelovPlace.companion.station(station: station)
-        edit(.to)
-        isSearching = true
-    }
+    /// « Partir d'ici » sur une station.
+    func start(from station: VelovStation) { change(draft.startFrom(station: station)) }
 
-    /// Passe la recherche sur l'autre bout du trajet, champ vide.
-    func edit(_ field: Field) {
-        self.field = field
-        updateQuery("")
-    }
+    func edit(_ field: VelovTripField) { change(draft.edit(field: field)) }
+
+    func choose(_ place: VelovPlace) { change(draft.choose(place: place)) }
+
+    func swap() { change(draft.swap()) }
+
+    func cancelSearch() { change(draft.cancelSearch()) }
+
+    /// Ferme le trajet : la carte revient aux stations.
+    func close() { change(VelovTripDraft.companion.EMPTY) }
 
     /// Le texte tapé : les stations se cherchent aussitôt, les adresses après une courte pause de la frappe.
     func updateQuery(_ text: String) {
@@ -99,38 +91,6 @@ final class VelovTripViewModel: ObservableObject {
         }
     }
 
-    /// Un lieu choisi dans la recherche. Quand les deux bouts sont connus, la recherche se ferme et le
-    /// trajet se calcule ; sinon elle passe au bout qui manque.
-    func choose(_ place: VelovPlace) {
-        switch field {
-        case .from: from = place
-        case .to: to = place
-        }
-        if from == nil { return edit(.from) }
-        if to == nil { return edit(.to) }
-        isSearching = false
-        updateQuery("")
-        restart()
-    }
-
-    /// Échange le départ et l'arrivée.
-    func swap() {
-        (from, to) = (to, from)
-        if isActive { restart() }
-    }
-
-    /// Ferme la recherche ; un trajet qui n'a pas ses deux bouts est abandonné.
-    func cancelSearch() {
-        isSearching = false
-        updateQuery("")
-        if !isActive { reset() }
-    }
-
-    /// Ferme le trajet : la carte revient aux stations.
-    func close() {
-        reset()
-    }
-
     func selectDeparture(_ step: Int32) {
         guard step != departureStep else { return }
         departureStep = step
@@ -152,16 +112,28 @@ final class VelovTripViewModel: ObservableObject {
         replan()
     }
 
-    /// Nouveau trajet : les stations choisies à la main ne valent plus, la carte attend la réponse.
-    private func restart() {
-        departureId = nil
-        arrivalId = nil
-        plan = nil
-        replan()
+    /// Passe au nouvel état. Changer de champ vide la recherche ; un trajet aux bouts nouveaux oublie les
+    /// stations choisies à la main et se recalcule ; un trajet abandonné repart de zéro.
+    private func change(_ next: VelovTripDraft) {
+        let previous = draft
+        draft = next
+        if next.field != previous.field || next.searching != previous.searching { updateQuery("") }
+        if !next.complete {
+            planTask?.cancel()
+            plan = nil
+            departureStep = 0
+            departureId = nil
+            arrivalId = nil
+        } else if next.from != previous.from || next.to != previous.to {
+            departureId = nil
+            arrivalId = nil
+            plan = nil
+            replan()
+        }
     }
 
     private func replan() {
-        guard let from, let to, let velov else { return }
+        guard let from = draft.from, let to = draft.to, let velov else { return }
         planTask?.cancel()
         let stations = velov.velovStations
         let origin = velov.velovOriginEpochMs
@@ -177,15 +149,5 @@ final class VelovTripViewModel: ObservableObject {
             guard let self, let plan, !Task.isCancelled else { return }
             self.plan = plan
         }
-    }
-
-    private func reset() {
-        planTask?.cancel()
-        from = nil
-        to = nil
-        plan = nil
-        departureStep = 0
-        departureId = nil
-        arrivalId = nil
     }
 }

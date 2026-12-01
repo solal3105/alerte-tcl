@@ -46,6 +46,58 @@ data class VelovTripPlan(val trip: VelovTrip?, val problem: String?)
 /** Une heure de départ proposée par le menu « Départ maintenant ». */
 data class VelovTripDeparture(val step: Int, val label: String)
 
+/** Le bout d'un trajet que la recherche « Où allez-vous ? » remplit. */
+enum class VelovTripField { FROM, TO }
+
+/**
+ * Où en est le choix d'un trajet : ses deux bouts, celui que la recherche remplit et si elle est ouverte.
+ * Les deux applications gardent cet état tel quel, passent par ces fonctions pour le changer et ne font
+ * que l'afficher ; un trajet se calcule dès qu'il est [complete].
+ */
+data class VelovTripDraft(
+    val from: VelovPlace? = null,
+    val to: VelovPlace? = null,
+    val field: VelovTripField = VelovTripField.TO,
+    val searching: Boolean = false
+) {
+    val complete: Boolean get() = from != null && to != null
+
+    /** « Où allez-vous ? » : le départ est [position] quand elle est connue, sinon la recherche commence par lui. */
+    fun beginSearch(position: VelovPlace?): VelovTripDraft {
+        val start = from ?: position
+        return copy(from = start, field = if (start == null) VelovTripField.FROM else VelovTripField.TO, searching = true)
+    }
+
+    /** « Partir d'ici » sur une station : elle devient le départ, et la recherche demande l'arrivée. */
+    fun startFrom(station: VelovStation): VelovTripDraft =
+        VelovTripDraft(from = VelovPlace.station(station), field = VelovTripField.TO, searching = true)
+
+    fun edit(field: VelovTripField): VelovTripDraft = copy(field = field)
+
+    /**
+     * Un lieu choisi dans la recherche : il remplit le bout en cours, puis la recherche passe au bout qui
+     * manque, ou se ferme quand les deux sont là.
+     */
+    fun choose(place: VelovPlace): VelovTripDraft {
+        val filled = if (field == VelovTripField.FROM) copy(from = place) else copy(to = place)
+        return when {
+            filled.from == null -> filled.copy(field = VelovTripField.FROM)
+            filled.to == null -> filled.copy(field = VelovTripField.TO)
+            else -> filled.copy(searching = false)
+        }
+    }
+
+    fun swap(): VelovTripDraft = copy(from = to, to = from)
+
+    /** Ferme la recherche ; un trajet qui n'a pas ses deux bouts est abandonné. */
+    fun cancelSearch(): VelovTripDraft = if (complete) copy(searching = false) else EMPTY
+
+    companion object {
+        /** Aucun trajet : la carte montre les stations. */
+        val EMPTY = VelovTripDraft()
+    }
+}
+
 /** Les textes d'un trajet qui ne dépendent pas des stations choisies. */
 object VelovTripTexts {
     const val OTHER_STATIONS = "Autres stations"
