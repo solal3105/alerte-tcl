@@ -314,7 +314,7 @@ struct VelovTripCard: View {
     /// Prendre, rouler, rendre : chaque station avec son marqueur de carte.
     private func legs(_ found: VelovTrip) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            stop(found.departure, symbol: velovFilterSymbol(filter == .stands || filter == .all ? .mechanical : filter))
+            stop(found.departure, symbol: velovFilterSymbol(texts.departureSymbol(filter: filter)))
             Divider().padding(.leading, 52)
             HStack(spacing: 14) {
                 Image(systemName: "bicycle")
