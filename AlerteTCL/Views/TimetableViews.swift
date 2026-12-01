@@ -1,8 +1,8 @@
 import SwiftUI
 import Shared
 
-// Fiches horaires théoriques : horaires d'une ligne à un arrêt, détail d'une course,
-// recherche d'une ligne depuis la carte. Données : TimetableService (cf. horaires/README.md).
+// Fiches horaires théoriques : arrêts d'une ligne dans un sens, horaires d'une ligne à un arrêt,
+// détail d'une course. Données : TimetableService (cf. horaires/README.md).
 // Les couleurs de ligne viennent de la palette officielle (LineColorHelper, alimenté par l'index).
 
 // MARK: - Sources
@@ -110,19 +110,6 @@ private enum TimetableFormat {
     }
 
     static func kotlinInts(_ values: [Int]) -> [KotlinInt] { values.map { KotlinInt(int: Int32($0)) } }
-
-    /// Libellé du mode de transport tel que l'index le nomme (metro, tram, bus…).
-    static func modeLabel(_ mode: String) -> String {
-        switch mode {
-        case "metro": return "Métro"
-        case "funicular": return "Funiculaire"
-        case "tram": return "Tramway"
-        case "trambus": return "Trambus"
-        case "trolleybus": return "Trolleybus"
-        case "ferry": return "Navette fluviale"
-        default: return "Bus"
-        }
-    }
 }
 
 /// Carte d'en-tête : badge de la ligne, titre, sous-titre et contenu libre (date, filtres).
@@ -760,7 +747,7 @@ private struct TimetableDayList: View {
 }
 
 /// Dispose ses enfants en lignes, à la manière d'un texte qui passe à la ligne.
-private struct FlowLayout: Layout {
+struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -842,222 +829,10 @@ struct TripDetailView: View {
     }
 }
 
-// MARK: - Recherche d'une ligne (bouton « Fiches horaires » de la carte)
+// MARK: - Arrêts d'une ligne
 
-struct TimetableSearchSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var favoritesService = FavoriteLinesService.shared
-    @State private var index: TimetableIndex?
-    @State private var isLoading = true
-    @State private var loadFailed = false
-    @State private var searchText = ""
-    @State private var selectedLine: TimetableLineSummary?
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if isLoading {
-                    ProgressView("Chargement des lignes…")
-                } else if loadFailed {
-                    UnavailableView(message: "Impossible de charger la liste des lignes pour le moment.") {
-                        Task { await load() }
-                    }
-                } else if let index {
-                    lineList(index)
-                }
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Fiches horaires")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Fermer") { dismiss() }
-                        .fontWeight(.semibold)
-                }
-            }
-            .navigationDestination(item: $selectedLine) { line in
-                if line.directions.count == 1, let only = line.directions.first {
-                    LineStopsView(line: line.line, direction: only)
-                } else {
-                    LineDirectionsView(line: line)
-                }
-            }
-        }
-        .task { await load() }
-    }
-
-    @MainActor
-    private func load() async {
-        isLoading = true
-        loadFailed = false
-        defer { isLoading = false }
-        do {
-            let loaded = try await TimetableService.companion.shared.fetchIndex()
-            index = loaded
-            #if DEBUG
-            // Modes démo « horaires-ligne » / « horaires-arrets » : ouvrir directement une ligne à deux sens.
-            if ["horaires-ligne", "horaires-arrets"].contains(DemoShowcase.current ?? "") {
-                try? await Task.sleep(nanoseconds: DemoShowcase.pushDelayNanoseconds)
-                selectedLine = loaded.lines.first { $0.directions.count == 2 }
-            }
-            #endif
-        } catch {
-            loadFailed = true
-            AppLogger.debug("⚠️ Index des fiches horaires : \(error.localizedDescription)")
-        }
-    }
-
-    private struct ModeGroup: Identifiable {
-        let mode: String
-        let lines: [TimetableLineSummary]
-        var id: String { mode }
-    }
-
-    private func lineList(_ index: TimetableIndex) -> some View {
-        let filtered = index.lines.filter(matchesSearch)
-        let favorites = filtered.filter { favoritesService.isFavorite($0.line) }
-        let others = filtered.filter { !favoritesService.isFavorite($0.line) }
-        // Lignes groupées par mode, dans l'ordre de l'index (métro, funiculaire, tram, bus…)
-        var groups: [ModeGroup] = []
-        for line in others {
-            if let last = groups.indices.last, groups[last].mode == line.mode {
-                groups[last] = ModeGroup(mode: line.mode, lines: groups[last].lines + [line])
-            } else {
-                groups.append(ModeGroup(mode: line.mode, lines: [line]))
-            }
-        }
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                SearchField(placeholder: "Rechercher une ligne ou un terminus…", text: $searchText)
-                if index.isStaleOn(isoDate: TimetableFormat.serviceDateIso()) {
-                    StaleNotice(text: TimetableTexts.shared.staleNotice(validToLong: TimetableFormat.longDate(iso: index.validTo)))
-                }
-                if !favorites.isEmpty {
-                    HStack(spacing: 6) {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(Color.appFavorite)
-                            .font(.caption)
-                        SectionLabel(text: "Favoris")
-                    }
-                    .padding(.leading, 20)
-                    ForEach(favorites, id: \.key) { lineRow($0) }
-                }
-                ForEach(groups) { group in
-                    SectionLabel(text: TimetableFormat.modeLabel(group.mode))
-                    ForEach(group.lines, id: \.key) { lineRow($0) }
-                }
-                if filtered.isEmpty {
-                    Text("Aucune ligne ne correspond à cette recherche.")
-                        .foregroundStyle(.secondary)
-                        .padding(20)
-                }
-                Text("Horaires théoriques SYTRAL, connus jusqu'au \(TimetableFormat.longDate(iso: index.validTo)).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
-            }
-            .padding(.bottom, 24)
-        }
-    }
-
-    private func lineRow(_ line: TimetableLineSummary) -> some View {
-        VStack(spacing: 0) {
-            Button {
-                selectedLine = line
-            } label: {
-                HStack(spacing: 14) {
-                    LineBadge(line: line.line, size: line.line.count > 3 ? 11 : 13)
-                        .frame(minWidth: 44)
-                    Text(line.directions.map(\.headsign).joined(separator: " ↔ "))
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Spacer()
-                    Chevron()
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 11)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Divider().padding(.leading, 78)
-        }
-    }
-
-    private func matchesSearch(_ line: TimetableLineSummary) -> Bool {
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        if query.isEmpty { return true }
-        if line.line.localizedCaseInsensitiveContains(query) { return true }
-        return line.directions.contains { $0.headsign.localizedCaseInsensitiveContains(query) }
-    }
-}
-
-/// Choix du sens d'une ligne.
-private struct LineDirectionsView: View {
-    let line: TimetableLineSummary
-    @State private var selectedDirection: TimetableDirectionSummary?
-
-    private var accent: Color { LineColorHelper.backgroundColor(for: line.line) }
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                LineHeaderCard(line: line.line, title: "Ligne \(line.line)", subtitle: TimetableFormat.modeLabel(line.mode))
-                SectionLabel(text: "Dans quel sens ?")
-                ForEach(line.directions, id: \.dir) { direction in
-                    VStack(spacing: 0) {
-                        Button {
-                            selectedDirection = direction
-                        } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: "arrow.right")
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(accent)
-                                    .frame(width: 32, height: 32)
-                                    .background(accent.opacity(0.15), in: Circle())
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Vers \(direction.headsign)")
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Text("\(direction.stops) arrêts")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Chevron()
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 14)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 66)
-                    }
-                }
-            }
-            .padding(.bottom, 24)
-        }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("Ligne \(line.line)")
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $selectedDirection) { direction in
-            LineStopsView(line: line.line, direction: direction)
-        }
-        #if DEBUG
-        .task {
-            // Mode démo « horaires-arrets » : ouvrir la liste des arrêts du premier sens, une fois la transition finie.
-            guard DemoShowcase.current == "horaires-arrets" else { return }
-            try? await Task.sleep(nanoseconds: DemoShowcase.pushDelayNanoseconds)
-            selectedDirection = line.directions.first
-        }
-        #endif
-    }
-}
-
-/// Choix de l'arrêt sur une ligne dans un sens, puis horaires à cet arrêt.
-private struct LineStopsView: View {
+/// Choix de l'arrêt sur une ligne dans un sens, puis horaires à cet arrêt (depuis la page d'une ligne).
+struct LineStopsView: View {
     let line: String
     let direction: TimetableDirectionSummary
 

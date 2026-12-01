@@ -65,7 +65,7 @@ private val tabs = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlerteTCLApp(initialRoute: String? = null) {
+fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null) {
     val context = LocalContext.current
     val store = remember { FavoritesStore(context) }
     val scope = rememberCoroutineScope()
@@ -172,7 +172,7 @@ fun AlerteTCLApp(initialRoute: String? = null) {
             startDestination = "live",
             modifier = Modifier.fillMaxSize()
         ) {
-            composable("live")    { LiveMapScreen() }
+            composable("live")    { LiveMapScreen(openLine) }
             composable("ville") { CityScreen(velovForecastNew) }
             composable("about")   { AboutScreen(velovForecastAvailable) }
         }

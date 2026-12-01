@@ -7,10 +7,8 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -51,9 +48,7 @@ import androidx.compose.material.icons.filled.Subway
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,11 +65,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.alertetcl.shared.models.PositionFreshness
@@ -147,7 +138,6 @@ import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.Passage
 import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.models.StopLineFocus
-import com.alertetcl.shared.models.DirectionMatching
 import com.alertetcl.shared.models.StopMergingEngine
 import com.alertetcl.shared.models.TransitLine
 import com.alertetcl.shared.models.TransportMode
@@ -190,16 +180,15 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import com.alertetcl.shared.models.MapFilterTexts
-import com.alertetcl.shared.models.LineRegistry
+import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
-import com.alertetcl.shared.models.TransportLine
-import com.alertetcl.android.ui.alerts.LineSheet
-import com.alertetcl.android.ui.cuts.CutMarkerSheet
+import com.alertetcl.android.ui.lines.LinesCapsule
+import com.alertetcl.android.ui.lines.LinesPage
+import com.alertetcl.android.ui.lines.LinesSheet
 import com.alertetcl.android.ui.cuts.CutPreviewBanner
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.foundation.layout.offset
 
 
 private const val METRO_SRC       = "metro-src"
@@ -245,7 +234,10 @@ private fun toMapColor(hex: String): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveMapScreen() {
+fun LiveMapScreen(
+    /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification d'une alerte). */
+    openLine: String? = null
+) {
     val androidVm: LiveMapAndroidViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val vm = androidVm.vm
     val context = LocalContext.current
@@ -294,9 +286,10 @@ fun LiveMapScreen() {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); cutsNow = System.currentTimeMillis() / 1000 } }
     // Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     var cutPreview by remember { mutableStateOf<NetworkCut?>(null) }
-    // Fiche de la ligne d'un repère de coupure touché, ou liste des lignes d'un repère groupé.
-    var cutLine by remember { mutableStateOf<TransportLine?>(null) }
-    var cutGroup by remember { mutableStateOf<NetworkCuts.CutMarker?>(null) }
+    // Feuille « Lignes et horaires » ouverte, et sur quelle page : la capsule, un repère de coupure touché
+    // (la page de sa ligne, ou les lignes d'un repère groupé) ou une notification.
+    var linesRoot by remember { mutableStateOf<LinesPage?>(null) }
+    LaunchedEffect(openLine) { openLine?.let { linesRoot = LinesPage.Line(it) } }
     var zoomShowsStops by remember { mutableStateOf(false) }
     // Échelle et partie visible de la carte, où se posent les repères des coupures.
     var cutCamera by remember { mutableStateOf<CutCamera?>(null) }
@@ -306,8 +299,6 @@ fun LiveMapScreen() {
 
     val store = remember { com.alertetcl.android.data.FavoritesStore(context) }
     val favorites by store.favoriteLines.collectAsState(initial = emptySet())
-    val storedSubscriptions by store.lineSubscriptions.collectAsState(initial = emptyMap())
-    val subscriptions = if (DemoShowcase.isAlertsCase) DemoShowcase.subscriptions() else storedSubscriptions
     val scope = rememberCoroutineScope()
     val selectedLines by store.selectedLiveLines.collectAsState(initial = emptySet())
     val availableLines = remember(vehicles) {
@@ -369,6 +360,12 @@ fun LiveMapScreen() {
     // StopMergingEngine.merge est mémoïsé — recalculé uniquement si stops.value change
     val mergedStops = remember(stops.value) { StopMergingEngine.merge(stops.value) }
     LaunchedEffect(mergedStops) { mergedStopsRef.value = mergedStops }
+    // Arrêts prêts pour la recherche de « Lignes et horaires » : un par lieu, avec toutes ses lignes.
+    val searchStops by produceState(emptyList<LinesHub.SearchStop>(), mergedStops) {
+        value = withContext(Dispatchers.Default) {
+            LinesHub.searchableStops(mergedStops.map { LinesHub.SearchStop(it.id, it.nom, it.commune, it.allLines) })
+        }
+    }
 
     // Caches pour la boucle tick 100 ms — zéro allocation Gson par tick
     val vehiclePropsCache = remember { HashMap<String, String>() }
@@ -384,9 +381,6 @@ fun LiveMapScreen() {
     val selectedStop      = remember { mutableStateOf<MergedStop?>(null) }
 
     // Bottom sheet flags
-    // Feuille « Trafic et horaires » : les alertes et les fiches horaires derrière un seul bouton.
-    var showNetworkSheet by remember { mutableStateOf(false) }
-    var networkTab by remember { mutableIntStateOf(0) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showErrorsSheet by remember { mutableStateOf(false) }
     var timetableStart by remember { mutableStateOf<TimetableStart?>(null) }
@@ -405,7 +399,14 @@ fun LiveMapScreen() {
                     vm.focusOnStop(focus)
                     fitCameraOnFocus(mapLibreMap, focus, vehicles)
                 }
-                "horaires", "horaires-ligne", "horaires-arrets" -> { networkTab = 1; showNetworkSheet = true }
+                "alertes", "horaires" -> linesRoot = LinesPage.Hub
+                "alertes-ligne", "alertes-options", "horaires-ligne" -> linesRoot = LinesPage.Line(DemoShowcase.LINE)
+                "horaires-arrets" -> {
+                    linesRoot = LinesPage.Line(DemoShowcase.LINE)
+                    runCatching { TimetableService.shared.fetchIndex() }.getOrNull()?.line(DemoShowcase.LINE)?.directions?.firstOrNull()?.let {
+                        timetableStart = TimetableStart.ForDirection(DemoShowcase.LINE, it)
+                    }
+                }
                 "horaires-arret", "horaires-course" -> {
                     val stop = DemoShowcase.mergedStop()
                     val passage = DemoShowcase.passages(stop.stops[0].id)[0]
@@ -413,7 +414,6 @@ fun LiveMapScreen() {
                     timetableStart = TimetableStart.ForStop(passage.ligne, passage.direction, stop.stops.map { it.id }.toSet(), stop.nom)
                 }
                 "erreur401"              -> showErrorsSheet = true
-                "alertes", "alertes-ligne", "alertes-options" -> { networkTab = 0; showNetworkSheet = true }
                 else                     -> Unit
             }
         }
@@ -501,7 +501,7 @@ fun LiveMapScreen() {
                             map.queryRenderedFeatures(pt, CUT_MARKERS_LAYER).firstOrNull()?.getStringProperty("key")
                                 ?.let { cutMarkersRef.value[it] }
                                 ?.let { marker ->
-                                    if (marker.isGroup) cutGroup = marker else cutLine = LineRegistry.line(marker.cuts.first().line)
+                                    linesRoot = if (marker.isGroup) LinesPage.Marker(marker) else LinesPage.Line(marker.cuts.first().line)
                                     return@addOnMapClickListener true
                                 }
                             val vf = map.queryRenderedFeatures(pt, VEHICLES_LAYER)
@@ -581,12 +581,13 @@ fun LiveMapScreen() {
         }
         }
 
-        // ── Bottom-left: Live Indicator ──────────────────────────────────
+        // ── Bottom-left: état des données, puis « Lignes et horaires » ─────
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
-                .padding(bottom = 96.dp, start = 16.dp),
+                // À droite, la place des boutons de la carte.
+                .padding(bottom = 96.dp, start = 16.dp, end = 72.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Messages contextuels : flux vide alors que tout fonctionne, ou données figées.
@@ -619,9 +620,10 @@ fun LiveMapScreen() {
                     }
                 }
             }
+            LinesCapsule(alerts = alerts, file = networkCuts, nowEpoch = cutsNow, onClick = { linesRoot = LinesPage.Hub })
         }
 
-        // ── Bottom-right: 3 FABs (satellite, filters, location) ─────────
+        // ── Bottom-right: filtres et position ─────────────────────────────
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -630,7 +632,6 @@ fun LiveMapScreen() {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            NetworkFab(subscriptions = subscriptions, alerts = alerts, onClick = { networkTab = 0; showNetworkSheet = true })
             MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
             MapCircleFab(
                 icon = Icons.Filled.MyLocation, contentDesc = "Ma position",
@@ -990,9 +991,7 @@ fun LiveMapScreen() {
     // « Voir sur la carte » d'une coupure annoncée : les feuilles se ferment, la carte cadre le tronçon,
     // sans les véhicules, jusqu'à « Revenir au direct ».
     val showCut: (NetworkCut) -> Unit = { cut ->
-        showNetworkSheet = false
-        cutLine = null
-        cutGroup = null
+        linesRoot = null
         selectedStop.value = null
         cutPreview = cut
         fitCamera(mapLibreMap, cut.traces.flatMap { it.points }.map { LatLng(it.latitude, it.longitude) })
@@ -1028,32 +1027,27 @@ fun LiveMapScreen() {
             )
         }
     }
-    cutLine?.let { line ->
-        LineSheet(line = line, viewModel = alertsVm, onShowCut = showCut, onDismiss = { cutLine = null })
-    }
-    cutGroup?.let { marker ->
-        CutMarkerSheet(
-            marker = marker, nowEpoch = cutsNow,
-            onSelect = { cut -> cutGroup = null; cutLine = LineRegistry.line(cut.ligne) },
-            onDismiss = { cutGroup = null }
+    linesRoot?.let { root ->
+        LinesSheet(
+            root = root,
+            viewModel = alertsVm,
+            stops = searchStops,
+            nowEpoch = cutsNow,
+            onStop = { key ->
+                // L'arrêt trouvé par la recherche : la feuille se ferme, la carte s'en approche et sa fiche s'ouvre.
+                mergedStops.firstOrNull { it.id == key }?.let { stop ->
+                    linesRoot = null
+                    mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
+                    selectedStop.value = stop
+                }
+            },
+            onTimetable = { timetableStart = it },
+            onShowCut = showCut,
+            onDismiss = { linesRoot = null }
         )
     }
     timetableStart?.let { start ->
         TimetableDialog(start = start, vehicles = vehicles, onDismiss = { timetableStart = null })
-    }
-    if (showNetworkSheet) {
-        ModalBottomSheet(onDismissRequest = { showNetworkSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), contentWindowInsets = { WindowInsets.systemBars }) {
-            Column(Modifier.fillMaxSize()) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    SegmentedButton(selected = networkTab == 0, onClick = { networkTab = 0 }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Trafic") }
-                    SegmentedButton(selected = networkTab == 1, onClick = { networkTab = 1 }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Horaires") }
-                }
-                Box(Modifier.fillMaxSize()) {
-                    if (networkTab == 0) com.alertetcl.android.ui.alerts.AlertsScreen(viewModel = alertsVm, onShowCut = showCut)
-                    else TimetableFlow(start = TimetableStart.Search, vehicles = vehicles, onDismiss = { showNetworkSheet = false })
-                }
-            }
-        }
     }
     if (showFilterSheet) {
         ModalBottomSheet(
@@ -1777,35 +1771,6 @@ private fun fitCamera(map: MapLibreMap?, points: List<LatLng>) {
 
 // ── Traffic Banner / Live Indicator / Filter Sheet ──────────────────────
 
-
-/**
- * Bouton « Trafic et horaires » en bas à droite : une horloge au repos ; plein, avec le nombre de
- * lignes touchées, dès qu'il y a des perturbations sur les lignes suivies.
- */
-@Composable
-private fun NetworkFab(
-    subscriptions: Map<String, com.alertetcl.shared.models.LineSubscription>,
-    alerts: List<com.alertetcl.shared.models.TCLAlert>,
-    onClick: () -> Unit
-) {
-    val state = remember(subscriptions, alerts) {
-        com.alertetcl.shared.models.TrafficBanner.compute(subscriptions, alerts, System.currentTimeMillis() / 1000L)
-    }
-    val icon = when (state.tone) {
-        com.alertetcl.shared.models.TrafficBanner.Tone.NORMAL -> Icons.Filled.Schedule
-        com.alertetcl.shared.models.TrafficBanner.Tone.WARNING -> Icons.Filled.Warning
-        com.alertetcl.shared.models.TrafficBanner.Tone.MAJOR -> Icons.Filled.Report
-    }
-    Box {
-        MapCircleFab(icon = icon, contentDesc = "Trafic et horaires", active = state.count > 0, onClick = onClick)
-        if (state.count > 0) {
-            Surface(shape = RoundedCornerShape(50), color = Tokens.accent, border = androidx.compose.foundation.BorderStroke(1.5.dp, Color.White), modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)) {
-                Text("${state.count}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
-            }
-        }
-    }
-}
 
 /** Capsule d'information sobre en bas à gauche de la carte. */
 @Composable

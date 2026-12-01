@@ -7,7 +7,7 @@ struct ContentView: View {
     /// Lien profond reçu par l'application (widgets, notifications) ; routé vers l'onglet concerné puis effacé.
     @Binding var deepLink: WidgetLink?
     @State private var stopLink: Int?
-    @State private var trafficLink = false
+    @State private var linesLink: LinesLink?
     @State private var cityLink: WidgetLink?
     @State private var showWidgets = false
     @ObservedObject private var newBadges = NewBadgesViewModel.shared
@@ -15,7 +15,7 @@ struct ContentView: View {
     
     var body: some View {
         TabView(selection: $selectedTab) {
-            LiveMapView(stopLink: $stopLink, trafficLink: $trafficLink)
+            LiveMapView(stopLink: $stopLink, linesLink: $linesLink)
                 .tabItem {
                     Label("Transport", systemImage: "tram.fill")
                 }
@@ -69,8 +69,12 @@ struct ContentView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: NSNotification.Name("OpenAlertDetail"))
                 .receive(on: RunLoop.main)
-        ) { _ in
+        ) { notification in
+            // Une notification d'alerte ouvre la page de sa ligne.
             selectedTab = 0
+            let info = notification.userInfo
+            let line = [info?["lineCli"], info?["lineId"]].compactMap { $0 as? String }.first { !$0.isEmpty }
+            linesLink = line.map(LinesLink.line) ?? .hub
         }
     }
 
@@ -83,7 +87,7 @@ struct ContentView: View {
             stopLink = id
         case .traffic:
             selectedTab = 0
-            trafficLink = true
+            linesLink = .hub
         case .parking, .velov, .works:
             selectedTab = 1
             cityLink = link

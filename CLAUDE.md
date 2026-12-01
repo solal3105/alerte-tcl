@@ -245,10 +245,22 @@ coupures/test/*.test.mjs`), publiée sur la branche orpheline `coupures` et rela
 (`liveRoute`, 60 s) : une tournure nouvelle de TCL se corrige sans nouvelle version. Format et règles de
 lecture : `coupures/README.md`. Côté applications, `NetworkCutsService` lit le fichier et `NetworkCuts`
 (module partagé, testé par `NetworkCutsTest`) décide de tout ce qui s'affiche : dessin de la carte,
-marques des arrêts, bloc de la fiche de ligne, liste « Coupures annoncées », phrases. `StopBoard` retire
+marques des arrêts, blocs de la page d'une ligne, page « Coupures annoncées », phrases. `StopBoard` retire
 les horaires prévus pendant une coupure (`cutWindows`). Les vues (`NetworkCutViews.swift`,
 `NetworkCutsMapLayer.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
 dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé de déviation.
+
+### Lignes et horaires
+
+Le trafic, les fiches horaires et les coupures annoncées n'ont qu'une entrée, la capsule « Lignes et
+horaires » en bas à gauche de la carte Transport (refonte du 1er décembre 2026, plus d'onglets Trafic et
+Horaires) : recherche d'une ligne ou d'un arrêt, « Mes lignes » (les lignes suivies avec la cloche, c'est-à-dire
+les abonnements `LineSubscriptions` ; l'étoile des favoris ne sert qu'aux filtres), « Coupures annoncées »
+et toutes les lignes, puis la page de chaque ligne (état, coupures, alertes, horaires par sens, à venir,
+cloche). Le repère d'une coupure ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
+extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
+`LinesHubTest`) et de `NetworkCuts` ; vues : `LinesHubViews.swift` et `LinePageView.swift` sur iOS,
+`ui/lines/` sur Android ; règles dans `DESIGN.md` (« Lignes et horaires »).
 
 ### Couleurs, textes et règles d'interface
 
@@ -257,8 +269,7 @@ dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé d
   système nommée ni hexadécimale dans une vue. Les lignes utilisent `LineColors` (palette GTFS).
 - L'accent Android est fixe (pas de couleur dynamique Material) ; le thème est `AlerteTCLTheme`.
 - Abonnements aux notifications : `LineSubscriptions` (règles + JSON), distincts des favoris qui ne
-  servent qu'aux filtres. Règle de notification : `AlertNotifications`. Bandeau trafic :
-  `TrafficBanner`. Dates des alertes : `AlertDates`. Ces règles ont des tests dans `commonTest`.
+  servent qu'aux filtres. Règle de notification : `AlertNotifications`. Dates des alertes : `AlertDates`. Ces règles ont des tests dans `commonTest`.
 - Pas de widgets Android (décision produit du 15 septembre 2026) ; les widgets iOS restent (voir « Widgets iOS »).
 - Un véhicule sans nouvelle position depuis `Vehicle.HIDE_AFTER_SECONDS` (90 s, module partagé) quitte
   la carte : filtre à chaque fetch dans les vues modèles et relecture chaque seconde côté carte.
@@ -267,9 +278,7 @@ dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé d
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
   de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous, aucun
   indicateur de délai sur la carte (décision du 20 septembre 2026, le délai reste dans la fiche) ; état du
-  trafic sur le bouton « Trafic et horaires » (`TrafficBanner.State.count`), qui ouvre une feuille à deux
-  onglets (alertes, fiches horaires : `NetworkSheet` iOS, `TimetableFlow` hébergé dans la feuille Android).
-  Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
+  trafic dans la capsule « Lignes et horaires » (voir plus haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
   satellite dans les filtres sur Transport, pas de capsule « LIVE ». Lignes scolaires JD exclues des
   arrêts et des passages (`TransitStop.isDisplayedLine`).
 - Les composants communs sont décrits dans `DESIGN.md` : badge de ligne (`LineBadge`), en-tête de
