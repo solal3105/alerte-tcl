@@ -459,14 +459,22 @@ fichier lu il y a plus de 6 heures ne montre rien : mieux vaut rien qu'une coupu
 
 La carte n'a que quatre signes, aucun ne repose sur la couleur seule. Coupé en ce moment : la ligne perd
 sa couleur sous un pointillé gris. Coupé plus tard le jour même (dès minuit) : tirets à la couleur de la
-ligne. Une pastille par coupure, au milieu du plus long tronçon : badge de la ligne et sens interdit
-(coupé) ou horloge (plus tard), avec la fin ou le début écrit dessous (« Jusqu'à 13 h », « Dès
-21 h 20 », « À certaines heures » quand TCL ne précise pas lesquelles) ; la toucher ouvre la fiche de la
-ligne. De près, un arrêt porte un petit sens interdit rouge si une de ses lignes n'y passe plus, et
-devient un cercle gris barré si plus aucune n'y passe. Métro, tram et trambus se voient de loin ; un bus
-seulement de près, ou quand ses tracés sont affichés ou sa ligne choisie dans les filtres. Les arrêts
-seuls fermés n'ont pas de pastille, seulement leur marque. Les déviations ne sont jamais dessinées
-(décision de Solal du 20 novembre 2026).
+ligne. Le long de chaque tronçon, des repères (demande de Solal du 30 novembre 2026, à la place de
+l'ancienne pastille unique) : le badge carré de la ligne, cerclé de blanc, et son signe en haut à
+droite, rond rouge barré quand elle ne circule pas, rond orange à l'horloge quand elle sera coupée plus
+tard dans la journée, rond orange « ! » quand TCL la dit perturbée sans dire où ou à quelles heures.
+Aucun texte sur la carte : le détail est dans ce qu'on ouvre en touchant. Un repère au milieu du
+tronçon, puis de part et d'autre tous les 130 à 260 points d'écran selon le zoom (`NetworkCuts.markers`,
+module partagé) : l'écart ne change qu'à chaque doublement de l'échelle et les repères déjà posés
+restent en place quand on zoome, d'autres venant s'intercaler. Les deux sens d'un même tronçon n'ont
+qu'une série de repères. Des repères qui se chevauchent à l'écran n'en font qu'un, une pastille blanche
+avec deux badges et « +N » au besoin, et le signe le plus grave. Toucher un repère ouvre la fiche de la
+ligne ; toucher un repère groupé ouvre « 3 lignes coupées ici », la liste de ces lignes avec ce qui ne
+roule pas et jusqu'à quand, d'où l'on ouvre chaque fiche. De près, un arrêt porte un petit sens
+interdit rouge si une de ses lignes n'y passe plus, et devient un cercle gris barré si plus aucune n'y
+passe. Métro, tram et trambus se voient de loin ; un bus seulement de près, ou quand ses tracés sont
+affichés ou sa ligne choisie dans les filtres. Les arrêts seuls fermés n'ont pas de repère, seulement
+leur marque. Les déviations ne sont jamais dessinées (décision de Solal du 20 novembre 2026).
 
 La fiche de ligne existante porte un bloc en haut : ce qui ne circule pas, jusqu'à quand, un petit schéma
 de la ligne (arrêts barrés et pointillé gris maintenant, tirets à sa couleur pour plus tard), et l'écart
@@ -480,8 +488,8 @@ jamais.
 avant le début de la coupure reste, ce qui fait du dernier horaire affiché le dernier vrai passage. La
 carte du sens touché le dit en une phrase. La feuille Trafic liste avant « Mes lignes » les « Coupures
 annoncées » pour les jours suivants, regroupées par jours ; ce qui est coupé maintenant n'y est pas,
-c'est sur la carte. Une alerte « ne circule pas » que la lecture n'a pas su placer garde une pastille
-sur sa ligne, sans rien griser.
+c'est sur la carte. Une alerte « ne circule pas » que la lecture n'a pas su placer garde ses repères
+(signe « ! ») sur le tracé de sa ligne, sans rien griser.
 
 ## Parcours de référence
 

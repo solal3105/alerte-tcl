@@ -22,7 +22,7 @@ struct NewAlertsView: View {
 
                 let upcomingCuts = NetworkCuts.shared.upcoming(file: viewModel.networkCuts, nowEpoch: Int64(Date().timeIntervalSince1970))
                 if !upcomingCuts.isEmpty {
-                    UpcomingCutsSection(groups: upcomingCuts) { cut in selectedLine = TransportLine(shared: LineRegistry.shared.line(name: cut.ligne)) }
+                    UpcomingCutsSection(groups: upcomingCuts) { cut in selectedLine = TransportLine(named: cut.ligne) }
                         .padding(.top, 24)
                 }
 

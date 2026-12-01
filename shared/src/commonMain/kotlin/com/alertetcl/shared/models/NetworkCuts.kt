@@ -1,6 +1,7 @@
 package com.alertetcl.shared.models
 
 import com.alertetcl.shared.design.MapStyle
+import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.geo.fastDistance2D
 import com.alertetcl.shared.util.parseIsoEpoch
@@ -12,6 +13,9 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.ceil
+import kotlin.math.log2
+import kotlin.math.pow
 
 /**
  * Ce que l'application montre des coupures du réseau ([NetworkCutsFile]), le même sur iOS et Android :
@@ -76,16 +80,26 @@ object NetworkCuts {
         SOON
     }
 
+    /** Signe d'un repère sur la carte, du plus grave au moins grave (l'ordre sert au tri et aux groupes). */
+    enum class Sign {
+        /** Ne circule pas en ce moment : rond rouge barré. */
+        STOPPED,
+        /** Perturbé en ce moment sans qu'on sache où ou quand exactement : rond orange « ! ». */
+        DISRUPTED,
+        /** Coupé plus tard dans la journée : rond orange à l'horloge. */
+        LATER
+    }
+
     /**
-     * Une coupure telle que la carte la dessine. [anchor] : la pastille, null tant que la plateforme ne l'a pas placée sur le tracé de la ligne.
-     * [traces] vide : toute la ligne est grisée sur son propre tracé si [greysLine], sinon seule la pastille est posée (coupure non placée).
+     * Une coupure telle que la carte la dessine. [traces] vide : toute la ligne est grisée sur son propre
+     * tracé si [greysLine], sinon seuls les repères sont posés sur ce tracé (coupure non placée).
      */
     data class MapCut(
         val cut: NetworkCut,
         val style: MapStyleKind,
+        val sign: Sign,
         val traces: List<List<LatLng>>,
-        val anchor: LatLng?,
-        /** Texte sous la pastille : « Jusqu'à 13 h », « Dès 21 h 20 ». */
+        /** Fin ou début, pour la lecture d'écran : « Jusqu'à 13 h », « Dès 21 h 20 ». */
         val label: String,
         /** Métro, tram et trambus se voient de loin ; un bus seulement de près, ou si on le demande. */
         val isRail: Boolean
@@ -98,8 +112,8 @@ object NetworkCuts {
 
     /**
      * Ce que la carte dessine maintenant : les coupures en cours et celles de plus tard dans la journée.
-     * Les arrêts seuls fermés n'ont pas de pastille : leur arrêt porte la marque ([stopMark]). Une alerte non
-     * placée n'a que sa pastille, sur le tracé de sa ligne.
+     * Les arrêts seuls fermés n'ont pas de repère : leur arrêt porte la marque ([stopMark]). Une alerte non
+     * placée n'a que ses repères, sur le tracé de sa ligne.
      */
     fun mapCuts(file: NetworkCutsFile?, nowEpoch: Long): List<MapCut> {
         if (file == null || !isFresh(file, nowEpoch)) return emptyList()
@@ -120,37 +134,155 @@ object NetworkCuts {
         val traces = cut.traces.map { it.points }.filter { it.size >= 2 }
         val partial = cut.partialTimes && timing.phase == Phase.NOW
         val style = if (timing.phase == Phase.NOW && !partial) MapStyleKind.CUT else MapStyleKind.SOON
+        val sign = when {
+            timing.phase != Phase.NOW -> Sign.LATER
+            partial || !cut.placed -> Sign.DISRUPTED
+            else -> Sign.STOPPED
+        }
         val label = when {
             partial -> "À certaines heures"
             timing.phase == Phase.NOW -> capitalize(untilText(timing.window.end, nowEpoch))
             else -> "Dès ${hour(timing.window.start)}"
         }
-        return MapCut(cut, style, traces, traces.maxByOrNull { length(it) }?.let { midpoint(it) }, label, cut.mode != "bus")
+        return MapCut(cut, style, sign, traces, label, cut.mode != "bus")
     }
 
     /** Une coupure se voit à ce zoom ? Les bus de loin seulement si leurs tracés sont affichés ou leur ligne choisie dans les filtres. */
     fun isShown(cut: MapCut, zoom: Double, busTracesShown: Boolean, filteredLines: Set<String>): Boolean =
         cut.isRail || zoom >= MapStyle.ZOOM_STOPS || busTracesShown || filteredLines.any { it.equals(cut.line, ignoreCase = true) }
 
-    /** Point au milieu d'un tracé, en longueur : la place de la pastille. */
-    fun midpoint(points: List<LatLng>): LatLng? {
-        if (points.isEmpty()) return null
-        val half = length(points) / 2
-        var walked = 0.0
-        for (i in 1 until points.size) {
-            val step = fastDistance2D(points[i - 1], points[i])
-            if (walked + step >= half && step > 0) {
-                val f = (half - walked) / step
-                val a = points[i - 1]; val b = points[i]
-                return LatLng(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f)
-            }
-            walked += step
-        }
-        return points.last()
+    /**
+     * Une coupure posée sur la carte : ses tracés sont ceux du fichier, ou ceux de la ligne entière
+     * ([lineTraces], fournis par la carte) quand le fichier n'en a pas.
+     */
+    data class PlacedCut(val mapCut: MapCut, val lineTraces: List<List<LatLng>>) {
+        val traces: List<List<LatLng>> = mapCut.traces.ifEmpty { lineTraces }.filter { it.size >= 2 }
+        /** Ce qui se grise : rien pour une alerte non placée, dont le tracé ne sert qu'à poser les repères. */
+        val drawnTraces: List<List<LatLng>> get() = if (mapCut.traces.isEmpty() && !mapCut.greysLine) emptyList() else traces
     }
 
-    private fun length(points: List<LatLng>): Double =
-        (1 until points.size).sumOf { fastDistance2D(points[it - 1], points[it]) }
+    // ── Repères le long des lignes ───────────────────────────────────────────
+
+    /** Écart entre deux repères d'une même ligne, en points d'écran : de 1 à 2 fois cette valeur selon le zoom. */
+    private const val MARKER_SPACING_POINTS = 130.0
+    /** Pas de repère plus près d'un bout du tronçon, en points d'écran (sauf celui du milieu). */
+    private const val MARKER_END_MARGIN_POINTS = 20.0
+    /** Deux repères plus proches que cela se chevauchent : ils n'en font qu'un, en points d'écran. */
+    private const val MARKER_GROUP_POINTS = 32.0
+    /** Badges montrés dans un repère groupé ; les autres lignes sont comptées (« +2 »). */
+    private const val MARKER_MAX_BADGES = 2
+
+    /**
+     * Un repère de la carte : une ligne (badge et signe en haut à droite), ou plusieurs lignes qui
+     * passent au même endroit, dans un seul repère (« C9 C12 +1 »). [cuts] : une coupure par ligne, de la
+     * plus grave à la moins grave.
+     */
+    data class CutMarker(val position: LatLng, val cuts: List<MapCut>) {
+        val sign: Sign get() = cuts.first().sign
+        val badges: List<String> get() = cuts.take(MARKER_MAX_BADGES).map { it.line }
+        /** Lignes en plus des badges montrés. */
+        val more: Int get() = cuts.size - badges.size
+        val isGroup: Boolean get() = cuts.size > 1
+        /** Même image pour les mêmes badges et le même signe. */
+        val imageKey: String get() = (listOf(sign.name) + badges + more.toString()).joinToString("_")
+        /** Identité du repère, pour ne redessiner que ce qui change. */
+        val key: String get() = "${cuts.joinToString(",") { it.cut.id }}|$imageKey|${(position.latitude * 1e5).toLong()}|${(position.longitude * 1e5).toLong()}"
+    }
+
+    /**
+     * Repères des coupures [placed] pour une carte à [metersPerPoint] mètres par point d'écran, limités à
+     * [visible] (une région un peu plus grande que l'écran, pour ne pas voir les bords se remplir).
+     *
+     * Sur chaque tracé, un repère au milieu, puis de part et d'autre tous les [MARKER_SPACING_POINTS] à
+     * [MARKER_SPACING_POINTS] × 2 points selon le zoom : l'écart en mètres ne change qu'à chaque doublement
+     * de l'échelle, et les repères d'un zoom restent tous au zoom suivant, où d'autres viennent s'intercaler.
+     * Les deux sens d'un même tronçon n'ont qu'une série de repères. Les repères qui se chevauchent à l'écran
+     * se regroupent.
+     */
+    fun markers(placed: List<PlacedCut>, metersPerPoint: Double, visible: GeoRegion?): List<CutMarker> {
+        if (metersPerPoint <= 0 || !metersPerPoint.isFinite()) return emptyList()
+        val step = 2.0.pow(ceil(log2(metersPerPoint)))
+        val spacing = MARKER_SPACING_POINTS * step
+        val margin = MARKER_END_MARGIN_POINTS * step
+        val sameLine = spacing * 0.55
+        val candidates = mutableListOf<Pair<LatLng, MapCut>>()
+        val byLine = mutableMapOf<String, MutableList<LatLng>>()
+        for (cut in placed.sortedWith(compareBy({ it.mapCut.sign }, { it.mapCut.line }, { it.mapCut.cut.id }))) {
+            val kept = byLine.getOrPut(cut.mapCut.line.uppercase()) { mutableListOf() }
+            for (trace in cut.traces) {
+                for (point in along(trace, spacing, margin)) {
+                    if (visible != null && !visible.contains(point)) continue
+                    if (kept.any { fastDistance2D(it, point) < sameLine }) continue
+                    kept += point
+                    candidates += point to cut.mapCut
+                }
+            }
+        }
+        return group(candidates, MARKER_GROUP_POINTS * metersPerPoint)
+    }
+
+    /** Regroupe les repères à moins de [radius] mètres l'un de l'autre, au centre du groupe. */
+    private fun group(candidates: List<Pair<LatLng, MapCut>>, radius: Double): List<CutMarker> {
+        val groups = mutableListOf<MutableList<Pair<LatLng, MapCut>>>()
+        for (candidate in candidates) {
+            val near = groups.firstOrNull { g -> g.any { fastDistance2D(it.first, candidate.first) < radius } }
+            if (near != null) near += candidate else groups += mutableListOf(candidate)
+        }
+        return groups.map { members ->
+            val center = LatLng(members.sumOf { it.first.latitude } / members.size, members.sumOf { it.first.longitude } / members.size)
+            val cuts = members.map { it.second }
+                .sortedWith(compareBy({ it.sign }, { TransportMode.detectFromLine(it.line).sortOrder }, { it.line.length }, { it.line }))
+                .distinctBy { it.line.uppercase() }
+            CutMarker(center, cuts)
+        }
+    }
+
+    /** Points d'un tracé au milieu, puis tous les [spacing] mètres de part et d'autre, jamais à moins de [margin] des bouts. */
+    private fun along(points: List<LatLng>, spacing: Double, margin: Double): List<LatLng> {
+        val cumulative = DoubleArray(points.size)
+        for (i in 1 until points.size) cumulative[i] = cumulative[i - 1] + fastDistance2D(points[i - 1], points[i])
+        val total = cumulative.last()
+        if (total <= 0) return listOf(points.first())
+        val half = total / 2
+        val offsets = mutableListOf(half)
+        var k = 1
+        while (k * spacing <= half - margin) {
+            offsets += half - k * spacing
+            offsets += half + k * spacing
+            k++
+        }
+        return offsets.map { pointAt(points, cumulative, it) }
+    }
+
+    private fun pointAt(points: List<LatLng>, cumulative: DoubleArray, distance: Double): LatLng {
+        val i = (1 until points.size).firstOrNull { cumulative[it] >= distance } ?: return points.last()
+        val step = cumulative[i] - cumulative[i - 1]
+        if (step <= 0) return points[i]
+        val f = (distance - cumulative[i - 1]) / step
+        val a = points[i - 1]; val b = points[i]
+        return LatLng(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f)
+    }
+
+    /** Une ligne d'un repère groupé, dans la feuille qui s'ouvre quand on le touche. */
+    data class MarkerRow(val cut: NetworkCut, val sign: Sign, val title: String, val text: String)
+
+    /** Titre de la feuille d'un repère groupé : « 3 lignes coupées ici », « 2 lignes perturbées ici ». */
+    fun markerTitle(marker: CutMarker): String =
+        "${marker.cuts.size} lignes ${if (marker.cuts.all { it.sign == Sign.STOPPED }) "coupées" else "perturbées"} ici"
+
+    /** Lignes d'un repère groupé : « Bus C9 », « Ne circule pas entre X et Y, jusqu'à 20 h. » */
+    fun markerRows(marker: CutMarker, nowEpoch: Long): List<MarkerRow> = marker.cuts.map { mapCut ->
+        val cut = mapCut.cut
+        val shape = shape(cut)
+        val timing = timing(cut, nowEpoch)
+        val text = when {
+            timing == null -> capitalize(shape.short)
+            timing.phase != Phase.NOW -> "${capitalize(shape.future)} ${whenText(remainingWindows(cut, nowEpoch), timing, nowEpoch)}"
+            cut.partialTimes -> "${capitalize(shape.present)} à certaines heures, ${untilText(timing.window.end, nowEpoch)}"
+            else -> "${capitalize(shape.present)}, ${untilText(timing.window.end, nowEpoch)}"
+        }
+        MarkerRow(cut, mapCut.sign, capitalize(subject(cut).removePrefix("Le ")), "$text.")
+    }
 
     // ── Arrêts ───────────────────────────────────────────────────────────────
 

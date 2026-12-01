@@ -196,6 +196,7 @@ import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.shared.models.TransportLine
 import com.alertetcl.android.ui.alerts.LineSheet
+import com.alertetcl.android.ui.cuts.CutMarkerSheet
 import com.alertetcl.android.ui.cuts.CutPreviewBanner
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.offset
@@ -293,9 +294,15 @@ fun LiveMapScreen() {
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); cutsNow = System.currentTimeMillis() / 1000 } }
     // Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     var cutPreview by remember { mutableStateOf<NetworkCut?>(null) }
-    // Fiche de la ligne d'une pastille touchée.
+    // Fiche de la ligne d'un repère de coupure touché, ou liste des lignes d'un repère groupé.
     var cutLine by remember { mutableStateOf<TransportLine?>(null) }
+    var cutGroup by remember { mutableStateOf<NetworkCuts.CutMarker?>(null) }
     var zoomShowsStops by remember { mutableStateOf(false) }
+    // Échelle et partie visible de la carte, où se posent les repères des coupures.
+    var cutCamera by remember { mutableStateOf<CutCamera?>(null) }
+    // Coupures affichées avec leurs tracés, et repères posés (par `CutMarker.key`, pour les toucher).
+    var placedCuts by remember { mutableStateOf<List<NetworkCuts.PlacedCut>>(emptyList()) }
+    val cutMarkersRef = remember { mutableStateOf<Map<String, NetworkCuts.CutMarker>>(emptyMap()) }
 
     val store = remember { com.alertetcl.android.data.FavoritesStore(context) }
     val favorites by store.favoriteLines.collectAsState(initial = emptySet())
@@ -483,15 +490,20 @@ fun LiveMapScreen() {
                                 .zoom(12.5)
                                 .build()
                         }
-                        map.addOnCameraIdleListener { zoomShowsStops = map.cameraPosition.zoom >= MapStyle.ZOOM_STOPS }
+                        map.addOnCameraIdleListener {
+                            zoomShowsStops = map.cameraPosition.zoom >= MapStyle.ZOOM_STOPS
+                            cutCamera = readCutCamera(map, mv.resources.displayMetrics.density)
+                        }
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)
-                            // Pastille d'une coupure : la fiche de sa ligne.
-                            map.queryRenderedFeatures(pt, CUTS_PIN_LAYER).firstOrNull()?.getStringProperty("line")?.let { line ->
-                                cutLine = LineRegistry.line(line)
-                                return@addOnMapClickListener true
-                            }
+                            // Repère d'une coupure : la fiche de sa ligne, ou la liste des lignes d'un repère groupé.
+                            map.queryRenderedFeatures(pt, CUT_MARKERS_LAYER).firstOrNull()?.getStringProperty("key")
+                                ?.let { cutMarkersRef.value[it] }
+                                ?.let { marker ->
+                                    if (marker.isGroup) cutGroup = marker else cutLine = LineRegistry.line(marker.cuts.first().line)
+                                    return@addOnMapClickListener true
+                                }
                             val vf = map.queryRenderedFeatures(pt, VEHICLES_LAYER)
                             if (vf.isNotEmpty()) {
                                 val id = vf[0].getStringProperty("id")
@@ -509,6 +521,7 @@ fun LiveMapScreen() {
                         }
                         map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
                             mapStyle = style
+                            cutCamera = readCutCamera(map, mv.resources.displayMetrics.density)
                             showUserLocation()
                         }
                     }
@@ -920,9 +933,8 @@ fun LiveMapScreen() {
         }
     }
 
-    // Coupures du réseau : tracés, pastilles et marques des arrêts, relus à chaque lecture, chaque
-    // minute, à l'aperçu d'une coupure annoncée et quand les arrêts apparaissent au zoom.
-    val surfaceArgb = MaterialTheme.colorScheme.surface.toArgb()
+    // Coupures du réseau : tracés et marques des arrêts, relus à chaque lecture, chaque minute, à
+    // l'aperçu d'une coupure annoncée et quand les arrêts apparaissent au zoom.
     val onSurfaceArgb = MaterialTheme.colorScheme.onSurface.toArgb()
     LaunchedEffect(mapStyle, networkCuts, cutsNow, cutPreview, zoomShowsStops, showBusTraces, selectedLines, transitLines.value, busLines.value, mergedStops) {
         val style = mapStyle ?: return@LaunchedEffect
@@ -935,30 +947,44 @@ fun LiveMapScreen() {
         val now = cutsNow
         val busTraces = showBusTraces
         val filters = selectedLines
-        val (drawn, marks) = withContext(Dispatchers.Default) {
+        val (placed, marks) = withContext(Dispatchers.Default) {
             val mapCuts = if (preview != null) listOfNotNull(NetworkCuts.previewCut(preview, now))
                 else NetworkCuts.mapCuts(file, now).filter { NetworkCuts.isShown(it, zoom, busTraces, filters) }
-            val drawn = mapCuts.map { cut ->
-                DrawnCut(cut, cut.traces.ifEmpty {
+            val placed = mapCuts.map { cut ->
+                NetworkCuts.PlacedCut(cut, if (cut.traces.isNotEmpty()) emptyList() else
                     capturedTransit.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points } +
-                        capturedBus.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points }
-                })
+                        capturedBus.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points })
             }
             val marks = if (preview != null || file == null) emptyList() else capturedStops.mapNotNull { stop ->
                 val mark = NetworkCuts.stopMark(NetworkCuts.stopCuts(file, stop.nom, stop.coordinate, stop.allLines, now), stop.allLines)
                 if (mark == NetworkCuts.StopMark.NONE) null else MarkedStop(stop.coordinate, mark)
             }
-            drawn to marks
+            placed to marks
         }
         if (!style.isFullyLoaded) return@LaunchedEffect
         glInitMutex.withLock {
             if (!style.isFullyLoaded) return@LaunchedEffect
             syncCutLayers(
-                style, drawn, marks, isDark, surfaceArgb, onSurfaceArgb,
+                style, placed, marks, isDark,
                 below = arrayOf(STOPS_LAYER, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER),
                 marksBelow = arrayOf(VEHICLES_HALO_LAYER)
             )
         }
+        placedCuts = placed
+    }
+
+    // Repères des coupures le long des tronçons, reposés à chaque arrêt de la caméra.
+    LaunchedEffect(mapStyle, placedCuts, cutCamera, paletteVersion) {
+        val style = mapStyle ?: return@LaunchedEffect
+        val camera = cutCamera ?: return@LaunchedEffect
+        val placed = placedCuts
+        val markers = withContext(Dispatchers.Default) { NetworkCuts.markers(placed, camera.metersPerPoint, camera.visible) }
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        glInitMutex.withLock {
+            if (!style.isFullyLoaded) return@LaunchedEffect
+            syncCutMarkers(style, markers, isDark, onSurfaceArgb, paletteVersion)
+        }
+        cutMarkersRef.value = markers.associateBy { it.key }
     }
 
     // « Voir sur la carte » d'une coupure annoncée : les feuilles se ferment, la carte cadre le tronçon,
@@ -966,6 +992,7 @@ fun LiveMapScreen() {
     val showCut: (NetworkCut) -> Unit = { cut ->
         showNetworkSheet = false
         cutLine = null
+        cutGroup = null
         selectedStop.value = null
         cutPreview = cut
         fitCamera(mapLibreMap, cut.traces.flatMap { it.points }.map { LatLng(it.latitude, it.longitude) })
@@ -1003,6 +1030,13 @@ fun LiveMapScreen() {
     }
     cutLine?.let { line ->
         LineSheet(line = line, viewModel = alertsVm, onShowCut = showCut, onDismiss = { cutLine = null })
+    }
+    cutGroup?.let { marker ->
+        CutMarkerSheet(
+            marker = marker, nowEpoch = cutsNow,
+            onSelect = { cut -> cutGroup = null; cutLine = LineRegistry.line(cut.ligne) },
+            onDismiss = { cutGroup = null }
+        )
     }
     timetableStart?.let { start ->
         TimetableDialog(start = start, vehicles = vehicles, onDismiss = { timetableStart = null })

@@ -33,8 +33,10 @@ struct LiveMapView: View {
     @State private var cutsNow = Int64(Date().timeIntervalSince1970)
     /// Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     @State private var cutPreview: NetworkCut?
-    /// Fiche de la ligne d'une pastille touchée.
+    /// Fiche de la ligne d'un repère de coupure touché.
     @State private var cutLine: TransportLine?
+    /// Repère où passent plusieurs lignes coupées : la liste de ces lignes.
+    @State private var cutGroup: CutMarkerSelection?
     
     /// En mode démo la fiche arrêt s'ouvre en pleine hauteur pour montrer les passages.
     private var stopSheetDetents: Set<PresentationDetent> {
@@ -65,7 +67,13 @@ struct LiveMapView: View {
                 networkCuts: alertViewModel.networkCuts,
                 cutsNow: cutsNow,
                 cutPreview: cutPreview,
-                onCutTap: { cut in cutLine = TransportLine(shared: LineRegistry.shared.line(name: cut.ligne)) }
+                onCutMarkerTap: { marker in
+                    if marker.isGroup {
+                        cutGroup = CutMarkerSelection(marker: marker)
+                    } else if let line = marker.cuts.first?.line {
+                        cutLine = TransportLine(named: line)
+                    }
+                }
             )
             .ignoresSafeArea()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -103,6 +111,12 @@ struct LiveMapView: View {
         .sheet(item: $cutLine) { line in
             LineDetailSheet(line: line, viewModel: alertViewModel)
                 .environment(\.showNetworkCut, showCutPreview)
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $cutGroup) { group in
+            CutMarkerSheet(marker: group.marker, nowEpoch: cutsNow, viewModel: alertViewModel)
+                .environment(\.showNetworkCut, showCutPreview)
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .task {
@@ -261,6 +275,7 @@ struct LiveMapView: View {
     private func showCutPreview(_ cut: NetworkCut) {
         showNetwork = false
         cutLine = nil
+        cutGroup = nil
         selectedMergedStop = nil
         withAnimation { cutPreview = cut }
         let points = cut.traces.flatMap(\.points)

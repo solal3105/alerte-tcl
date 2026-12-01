@@ -251,34 +251,161 @@ struct UpcomingCutsSection: View {
     }
 }
 
-// MARK: - Pastille de la carte
+// MARK: - Repères de la carte
 
-/// Pastille d'une coupure sur la carte : badge de la ligne et sens interdit (coupé) ou horloge (plus
-/// tard aujourd'hui), avec la fin ou le début écrit dessous. Rendue en image par `NetworkCutsMapLayer`.
-struct CutPastille: View {
+/// Badge carré d'une ligne sur un repère de coupure et dans sa feuille : plus compact que `LineBadge`,
+/// il reste lisible posé sur le plan. Dimensions dans `MapStyle` (module partagé), les mêmes sur Android.
+struct CutMarkerBadge: View {
     let line: String
-    let soon: Bool
-    let label: String
+    var height: CGFloat = CGFloat(MapStyle.shared.CUT_MARKER_BADGE)
 
     var body: some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 4) {
-                LineBadge(line: line, size: 12)
-                Image(systemName: soon ? "clock.fill" : "minus.circle.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white, soon ? Color.appWarning : Color.appError)
-            }
-            .padding(4)
-            .background(Color(.systemBackground), in: Capsule())
-            .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-            Text(label)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Color(.systemBackground), in: Capsule())
-                .shadow(color: .black.opacity(0.14), radius: 2, y: 1)
+        let shape = RoundedRectangle(cornerRadius: height * 0.2, style: .continuous)
+        Text(line)
+            .font(.system(size: height * CGFloat(MapStyle.shared.cutMarkerFontScale(line: line)), weight: .heavy))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .foregroundStyle(LineColorHelper.textColor(for: line))
+            .frame(width: CGFloat(MapStyle.shared.cutMarkerBadgeWidth(line: line, height: Double(height))), height: height)
+            .background(LineColorHelper.backgroundColor(for: line), in: shape)
+            .overlay { if LineColorHelper.needsBorder(for: line) { shape.strokeBorder(Color.appNeutralBorder, lineWidth: 1) } }
+    }
+}
+
+/// Signe d'un repère : rond rouge barré (ne circule pas), rond orange « ! » (perturbé sans qu'on sache
+/// où ni quand), rond orange à l'horloge (coupé plus tard dans la journée), cerclé pour se détacher.
+struct CutSignDot: View {
+    let sign: NetworkCuts.Sign
+    var diameter: CGFloat = CGFloat(MapStyle.shared.CUT_MARKER_SIGN)
+
+    var body: some View {
+        Circle()
+            .fill(sign == .stopped ? Color.appError : Color.appWarning)
+            .overlay { glyph.fill(.white) }
+            .frame(width: diameter, height: diameter)
+            .padding(CGFloat(MapStyle.shared.CUT_MARKER_RING))
+            .background(Color.appCutMarkerRing, in: Circle())
+    }
+
+    /// Le dessin blanc du signe, dans un carré de côté [diameter].
+    private var glyph: Path {
+        let d = diameter
+        if sign == .stopped {
+            return Path(roundedRect: CGRect(x: d * 0.275, y: d * 0.44, width: d * 0.45, height: d * 0.125), cornerRadius: d * 0.06)
         }
-        .padding(5)
+        if sign == .later {
+            var hands = Path()
+            hands.move(to: CGPoint(x: d * 0.5, y: d * 0.3))
+            hands.addLine(to: CGPoint(x: d * 0.5, y: d * 0.52))
+            hands.addLine(to: CGPoint(x: d * 0.66, y: d * 0.61))
+            return hands.strokedPath(StrokeStyle(lineWidth: d * 0.13, lineCap: .round, lineJoin: .round))
+        }
+        var bang = Path(roundedRect: CGRect(x: d * 0.445, y: d * 0.2, width: d * 0.11, height: d * 0.34), cornerRadius: d * 0.055)
+        bang.addEllipse(in: CGRect(x: d * 0.44, y: d * 0.63, width: d * 0.12, height: d * 0.12))
+        return bang
+    }
+}
+
+/// Repère d'une coupure sur la carte : le badge de la ligne et son signe en haut à droite, ou, pour
+/// plusieurs lignes au même endroit, deux badges et « +N » dans une même pastille. Rendu en image par
+/// `NetworkCutsMapLayer` ; la marge autour garde le centre de l'image au centre des badges.
+struct CutMarkerView: View {
+    let marker: NetworkCuts.CutMarker
+
+    private var ring: CGFloat { CGFloat(MapStyle.shared.CUT_MARKER_RING) }
+    private var overflow: CGFloat { CGFloat(MapStyle.shared.CUT_MARKER_SIGN_OVERFLOW) }
+
+    var body: some View {
+        HStack(spacing: ring) {
+            ForEach(marker.badges, id: \.self) { CutMarkerBadge(line: $0) }
+            if marker.more > 0 {
+                Text("+\(marker.more)")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: CGFloat(MapStyle.shared.CUT_MARKER_BADGE), minHeight: CGFloat(MapStyle.shared.CUT_MARKER_BADGE))
+                    .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            }
+        }
+        .padding(ring)
+        .background(Color.appCutMarkerRing, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(alignment: .topTrailing) { CutSignDot(sign: marker.sign).offset(x: overflow, y: -overflow) }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.3), radius: 2, y: 1.5)
+        .padding(overflow + 6)
+    }
+}
+
+/// Repère groupé touché, présenté dans une feuille.
+struct CutMarkerSelection: Identifiable {
+    let marker: NetworkCuts.CutMarker
+    var id: String { marker.key }
+}
+
+/// Feuille d'un repère où passent plusieurs lignes : chacune avec ce qui ne roule pas et jusqu'à quand.
+/// Toucher une ligne ouvre sa fiche par-dessus.
+struct CutMarkerSheet: View {
+    let marker: NetworkCuts.CutMarker
+    let nowEpoch: Int64
+    @ObservedObject var viewModel: AlertViewModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.showNetworkCut) private var showNetworkCut
+    @State private var line: TransportLine?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 0) {
+                    let rows = NetworkCuts.shared.markerRows(marker: marker, nowEpoch: nowEpoch)
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        if index > 0 { Divider().padding(.leading, 68) }
+                        rowView(row)
+                    }
+                }
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(16)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(NetworkCuts.shared.markerTitle(marker: marker))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Fermer") { dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+        .sheet(item: $line) { line in
+            LineDetailSheet(line: line, viewModel: viewModel)
+                .environment(\.showNetworkCut, showNetworkCut)
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func rowView(_ row: NetworkCuts.MarkerRow) -> some View {
+        Button { line = TransportLine(named: row.cut.ligne) } label: {
+            HStack(spacing: 14) {
+                CutMarkerBadge(line: row.cut.ligne, height: 36)
+                    .overlay(alignment: .topTrailing) { CutSignDot(sign: row.sign, diameter: 15).offset(x: 6, y: -6) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(row.text)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
