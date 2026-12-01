@@ -44,4 +44,24 @@ object MapStyle {
     /** Coupé plus tard aujourd'hui : tirets à la couleur de la ligne. */
     const val SOON_DASH_WIDTH = 4.0
     val SOON_DASH_PATTERN: List<Double> = listOf(7.0, 6.0)
+
+    /** Repère d'une coupure : badge carré de la ligne, de cette hauteur (points iOS, dp Android). */
+    const val CUT_MARKER_BADGE = 24.0
+    /** Liseré autour du badge (ou des badges d'un repère groupé) et autour du signe. */
+    const val CUT_MARKER_RING = 2.0
+    /** Diamètre du signe posé en haut à droite du repère, et son débord au-delà du liseré. */
+    const val CUT_MARKER_SIGN = 13.0
+    const val CUT_MARKER_SIGN_OVERFLOW = 5.0
+
+    /** Largeur du badge d'un repère : carré jusqu'à trois caractères, un peu plus large au-delà (« C20EX »). */
+    fun cutMarkerBadgeWidth(line: String, height: Double): Double =
+        if (line.length <= 3) height else height * (1 + 0.16 * (line.length - 3))
+
+    /** Taille du numéro dans ce badge, en fraction de sa hauteur. */
+    fun cutMarkerFontScale(line: String): Double = when (line.length) {
+        0, 1, 2 -> 0.5
+        3 -> 0.42
+        4 -> 0.34
+        else -> 0.29
+    }
 }

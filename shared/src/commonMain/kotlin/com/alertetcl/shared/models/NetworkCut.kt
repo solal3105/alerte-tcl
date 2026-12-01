@@ -16,7 +16,7 @@ data class NetworkCutsFile(
     /** Dernière lecture qui a réécrit le fichier (ISO 8601, UTC). */
     val genere: String,
     val coupures: List<NetworkCut> = emptyList(),
-    /** Alertes « ne circule pas » que la lecture n'a pas su placer : pastille sans tracé. */
+    /** Alertes « ne circule pas » que la lecture n'a pas su placer : des repères sur la ligne, sans tracé grisé. */
     val nonPlacees: List<NetworkCut> = emptyList()
 )
 

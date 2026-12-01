@@ -292,7 +292,7 @@ fun AlertsScreen(
 
 /**
  * Fiche d'une ligne dans sa feuille, avec ses options d'abonnement : ouverte depuis la feuille Trafic
- * ou depuis la pastille d'une coupure sur la carte.
+ * ou depuis le repère d'une coupure sur la carte.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

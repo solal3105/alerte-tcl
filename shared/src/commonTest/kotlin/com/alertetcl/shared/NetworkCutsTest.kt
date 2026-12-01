@@ -1,6 +1,8 @@
 package com.alertetcl.shared
 
+import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.fastDistance2D
 import com.alertetcl.shared.models.AlertIdentity
 import com.alertetcl.shared.models.CutWindow
 import com.alertetcl.shared.models.LineTimetable
@@ -58,6 +60,68 @@ class NetworkCutsTest {
         assertTrue(NetworkCuts.isShown(bus, zoom = 12.0, busTracesShown = true, filteredLines = emptySet()))
         assertTrue(NetworkCuts.isShown(bus, zoom = 12.0, busTracesShown = false, filteredLines = setOf("38")))
         assertTrue(NetworkCuts.isShown(bus, zoom = 15.0, busTracesShown = false, filteredLines = emptySet()))
+    }
+
+    @Test
+    fun eachCutGetsItsSign() {
+        val cuts = NetworkCuts.mapCuts(file, sunday).associateBy { it.line }
+        assertEquals(NetworkCuts.Sign.STOPPED, cuts.getValue("B").sign)
+        val evening = NetworkCuts.mapCuts(mondayFile, mondayEvening).associateBy { it.line }
+        assertEquals(NetworkCuts.Sign.LATER, evening.getValue("D").sign)
+    }
+
+    @Test
+    fun markersRunAlongTheCutAndStayInPlaceWhenZoomingIn() {
+        val b = NetworkCuts.PlacedCut(NetworkCuts.mapCuts(file, sunday).first { it.line == "B" }, emptyList())
+        val far = NetworkCuts.markers(listOf(b), metersPerPoint = 10.0, visible = null)
+        val near = NetworkCuts.markers(listOf(b), metersPerPoint = 5.0, visible = null)
+        // 9 km de ligne : un repère tous les 2 km de loin, tous les 1 km de près.
+        assertTrue(far.size in 3..6, "${far.size}")
+        assertTrue(near.size > far.size)
+        assertTrue(far.all { f -> near.any { fastDistance2D(it.position, f.position) < 1.0 } })
+        assertTrue(far.all { it.badges == listOf("B") && it.sign == NetworkCuts.Sign.STOPPED && !it.isGroup })
+        // Entre deux doublements de l'échelle, les repères ne bougent pas.
+        assertEquals(far.map { it.position }, NetworkCuts.markers(listOf(b), metersPerPoint = 9.0, visible = null).map { it.position })
+    }
+
+    @Test
+    fun bothDirectionsOfASectionGiveOneSeriesOfMarkers() {
+        val b = NetworkCuts.mapCuts(file, sunday).first { it.line == "B" }
+        val trace = b.traces.single()
+        val one = NetworkCuts.markers(listOf(NetworkCuts.PlacedCut(b, emptyList())), 5.0, null)
+        val both = NetworkCuts.markers(listOf(NetworkCuts.PlacedCut(b.copy(traces = listOf(trace, trace.reversed())), emptyList())), 5.0, null)
+        assertEquals(one.size, both.size)
+    }
+
+    @Test
+    fun linesSharingAStreetShareOneMarker() {
+        val b = NetworkCuts.mapCuts(file, sunday).first { it.line == "B" }
+        val twin = b.copy(cut = b.cut.copy(id = "twin", ligne = "C14", mode = "bus"))
+        val markers = NetworkCuts.markers(listOf(NetworkCuts.PlacedCut(twin, emptyList()), NetworkCuts.PlacedCut(b, emptyList())), 5.0, null)
+        assertTrue(markers.all { it.isGroup && it.badges == listOf("B", "C14") && it.more == 0 })
+        assertEquals("2 lignes coupées ici", NetworkCuts.markerTitle(markers.first()))
+    }
+
+    @Test
+    fun markersStayInTheVisibleRegion() {
+        val b = NetworkCuts.PlacedCut(NetworkCuts.mapCuts(file, sunday).first { it.line == "B" }, emptyList())
+        val presquile = GeoRegion(LatLng(45.75, 4.84), latitudeDelta = 0.01, longitudeDelta = 0.01)
+        val markers = NetworkCuts.markers(listOf(b), 2.0, presquile)
+        assertTrue(markers.isNotEmpty())
+        assertTrue(markers.all { presquile.contains(it.position) })
+    }
+
+    @Test
+    fun theMarkerSheetSaysWhatEachLineDoes() {
+        val now = NetworkCuts.mapCuts(file, sunday).associateBy { it.line }
+        val rows = NetworkCuts.markerRows(NetworkCuts.CutMarker(LatLng(45.75, 4.84), listOf(now.getValue("B"), now.getValue("38"))), sunday)
+        assertEquals(listOf("Métro B", "Bus 38"), rows.map { it.title })
+        assertEquals("Ne circule pas sur toute la ligne, jusqu'à 13 h.", rows[0].text)
+        assertTrue(rows[1].text.endsWith(", jusqu'au 27 novembre inclus."), rows[1].text)
+
+        val d = NetworkCuts.mapCuts(mondayFile, mondayEvening).first { it.line == "D" }
+        val later = NetworkCuts.markerRows(NetworkCuts.CutMarker(LatLng(45.75, 4.84), listOf(d)), mondayEvening).single()
+        assertEquals("Ne circulera pas de Saxe - Gambetta à Gare de Vénissieux ce soir, dès 21 h 20.", later.text)
     }
 
     @Test
@@ -138,15 +202,22 @@ class NetworkCutsTest {
     }
 
     @Test
-    fun anUnplacedAlertKeepsOnlyItsPastille() {
+    fun anUnplacedAlertKeepsOnlyItsMarkers() {
         val unplaced = file.coupures.first { it.ligne == "B" }.copy(
             id = "C5|C5|Sans service|2026-11-22 04:30:00|00000000", ligne = "C5", mode = "bus",
             effects = emptyList(), traces = emptyList(), stops = emptyList(), bounds = emptyList()
         )
         val withUnplaced = file.copy(nonPlacees = listOf(unplaced))
-        val pastille = NetworkCuts.mapCuts(withUnplaced, sunday).first { it.line == "C5" }
-        assertTrue(pastille.traces.isEmpty())
-        assertTrue(!pastille.greysLine)
+        val unplacedCut = NetworkCuts.mapCuts(withUnplaced, sunday).first { it.line == "C5" }
+        assertTrue(unplacedCut.traces.isEmpty())
+        assertTrue(!unplacedCut.greysLine)
+        assertEquals(NetworkCuts.Sign.DISRUPTED, unplacedCut.sign)
+        // Ses repères se posent sur le tracé de la ligne, qui reste à sa couleur.
+        val lineTrace = listOf(LatLng(45.76, 4.83), LatLng(45.77, 4.84))
+        val placed = NetworkCuts.PlacedCut(unplacedCut, listOf(lineTrace))
+        assertEquals(listOf(lineTrace), placed.traces)
+        assertTrue(placed.drawnTraces.isEmpty())
+        assertTrue(NetworkCuts.markers(listOf(placed), 2.0, null).isNotEmpty())
         assertTrue(NetworkCuts.mapCuts(file, sunday).all { it.greysLine })
         // Aucun arrêt marqué ni horaire retiré : on ne sait pas où la ligne est coupée.
         assertTrue(NetworkCuts.stopCuts(withUnplaced, "Cordeliers", LatLng(45.7633, 4.8359), listOf("C5"), sunday).isEmpty())
