@@ -10,7 +10,7 @@ import Shared
 /// lieux de la recherche d'adresses d'abord, les stations Vélo'v ensuite.
 struct VelovTripSearchView: View {
     @ObservedObject var trip: VelovTripViewModel
-    @FocusState private var focused: VelovTripViewModel.Field?
+    @FocusState private var focused: VelovTripField?
 
     private var search: VelovTripSearch { VelovTripSearch.shared }
 
@@ -89,7 +89,7 @@ struct VelovTripSearchView: View {
     }
 
     @ViewBuilder
-    private func field(_ field: VelovTripViewModel.Field) -> some View {
+    private func field(_ field: VelovTripField) -> some View {
         let place = field == .from ? trip.from : trip.to
         let placeholder = field == .from ? search.FROM_PLACEHOLDER : search.TO_PLACEHOLDER
         HStack(spacing: 14) {

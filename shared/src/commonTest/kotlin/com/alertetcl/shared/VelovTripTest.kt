@@ -13,12 +13,16 @@ import com.alertetcl.shared.models.VelovForecastSite
 import com.alertetcl.shared.models.VelovPlace
 import com.alertetcl.shared.models.VelovPlaceKind
 import com.alertetcl.shared.models.VelovStation
+import com.alertetcl.shared.models.VelovTripDraft
+import com.alertetcl.shared.models.VelovTripField
 import com.alertetcl.shared.models.VelovTripPlanner
 import com.alertetcl.shared.models.VelovTripTexts
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Le choix des stations d'un trajet, avec un modèle écrit à la main où la chance ne dépend que de la
@@ -152,5 +156,39 @@ class VelovTripTest {
         )
         assertEquals("Depuis votre position", VelovTripTexts.from(start))
         assertEquals("Depuis Station 2", VelovTripTexts.from(VelovPlace.station(keeping)))
+    }
+
+    @Test
+    fun theSearchStartsFromThePositionAndClosesOnceBothEndsAreKnown() {
+        val searching = VelovTripDraft.EMPTY.beginSearch(start)
+        assertEquals(start, searching.from)
+        assertEquals(VelovTripField.TO, searching.field)
+        assertTrue(searching.searching)
+        val chosen = searching.choose(destination)
+        assertEquals(destination, chosen.to)
+        assertTrue(chosen.complete)
+        assertFalse(chosen.searching)
+    }
+
+    @Test
+    fun withoutPositionTheSearchAsksForTheStartFirst() {
+        val searching = VelovTripDraft.EMPTY.beginSearch(null)
+        assertEquals(VelovTripField.FROM, searching.field)
+        val fromChosen = searching.choose(VelovPlace.station(keeping))
+        assertEquals(VelovTripField.TO, fromChosen.field)
+        assertTrue(fromChosen.searching)
+        assertEquals(VelovTripDraft.EMPTY, fromChosen.cancelSearch())
+    }
+
+    @Test
+    fun startingFromAStationAsksWhereToGoAndSwappingKeepsTheTrip() {
+        val draft = VelovTripDraft.EMPTY.startFrom(keeping)
+        assertEquals(keeping.id, draft.from?.stationId)
+        assertEquals(VelovTripField.TO, draft.field)
+        val trip = draft.choose(destination)
+        val swapped = trip.swap()
+        assertEquals(destination, swapped.from)
+        assertEquals(keeping.id, swapped.to?.stationId)
+        assertEquals(trip.copy(searching = false), trip.cancelSearch())
     }
 }
