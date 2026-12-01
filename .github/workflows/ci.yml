@@ -44,6 +44,8 @@ jobs:
         run: ./gradlew :shared:testDebugUnitTest --no-configuration-cache
       - name: Compiler l'application Android
         run: ./gradlew :androidApp:assembleDebug --no-configuration-cache
+      - name: Compiler la version publiée (R8)
+        run: ./gradlew :androidApp:assembleRelease --no-configuration-cache
 
   ios:
     name: iOS

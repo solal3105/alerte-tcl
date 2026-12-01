@@ -51,7 +51,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 : réduit et obscurcit le code (Google Play exige au moins 25 % d'obscurcissement).
+            // Les bibliothèques (sérialisation, Ktor, MapLibre, Play Billing, WorkManager) apportent
+            // leurs propres règles de conservation ; les nôtres sont dans proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

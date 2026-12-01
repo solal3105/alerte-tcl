@@ -673,10 +673,10 @@ fun LiveMapScreen() {
         // Construction des GeoJSON en string directe — évite d'allouer des milliers d'objets Point MapLibre
         val allGeoJsons = withContext(Dispatchers.Default) {
             listOf(
-                if (capturedBusTraces)   buildLinesGeoJson(capturedBus.filter { !it.name.startsWith("C") }, capturedFilters) { toMapColor(LineColors.routeStrokeHex(it)) }   else EMPTY_FEATURE_COLLECTION,
-                if (capturedBusTraces)   buildLinesGeoJson(capturedBus.filter {  it.name.startsWith("C") }, capturedFilters) { toMapColor(LineColors.routeStrokeHex(it)) }   else EMPTY_FEATURE_COLLECTION,
-                if (capturedTramTraces)  buildTransitLinesGeoJson(capturedTransit.filter {  it.familyTransport.contains("tram", ignoreCase = true) }, capturedFilters)  else EMPTY_FEATURE_COLLECTION,
-                if (capturedMetroTraces) buildTransitLinesGeoJson(capturedTransit.filter { !it.familyTransport.contains("tram", ignoreCase = true) }, capturedFilters) else EMPTY_FEATURE_COLLECTION
+                if (capturedBusTraces)   buildBusRoutesGeoJson(capturedBus.filter { !it.name.startsWith("C") }, capturedFilters)   else EMPTY_FEATURE_COLLECTION,
+                if (capturedBusTraces)   buildBusRoutesGeoJson(capturedBus.filter {  it.name.startsWith("C") }, capturedFilters)   else EMPTY_FEATURE_COLLECTION,
+                if (capturedTramTraces)  buildTransitRoutesGeoJson(capturedTransit.filter {  it.familyTransport.contains("tram", ignoreCase = true) }, capturedFilters)  else EMPTY_FEATURE_COLLECTION,
+                if (capturedMetroTraces) buildTransitRoutesGeoJson(capturedTransit.filter { !it.familyTransport.contains("tram", ignoreCase = true) }, capturedFilters) else EMPTY_FEATURE_COLLECTION
             )
         }
 
@@ -2029,61 +2029,55 @@ private fun vehicleArrowKey(line: String) = "va${LinePalette.version.value}_${li
 private const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
 /**
- * Construit un GeoJSON FeatureCollection pour des tracés [BusLine] sans allouer d'objets Point.
- * Évite l'OOM sur les grands datasets (1700+ segments bus).
+ * Construit un GeoJSON FeatureCollection de tracés (une LineString colorée par tracé) en écrivant
+ * directement la chaîne, sans objets Point MapLibre. Les coordonnées sont écrites au 1/100 000 de
+ * degré (environ 1 m) et le tampon est dimensionné d'avance : sur les 1 700 tracés bus, la chaîne
+ * fait ainsi moitié moins, sans recopie pendant sa croissance (plantage mémoire de la 2.2).
  */
-private fun buildLinesGeoJson(
-    lines: List<BusLine>,
+private fun <T> buildRoutesGeoJson(
+    routes: List<T>,
     filters: Set<String>,
-    colorFn: (String) -> String
-): String = buildString {
-    append("{\"type\":\"FeatureCollection\",\"features\":[")
-    var first = true
-    for (line in lines) {
-        if (filters.isNotEmpty() && line.name !in filters) continue
-        val coords = line.coordinates
-        if (coords.size < 2) continue
-        if (!first) append(',')
-        first = false
-        val color = colorFn(line.name)
-        append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
+    name: (T) -> String,
+    coordinates: (T) -> List<List<Double>>,
+    color: (T) -> String
+): String {
+    val kept = routes.filter { (filters.isEmpty() || name(it) in filters) && coordinates(it).size >= 2 }
+    val sb = StringBuilder(64 + kept.sumOf { 80 + coordinates(it).size * GEOJSON_CHARS_PER_COORD })
+    sb.append("{\"type\":\"FeatureCollection\",\"features\":[")
+    kept.forEachIndexed { i, route ->
+        if (i > 0) sb.append(',')
+        sb.append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
         var firstCoord = true
-        for (c in coords) {
+        for (c in coordinates(route)) {
             if (c.size < 2) continue
-            if (!firstCoord) append(',')
+            if (!firstCoord) sb.append(',')
             firstCoord = false
-            append('[').append(c[0]).append(',').append(c[1]).append(']')
+            sb.append('[').appendDegrees(c[0]).append(',').appendDegrees(c[1]).append(']')
         }
-        append("]},\"properties\":{\"color\":\"$color\"}}")
+        sb.append("]},\"properties\":{\"color\":\"").append(color(route)).append("\"}}")
     }
-    append("]}")    
+    return sb.append("]}").toString()
 }
 
-/** Construit un GeoJSON FeatureCollection pour des tracés [TransitLine] sans allouer d'objets Point. */
-private fun buildTransitLinesGeoJson(
-    lines: List<TransitLine>,
-    filters: Set<String>
-): String = buildString {
-    append("{\"type\":\"FeatureCollection\",\"features\":[")
-    var first = true
-    for (line in lines) {
-        if (filters.isNotEmpty() && line.name !in filters) continue
-        val coords = line.coordinates
-        if (coords.size < 2) continue
-        if (!first) append(',')
-        first = false
-        val color = toMapColor(line.strokeColorHex)
-        append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
-        var firstCoord = true
-        for (c in coords) {
-            if (c.size < 2) continue
-            if (!firstCoord) append(',')
-            firstCoord = false
-            append('[').append(c[0]).append(',').append(c[1]).append(']')
-        }
-        append("]},\"properties\":{\"color\":\"$color\"}}")
-    }
-    append("]}")    
+private fun buildBusRoutesGeoJson(lines: List<BusLine>, filters: Set<String>) =
+    buildRoutesGeoJson(lines, filters, { it.name }, { it.coordinates }) { toMapColor(LineColors.routeStrokeHex(it.name)) }
+
+private fun buildTransitRoutesGeoJson(lines: List<TransitLine>, filters: Set<String>) =
+    buildRoutesGeoJson(lines, filters, { it.name }, { it.coordinates }) { toMapColor(it.strokeColorHex) }
+
+/** Longueur moyenne d'une coordonnée écrite par [appendDegrees], virgule comprise : « [4.83512,45.76012], ». */
+private const val GEOJSON_CHARS_PER_COORD = 19
+
+/** Écrit un angle en degrés avec cinq décimales, sans passer par une chaîne intermédiaire. */
+private fun StringBuilder.appendDegrees(value: Double): StringBuilder {
+    val scaled = Math.round(value * 100_000)
+    if (scaled < 0) append('-')
+    val abs = kotlin.math.abs(scaled)
+    append(abs / 100_000).append('.')
+    val fraction = abs % 100_000
+    var pad = 10_000L
+    while (pad > fraction && pad > 1) { append('0'); pad /= 10 }
+    return append(fraction)
 }
 
 /** Échappe les caractères JSON spéciaux dans une string. */
