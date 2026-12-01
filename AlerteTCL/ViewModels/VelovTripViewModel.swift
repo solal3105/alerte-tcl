@@ -22,7 +22,7 @@ final class VelovTripViewModel: ObservableObject {
     /// Échéance du départ : 0 pour « maintenant », puis une par quart d'heure.
     @Published private(set) var departureStep: Int32 = 0
 
-    /// Stations choisies à la main dans « Autres stations ».
+    /// Stations choisies à la main, dans la fiche du trajet ou sur la carte.
     private var departureId: KotlinInt?
     private var arrivalId: KotlinInt?
     private weak var velov: ParkingViewModel?
@@ -97,13 +97,9 @@ final class VelovTripViewModel: ObservableObject {
         replan()
     }
 
-    func chooseDeparture(_ station: VelovStation) {
-        departureId = KotlinInt(int: station.id)
-        replan()
-    }
-
-    func chooseArrival(_ station: VelovStation) {
-        arrivalId = KotlinInt(int: station.id)
+    /// Une station touchée dans la vue `zone` de la fiche, ou sur la carte : elle devient celle de ce bout du trajet.
+    func choose(_ station: VelovStation, in zone: VelovTripZone) {
+        if zone == .departure { departureId = KotlinInt(int: station.id) } else { arrivalId = KotlinInt(int: station.id) }
         replan()
     }
 

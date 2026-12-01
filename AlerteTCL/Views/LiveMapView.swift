@@ -22,6 +22,11 @@ struct LiveMapView: View {
     @State private var linesDetent: PresentationDetent = .medium
     @State private var showDataSourceErrors = false
     @State private var hasStartedLoading = false
+    /// Vrai pendant que l'onglet Transport est affiché : caché, il n'anime plus les véhicules et n'en
+    /// redemande plus les positions.
+    @State private var isShown = false
+    /// Dernière lecture des coupures : un retour sur l'onglet ne la refait pas avant l'heure.
+    @State private var cutsFetchedAt = Date.distantPast
     @State private var hasSetInitialLocation = false
     
     @State private var mapRegion: MKCoordinateRegion = MKCoordinateRegion(
@@ -77,7 +82,8 @@ struct LiveMapView: View {
                     } else if let line = marker.cuts.first?.line {
                         cutLine = CutLineSelection(line: line)
                     }
-                }
+                },
+                isShown: isShown
             )
             .ignoresSafeArea()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -127,11 +133,10 @@ struct LiveMapView: View {
         .task {
             // Coupures du réseau : relues toutes les 5 minutes tant que la carte est à l'écran, et
             // l'heure de lecture avance chaque minute.
-            var lastFetch = Date.distantPast
             while !Task.isCancelled {
-                if Date().timeIntervalSince(lastFetch) * 1000 >= Double(NetworkCutsService.companion.REFRESH_INTERVAL_MS) {
+                if Date().timeIntervalSince(cutsFetchedAt) * 1000 >= Double(NetworkCutsService.companion.REFRESH_INTERVAL_MS) {
                     await alertViewModel.loadNetworkCuts()
-                    lastFetch = Date()
+                    cutsFetchedAt = Date()
                 }
                 cutsNow = Int64(Date().timeIntervalSince1970)
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -145,7 +150,13 @@ struct LiveMapView: View {
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
+        // Un autre onglet affiché : plus d'animation ni de positions demandées pour une carte cachée.
+        .onDisappear {
+            isShown = false
+            viewModel.stopLiveStream()
+        }
         .onAppear {
+            isShown = true
             #if DEBUG
             // Mode démo : cadrer la scène simulée et ouvrir la fiche du cas demandé.
             if DemoShowcase.isActive {
@@ -208,7 +219,7 @@ struct LiveMapView: View {
             cutGroup = nil
             openLines(link)
         }
-        // Le stream est arrêté uniquement sur scenePhase.background (ci-dessous).
+        // Le flux est aussi arrêté en arrière-plan (ci-dessous) ; au retour, il ne repart que si l'onglet est affiché.
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
             case .background:
@@ -216,7 +227,7 @@ struct LiveMapView: View {
             case .inactive:
                 break
             case .active:
-                viewModel.resumeFromForeground()
+                if isShown { viewModel.resumeFromForeground() }
             @unknown default:
                 break
             }

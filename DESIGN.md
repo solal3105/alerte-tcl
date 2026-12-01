@@ -381,9 +381,11 @@ nombre dirait « fermée », ce qu'elle ne sait pas davantage pour demain. Touch
 fiche compacte sur l'échéance de la barre.
 
 Pour que la barre suive le doigt sans attendre, les marqueurs des 96 échéances sont calculés d'avance,
-en arrière-plan (`VelovForecastService.prepareMarkers`, appelé quand la barre apparaît, après chaque
-relevé des stations et à chaque changement de filtre), en partant de celles qui entourent la dernière
-position du pouce. Une échéance prête s'affiche aussitôt ; une autre passe avant les autres, et une
+en arrière-plan (`VelovForecastService.prepareMarkers`, appelé dès que la barre quitte « Maintenant »,
+puis après chaque relevé des stations et à chaque changement de filtre tant qu'elle n'y est pas revenue),
+en partant de celles qui entourent la dernière position du pouce. À « Maintenant », rien n'est calculé :
+la carte montre l'état réel, et un retour sur l'onglet ou un relevé toutes les minutes ne coûte rien au
+téléphone. Une échéance prête s'affiche aussitôt ; une autre passe avant les autres, et une
 demande dépassée par une plus récente répond null (la carte garde alors ce qu'elle montre). Tout est
 recalculé quand le relevé, l'heure ou le filtre change. Un marqueur lit les mêmes six modèles que la
 fiche (les cinq déciles, reclassés, et la probabilité) : avec seulement les déciles 10 et 90, la
@@ -423,26 +425,34 @@ roule à environ 15 km/h, à vol d'oiseau multiplié par 1,3 (`VelovDistances`).
 proche pour que le vélo fasse gagner du temps, ou qu'aucune station n'est ouverte près d'un des deux
 bouts, une phrase le dit à la place du trajet.
 
-**La fiche du trajet**, posée en bas de la carte comme la fiche compacte : l'arrivée et « Depuis votre
-position » ; l'heure de départ, « Départ maintenant », qui ouvre un menu des prochains quarts d'heure
-jusqu'à dans 2 h quand une prévision existe (un simple texte sinon) ; puis, sur un aplat, « Prendre à … »
-avec le marqueur de la station et « 8 min à pied · 3 vélos en ce moment · probable d'en trouver un à
-votre arrivée », « Environ 12 min à vélo, 3,1 km », « Rendre à … » avec « Vers 10 h 05 · probable d'y
-trouver une place · puis 4 min à pied », et « Arrivée vers 10 h 15 ». Quand des stations plus proches ont
-été écartées, une phrase dit pourquoi (« Bellecour, plus proche, risque d'être vide à votre arrivée. »).
-Enfin « Autres stations », une feuille qui liste les stations possibles au départ puis à l'arrivée, la
-plus proche d'abord, celle du trajet cochée, et « Y aller à pied » vers la station de départ. La croix
-« Fermer le trajet », ou le geste retour d'Android, rend la carte des stations. Un nouveau relevé, un
-autre filtre ou une autre heure de départ recalculent le trajet en gardant les stations choisies à la
-main.
+**La fiche du trajet** (demande de Solal du 1er décembre 2026 : planifier un trajet, voir d'un seul coup
+d'œil le départ et l'arrivée), posée en bas de la carte comme la fiche compacte : l'arrivée en titre et
+« Depuis votre position » (les toucher rouvre la recherche) ; « Heure de départ » et la barre d'heure de
+la carte, posée à plat dans la fiche (`framed` faux : jamais de verre dans du verre), qui règle le départ
+sur n'importe quel quart d'heure des prochaines 24 h quand une prévision existe (sans prévision, la barre
+disparaît et le départ est immédiat) ; « Arrivée vers 10 h 05 · environ 12 min à vélo, 3,1 km » ; puis deux
+vues, « Départ » et « Arrivée » (`VelovTripZone`). Chacune commence par une phrase qui fait le bilan de la
+zone (« 3 des 5 stations à moins de 600 m de votre départ devraient avoir un vélo quand vous y arriverez à
+pied. » ; sans prévision, « … ont au moins 3 vélos en ce moment. »), puis liste sur un aplat la station
+retenue (« Prendre à … », « Rendre à … », cochée) et les deux plus proches, chacune avec son marqueur et
+« 4 min à pied · 6 vélos en ce moment · probable » (au départ, plus tard : « 4 à 9 vélos vers 20 h 50 ») ou
+« 5 min à pied de votre arrivée · 3 à 8 places vers 21 h · quasi sûr ». En toucher une la choisit. Quand
+des stations plus proches ont été écartées, une phrase dit pourquoi (« Bellecour, plus proche, risque
+d'être vide à votre arrivée. »). Pas de « Y aller à pied » ni de liste à part : on planifie, on ne se fait
+pas guider. La croix « Fermer le trajet », ou le geste retour d'Android, rend la carte des stations. Un
+nouveau relevé, un autre filtre ou une autre heure de départ recalculent le trajet en gardant les stations
+choisies à la main ; une nouvelle recherche repart de la vue « Départ ».
 
 **Sur la carte**, un trajet remplace les stations, la recherche et les filtres : un repère au départ
 (sauf pour la position, déjà marquée par le point bleu, et pour une station, qui a son marqueur) et une
-épingle à l'arrivée, la marche en pointillés,
-un trait droit entre les deux stations (aucun itinéraire à vélo n'est dessiné : l'application ne sait pas
-par où passer), les deux stations avec leur marqueur (compte du moment, ou fourchette prévue pour un
-départ plus tard), et les autres stations possibles en petits points qu'un toucher choisit. La carte se
-cadre sur le trajet dans ce que la fiche laisse visible.
+épingle à l'arrivée, la marche en pointillés, un trait droit entre les deux stations retenues (aucun
+itinéraire à vélo n'est dessiné : l'application ne sait pas par où passer). La zone de la vue choisie
+montre toutes ses stations avec leur marqueur à l'heure où l'on y sera (au départ, le compte du moment
+pour un départ immédiat, sinon la fourchette prévue ; à l'arrivée, la fourchette des places), qu'un
+toucher choisit ; la station retenue y est cerclée d'accent avec « Départ » ou « Arrivée » à côté. De
+l'autre zone, seule la station retenue reste. La carte se cadre sur la zone choisie (le lieu et toutes ses
+stations) dans ce que la fiche laisse visible, à chaque changement de vue, pas quand une station est
+choisie ni à chaque relevé.
 
 ## Widgets iOS
 

@@ -123,8 +123,8 @@ class VelovForecastService {
     /**
      * Le trajet de [from] à [to] ([VelovTripPlanner]) pour un départ à l'échéance [step] : les stations sont
      * jugées sur la prévision quand il y en a une, sur le compte du moment sinon. [bikes] dit quels vélos
-     * chercher au départ ; [departureId] et [arrivalId], les stations choisies à la main dans « Autres
-     * stations ».
+     * chercher au départ ; [departureId] et [arrivalId], les stations choisies à la main dans la fiche du
+     * trajet ou sur la carte.
      */
     @Throws(Exception::class)
     suspend fun trip(

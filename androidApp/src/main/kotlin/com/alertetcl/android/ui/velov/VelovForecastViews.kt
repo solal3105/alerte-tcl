@@ -1,6 +1,7 @@
 package com.alertetcl.android.ui.velov
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,6 +39,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -553,7 +555,8 @@ private fun VelovSaferNearby(readout: State<VelovForecastReadout>, onOpenStation
  * que montrent les marqueurs à gauche, la piste au milieu, une croix à droite qui ramène à « Maintenant »
  * quand on l'a quitté. [position] place le pouce, de 0 (« Maintenant ») à 1 (dans 24 h). Sur la carte,
  * [onPosition] suit le doigt et [onReset] répond à la croix ; dans l'intro, sans eux, la barre ne répond
- * pas au doigt, son pouce glisse seul et [finger] pose sur lui le rond d'un doigt qui appuie.
+ * pas au doigt, son pouce glisse seul et [finger] pose sur lui le rond d'un doigt qui appuie. Sans
+ * [framed], dans une fiche déjà de verre, la barre est posée sur un fond plein (jamais de verre dans du verre).
  */
 @Composable
 fun VelovTimeBar(
@@ -562,6 +565,7 @@ fun VelovTimeBar(
     onPosition: ((Float) -> Unit)?,
     onReset: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    framed: Boolean = true,
     finger: () -> Float = { 0f }
 ) {
     // Un geste commencé sur la barre ne déplace pas la carte qui est dessous.
@@ -570,7 +574,7 @@ fun VelovTimeBar(
     Row(
         modifier = modifier
             .height(VelovTimeBarHeight)
-            .glass(CircleShape, alpha = 0.86f)
+            .then(if (framed) Modifier.glass(CircleShape, alpha = 0.86f) else Modifier.clip(CircleShape).background(Tokens.neutralFill))
             .then(holdsTouch)
             .padding(start = 18.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

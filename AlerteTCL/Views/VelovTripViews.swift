@@ -1,7 +1,7 @@
 import SwiftUI
 import Shared
 
-// MARK: - Trajet Vélo'v : recherche, fiche du trajet, autres stations
+// MARK: - Trajet Vélo'v : recherche et fiche du trajet
 //
 // Tout ce qui s'écrit et se choisit vient du module partagé (`VelovTripSearch`, `VelovTripTexts`,
 // `VelovTrip`) ; ces vues ne font que dessiner l'état de `VelovTripViewModel`.
@@ -205,34 +205,46 @@ private struct VelovPlaceIcon: View {
 
 // MARK: - Fiche du trajet
 
-/// La fiche du trajet, posée en bas de la carte : l'arrivée et d'où l'on part, l'heure de départ et
-/// d'arrivée, la station où prendre un vélo, le temps à vélo, la station où le rendre, la phrase qui dit
-/// pourquoi d'autres stations plus proches ont été écartées, puis « Autres stations » et « Y aller à pied ».
+/// La fiche du trajet, posée en bas de la carte : l'arrivée et d'où l'on part, la barre d'heure du départ
+/// (quand la prévision existe), l'heure d'arrivée, puis une vue par bout du trajet, « Départ » et
+/// « Arrivée ». Chacune dit en une phrase l'état des stations proches à l'heure où l'on y sera et liste la
+/// station retenue puis les plus proches ; en toucher une la choisit. La carte montre la même zone.
 struct VelovTripCard: View {
     @ObservedObject var trip: VelovTripViewModel
     let originEpochMs: Int64
-    /// Sans prévision, seul un départ immédiat a un sens : le choix de l'heure disparaît.
+    /// Sans prévision, seul un départ immédiat a un sens : la barre d'heure disparaît.
     let forecastAvailable: Bool
     /// Ce que le départ compte : tous les vélos, une motorisation (les places comptent alors tous les vélos).
     let filter: VelovFilter
-    let onOptions: () -> Void
+    @Binding var zone: VelovTripZone
 
     private var texts: VelovTripTexts { VelovTripTexts.shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            timing
+            if forecastAvailable {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(texts.LEAVE_AT)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    VelovTimeBar(originEpochMs: originEpochMs, step: trip.departureStep, framed: false) {
+                        trip.selectDeparture($0)
+                    }
+                }
+            }
             if let plan = trip.plan {
                 if let found = plan.trip {
-                    legs(found)
-                    if let note = found.note {
-                        Text(note)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    Text(found.timing)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Picker(texts.zone(zone: zone), selection: $zone) {
+                        Text(texts.zone(zone: .departure)).tag(VelovTripZone.departure)
+                        Text(texts.zone(zone: .arrival)).tag(VelovTripZone.arrival)
                     }
-                    actions(found)
+                    .pickerStyle(.segmented)
+                    end(found.end(zone: zone))
                 } else if let problem = plan.problem {
                     Text(problem)
                         .font(.subheadline)
@@ -274,158 +286,56 @@ struct VelovTripCard: View {
         }
     }
 
-    /// L'heure de départ, au choix quand la prévision existe, et l'heure d'arrivée estimée.
-    private var timing: some View {
-        HStack(spacing: 12) {
-            let departure = texts.departure(originEpochMs: originEpochMs, step: trip.departureStep)
-            if forecastAvailable {
-                Menu {
-                    ForEach(texts.departures(originEpochMs: originEpochMs), id: \.step) { option in
-                        Button(option.label) { trip.selectDeparture(option.step) }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "clock")
-                        Text(departure)
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
-                    .background(Color.appNeutralFill, in: Capsule())
+    /// Un bout du trajet : le bilan de ses stations, la retenue puis les plus proches, et pourquoi les plus
+    /// proches ont été écartées.
+    private func end(_ end: VelovTripEnd) -> some View {
+        let symbol = velovFilterSymbol(texts.symbol(zone: zone, filter: filter))
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(end.summary)
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                ForEach(Array(end.listed.enumerated()), id: \.element.station.id) { index, option in
+                    if index > 0 { Divider().padding(.leading, 52) }
+                    row(option, symbol: symbol)
                 }
-            } else {
-                Text(departure)
-                    .font(.subheadline.weight(.semibold))
             }
-            if let arrival = trip.plan?.trip?.arrivalTime {
-                Text(arrival)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        }
-    }
-
-    /// Prendre, rouler, rendre : chaque station avec son marqueur de carte.
-    private func legs(_ found: VelovTrip) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            stop(found.departure, symbol: velovFilterSymbol(texts.departureSymbol(filter: filter)))
-            Divider().padding(.leading, 52)
-            HStack(spacing: 14) {
-                Image(systemName: "bicycle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 38)
-                Text(found.ride)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            Divider().padding(.leading, 52)
-            stop(found.arrival, symbol: velovFilterSymbol(.stands))
-        }
-        .padding(14)
-        .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private func stop(_ stop: VelovTripStop, symbol: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(uiImage: MarkerImageCache.velovMarker(label: stop.label, availability: stop.availability, symbol: symbol))
-                .frame(width: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(stop.title)
-                    .font(.subheadline.weight(.semibold))
-                Text(stop.detail)
+            .padding(.horizontal, 12)
+            .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            if let note = end.note {
+                Text(note)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func actions(_ found: VelovTrip) -> some View {
-        HStack(spacing: 12) {
-            Button(action: onOptions) {
-                Label(texts.OTHER_STATIONS, systemImage: "list.bullet")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            Button {
-                openWalkingDirections(to: found.departure.station)
-            } label: {
-                Label(texts.WALK_THERE, systemImage: "figure.walk")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .font(.headline)
-        .controlSize(.large)
-        .tint(Color.appAccent)
-    }
-}
-
-// MARK: - Autres stations
-
-/// « Autres stations » : les stations proches du départ puis de l'arrivée, la plus proche d'abord, celle
-/// du trajet cochée. En choisir une refait le trajet avec elle.
-struct VelovTripOptionsView: View {
-    let trip: VelovTrip
-    let onDeparture: (VelovStation) -> Void
-    let onArrival: (VelovStation) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section(VelovTripTexts.shared.TAKE_SECTION) {
-                    ForEach(trip.departures, id: \.station.id) { option in
-                        row(option) { onDeparture(option.station) }
-                    }
-                }
-                Section(VelovTripTexts.shared.RETURN_SECTION) {
-                    ForEach(trip.arrivals, id: \.station.id) { option in
-                        row(option) { onArrival(option.station) }
-                    }
-                }
-            }
-            .navigationTitle(VelovTripTexts.shared.OTHER_STATIONS)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(VelovStationCard.shared.CLOSE) { dismiss() }.fontWeight(.semibold)
-                }
-            }
         }
     }
 
-    private func row(_ option: VelovTripOption, choose: @escaping () -> Void) -> some View {
+    private func row(_ option: VelovTripOption, symbol: String) -> some View {
         Button {
-            choose()
-            dismiss()
+            trip.choose(option.station, in: zone)
         } label: {
-            HStack(spacing: 12) {
-                Image(uiImage: MarkerImageCache.velovDot(availability: option.availability))
+            HStack(spacing: 14) {
+                Image(uiImage: MarkerImageCache.velovMarker(label: option.label, availability: option.availability, symbol: symbol))
+                    .frame(width: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(option.station.displayName)
-                        .font(.body.weight(.semibold))
+                    Text(option.title)
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
                     Text(option.detail)
-                        .font(.subheadline)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if option.chosen {
                     Image(systemName: "checkmark")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Color.appAccent)
                 }
             }
+            .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

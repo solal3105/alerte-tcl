@@ -4,7 +4,8 @@ import Shared
 
 /// Onglet Vélo'v : la carte des stations, « Où allez-vous ? » et les filtres en haut, la barre d'heure de
 /// la prévision en bas. Une station touchée ouvre sa fiche compacte, une destination choisie ouvre le
-/// trajet : les deux stations proposées, la marche en pointillés, un trait droit entre les stations
+/// trajet : la carte se cadre sur la zone du départ, ou de l'arrivée, avec toutes ses stations et leur
+/// état à l'heure où l'on y sera ; la marche en pointillés, un trait droit entre les stations retenues
 /// (aucun itinéraire cyclable n'est calculé). Le réseau TCL reste en fond, rien d'autre.
 struct VelovMapView: View {
     /// Lien vers une station (widget) : sa fiche compacte s'ouvre dès le relevé des stations.
@@ -25,7 +26,8 @@ struct VelovMapView: View {
     @State private var selected: VelovStation?
     /// La station de la fiche complète.
     @State private var detail: VelovStation?
-    @State private var showsOptions = false
+    /// La zone du trajet que montrent la fiche et la carte.
+    @State private var tripZone: VelovTripZone = .departure
     /// Station d'un lien reçu avant le relevé des stations.
     @State private var pendingVelovId: Int?
     /// Hauteur de la carte, de la barre d'état comprise à la barre d'onglets, et de la barre d'état : un
@@ -55,13 +57,6 @@ struct VelovMapView: View {
             VelovTripSearchView(trip: trip)
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showsOptions) {
-            if let found = trip.plan?.trip {
-                VelovTripOptionsView(trip: found, onDeparture: { trip.chooseDeparture($0) }, onArrival: { trip.chooseArrival($0) })
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
-        }
         .onAppear {
             trip.attach(viewModel)
             #if DEBUG
@@ -81,7 +76,10 @@ struct VelovMapView: View {
             #endif
             consumeLink()
             viewModel.onAppear()
-            Task { transitLines = (try? await TransitLineService.shared.fetchTransitLines()) ?? [] }
+            // Les tracés du réseau ne changent pas : chargés une fois, pas à chaque retour sur l'onglet.
+            if transitLines.isEmpty {
+                Task { transitLines = (try? await TransitLineService.shared.fetchTransitLines()) ?? [] }
+            }
         }
         .onDisappear { viewModel.onDisappear() }
         // Retour au premier plan pendant que l'onglet est affiché : recharger tout de suite.
@@ -97,6 +95,10 @@ struct VelovMapView: View {
         // Nouveau relevé ou autre filtre : le trajet se recalcule.
         .onChange(of: viewModel.velovOriginEpochMs) { _, _ in trip.refresh() }
         .onChange(of: viewModel.velovFilter) { _, _ in trip.refresh() }
+        // Un trajet cherché de nouveau repart de la vue du départ.
+        .onChange(of: trip.isSearching) { _, searching in
+            if searching { tripZone = .departure }
+        }
         .onChange(of: tripKey) { _, key in
             guard key != nil else { return }
             // La fiche du trajet prend sa hauteur avec la réponse : cadrer une fois qu'elle est posée.
@@ -175,30 +177,22 @@ struct VelovMapView: View {
         }
     }
 
-    /// Le trajet : la marche en pointillés jusqu'à la station de départ et depuis celle d'arrivée, un
-    /// trait droit entre les deux, les autres stations proposées en points (les toucher les choisit).
+    /// Le trajet : la marche en pointillés jusqu'à la station de départ et depuis celle d'arrivée, un trait
+    /// droit entre les deux, et toutes les stations de la zone montrée avec leur état à l'heure où l'on y
+    /// sera (les toucher les choisit) ; de l'autre zone, seule la station retenue.
     @MapContentBuilder
     private func tripContent(_ found: VelovTrip, from: VelovPlace, to: VelovPlace) -> some MapContent {
-        let departure = found.departure.station.clCoordinate
-        let arrival = found.arrival.station.clCoordinate
+        let departure = found.departure.chosen.station.clCoordinate
+        let arrival = found.arrival.chosen.station.clCoordinate
+        let shown = found.end(zone: tripZone)
+        let other = found.end(zone: tripZone.other).chosen
+        let symbol = velovFilterSymbol(VelovTripTexts.shared.symbol(zone: tripZone, filter: viewModel.velovFilter))
         MapPolyline(coordinates: [from.coordinate.clCoordinate, departure])
             .stroke(Color.appAccent, style: Self.walkStroke)
         MapPolyline(coordinates: [departure, arrival])
             .stroke(Color.appAccent.opacity(0.75), lineWidth: 4)
         MapPolyline(coordinates: [arrival, to.coordinate.clCoordinate])
             .stroke(Color.appAccent, style: Self.walkStroke)
-        ForEach(found.departures.filter { !$0.chosen }, id: \.station.id) { option in
-            Annotation("", coordinate: option.station.clCoordinate, anchor: .center) {
-                Image(uiImage: MarkerImageCache.velovDot(availability: option.availability))
-                    .onTapGesture { trip.chooseDeparture(option.station) }
-            }
-        }
-        ForEach(found.arrivals.filter { !$0.chosen }, id: \.station.id) { option in
-            Annotation("", coordinate: option.station.clCoordinate, anchor: .center) {
-                Image(uiImage: MarkerImageCache.velovDot(availability: option.availability))
-                    .onTapGesture { trip.chooseArrival(option.station) }
-            }
-        }
         if from.kind != .position && from.kind != .station {
             Annotation("", coordinate: from.coordinate.clCoordinate, anchor: .center) {
                 Circle()
@@ -209,11 +203,21 @@ struct VelovMapView: View {
         }
         Marker(to.name, systemImage: "mappin", coordinate: to.coordinate.clCoordinate)
             .tint(Color.appError)
-        Annotation("", coordinate: departure) {
-            VelovTripMarker(stop: found.departure, symbol: velovFilterSymbol(VelovTripTexts.shared.departureSymbol(filter: viewModel.velovFilter)), caption: VelovTripTexts.shared.DEPARTURE)
+        ForEach(shown.options.filter { !$0.chosen && $0.station.id != other.station.id }, id: \.station.id) { option in
+            Annotation("", coordinate: option.station.clCoordinate) {
+                Image(uiImage: MarkerImageCache.velovMarker(label: option.label, availability: option.availability, symbol: symbol))
+                    .onTapGesture { trip.choose(option.station, in: tripZone) }
+            }
         }
-        Annotation("", coordinate: arrival) {
-            VelovTripMarker(stop: found.arrival, symbol: velovFilterSymbol(.stands), caption: VelovTripTexts.shared.ARRIVAL)
+        Annotation("", coordinate: other.station.clCoordinate) {
+            VelovTripMarker(
+                option: other,
+                symbol: velovFilterSymbol(VelovTripTexts.shared.symbol(zone: tripZone.other, filter: viewModel.velovFilter)),
+                caption: VelovTripTexts.shared.zone(zone: tripZone.other)
+            )
+        }
+        Annotation("", coordinate: shown.chosen.station.clCoordinate) {
+            VelovTripMarker(option: shown.chosen, symbol: symbol, caption: VelovTripTexts.shared.zone(zone: tripZone))
         }
     }
 
@@ -275,8 +279,9 @@ struct VelovMapView: View {
                         trip: trip,
                         originEpochMs: viewModel.velovOriginEpochMs,
                         forecastAvailable: viewModel.velovForecastAvailable,
-                        filter: viewModel.velovFilter
-                    ) { showsOptions = true }
+                        filter: viewModel.velovFilter,
+                        zone: $tripZone
+                    )
                 } else if let selected {
                     VelovStationCardView(
                         station: selected,
@@ -327,17 +332,19 @@ struct VelovMapView: View {
         mapHeight = geometry.size.height + statusBarHeight
     }
 
-    /// Ce qui identifie le trajet montré : la carte ne se recadre que s'il change.
+    /// Ce qui identifie la zone montrée : la carte ne se recadre que si elle change, pas quand une station
+    /// est choisie ni à chaque relevé.
     private var tripKey: String? {
-        guard let found = trip.plan?.trip, let to = trip.to else { return nil }
-        return "\(found.departure.station.id)-\(found.arrival.station.id)-\(to.coordinate.latitude)-\(to.coordinate.longitude)"
+        guard trip.plan?.trip != nil, let from = trip.from, let to = trip.to else { return nil }
+        return "\(tripZone.name)-\(from.coordinate.latitude),\(from.coordinate.longitude)-\(to.coordinate.latitude),\(to.coordinate.longitude)"
     }
 
-    /// Cadre le départ, les deux stations et l'arrivée dans la partie de la carte que la fiche du trajet
-    /// laisse visible, sous la barre d'état.
+    /// Cadre la zone montrée, le lieu et toutes ses stations, dans la partie de la carte que la fiche du
+    /// trajet laisse visible, sous la barre d'état.
     private func fitTrip() {
         guard let found = trip.plan?.trip, let from = trip.from, let to = trip.to, mapHeight > 0 else { return }
-        let points = [from.coordinate.clCoordinate, found.departure.station.clCoordinate, found.arrival.station.clCoordinate, to.coordinate.clCoordinate]
+        let place = tripZone == .departure ? from : to
+        let points = [place.coordinate.clCoordinate] + found.end(zone: tripZone).options.map(\.station.clCoordinate)
         let top = statusBarHeight + 24
         let visible = max(mapHeight - top - bottomHeight - 16, mapHeight * 0.25)
         withAnimation(.easeInOut(duration: 0.6)) {
@@ -381,14 +388,14 @@ struct VelovMapView: View {
     }
 }
 
-/// Une station du trajet sur la carte : son marqueur cerclé d'accent et, à côté, « Départ » ou « Arrivée ».
+/// Une station retenue sur la carte : son marqueur cerclé d'accent et, à côté, « Départ » ou « Arrivée ».
 private struct VelovTripMarker: View {
-    let stop: VelovTripStop
+    let option: VelovTripOption
     let symbol: String
     let caption: String
 
     var body: some View {
-        Image(uiImage: MarkerImageCache.velovMarker(label: stop.label, availability: stop.availability, symbol: symbol))
+        Image(uiImage: MarkerImageCache.velovMarker(label: option.label, availability: option.availability, symbol: symbol))
             .padding(2)
             .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.appAccent, lineWidth: 3))
             .overlay(alignment: .trailing) {
@@ -401,6 +408,6 @@ private struct VelovTripMarker: View {
                     .alignmentGuide(.trailing) { $0[.leading] - 6 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(caption) : \(stop.title)")
+            .accessibilityLabel("\(caption) : \(option.title)")
     }
 }

@@ -72,7 +72,7 @@ import com.alertetcl.shared.models.VelovFilter
 import com.alertetcl.shared.models.VelovForecast
 import com.alertetcl.shared.models.VelovPlace
 import com.alertetcl.shared.models.VelovTripSearch
-import com.alertetcl.shared.models.VelovTripTexts
+import com.alertetcl.shared.models.VelovTripZone
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.shared.viewmodels.VelovStationSelection
@@ -105,8 +105,9 @@ private enum class VelovBottom { TRIP, STATION, TIME, NONE }
 /**
  * Onglet Vélo'v (parité iOS `VelovMapView`) : la carte des stations, « Où allez-vous ? » et les filtres
  * en haut, la barre d'heure de la prévision en bas. Une station touchée ouvre sa fiche compacte, une
- * destination choisie ouvre le trajet : les deux stations proposées, la marche en pointillés, un trait
- * droit entre les stations. Le geste retour ferme le trajet ou la fiche ouverte.
+ * destination choisie ouvre le trajet : la carte se cadre sur la zone du départ, ou de l'arrivée, avec
+ * toutes ses stations et leur état à l'heure où l'on y sera ; la marche en pointillés, un trait droit
+ * entre les stations retenues. Le geste retour ferme le trajet ou la fiche ouverte.
  *
  * La barre d'heure montrée, la prévision est vue : la pastille « Nouveau » de l'onglet s'éteint.
  */
@@ -141,7 +142,9 @@ fun VelovScreen() {
     val plan by trip.plan.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
     var detailsOpen by remember { mutableStateOf(false) }
-    var optionsOpen by remember { mutableStateOf(false) }
+    // La zone du trajet que montrent la fiche et la carte ; un trajet cherché de nouveau repart du départ.
+    var tripZone by remember { mutableStateOf(VelovTripZone.DEPARTURE) }
+    LaunchedEffect(draft.searching) { if (draft.searching) tripZone = VelovTripZone.DEPARTURE }
 
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
@@ -206,14 +209,13 @@ fun VelovScreen() {
                             val screen = map.projection.toScreenLocation(latLng)
                             val point = PointF(screen.x, screen.y)
                             if (trip.draft.value.complete) {
-                                // Un trajet montré : seules ses autres stations se choisissent.
+                                // Un trajet montré : seules les stations de la zone montrée se choisissent.
                                 val found = trip.plan.value?.trip ?: return@addOnMapClickListener false
-                                val hit = map.queryRenderedFeatures(point, TRIP_DOTS_LAYER).firstOrNull() ?: return@addOnMapClickListener false
+                                val hit = map.queryRenderedFeatures(point, TRIP_OPTIONS_LAYER).firstOrNull() ?: return@addOnMapClickListener false
                                 val id = hit.getNumberProperty("id")?.toInt()
-                                when (hit.getStringProperty("role")) {
-                                    TRIP_ROLE_DEPARTURE -> found.departures.firstOrNull { it.station.id == id }?.let { trip.chooseDeparture(it.station) }
-                                    TRIP_ROLE_ARRIVAL -> found.arrivals.firstOrNull { it.station.id == id }?.let { trip.chooseArrival(it.station) }
-                                }
+                                val zone = VelovTripZone.entries.firstOrNull { it.name == hit.getStringProperty("zone") }
+                                    ?: return@addOnMapClickListener false
+                                found.end(zone).options.firstOrNull { it.station.id == id }?.let { trip.choose(zone, it.station) }
                                 return@addOnMapClickListener true
                             }
                             val hit = map.queryRenderedFeatures(point, VELOV_LAYER, VELOV_DOT_LAYER).firstOrNull()
@@ -251,21 +253,21 @@ fun VelovScreen() {
             val style = mapStyle ?: return@LaunchedEffect
             drawVelovStations(style, vm, snapshotFlow { velovFilter }, isDark) { trip.plan.value?.trip == null }
         }
-        LaunchedEffect(mapStyle, draft, plan, velovFilter, isDark) {
+        LaunchedEffect(mapStyle, draft, plan, tripZone, velovFilter, isDark) {
             val style = mapStyle ?: return@LaunchedEffect
-            val drawing = draft.to?.let { VelovTripDrawing(draft.from, it, plan?.trip, VelovTripTexts.departureSymbol(velovFilter)) }
+            val drawing = draft.to?.let { VelovTripDrawing(draft.from, it, plan?.trip, tripZone, velovFilter) }
             syncVelovTripLayers(style, drawing, isDark)
             showVelovStationLayers(style, plan?.trip == null)
         }
-        // Un trajet nouveau se cadre dans ce que la fiche laisse visible, une fois la fiche posée.
-        val tripKey = plan?.trip?.let { "${it.departure.station.id}-${it.arrival.station.id}-${draft.to?.coordinate}" }
+        // La zone montrée (le lieu et toutes ses stations) se cadre dans ce que la fiche laisse visible, une
+        // fois la fiche posée ; pas quand une station est choisie, ni à chaque relevé.
+        val tripKey = plan?.trip?.let { "$tripZone-${draft.from?.coordinate}-${draft.to?.coordinate}" }
         LaunchedEffect(tripKey) {
             val map = mapLibreMap ?: return@LaunchedEffect
             val found = plan?.trip ?: return@LaunchedEffect
-            val from = draft.from ?: return@LaunchedEffect
-            val to = draft.to ?: return@LaunchedEffect
+            val place = (if (tripZone == VelovTripZone.DEPARTURE) draft.from else draft.to) ?: return@LaunchedEffect
             delay(250)
-            val points = listOf(from.coordinate, found.departure.station.coordinate, found.arrival.station.coordinate, to.coordinate)
+            val points = listOf(place.coordinate) + found.end(tripZone).options.map { it.station.coordinate }
             val bounds = runCatching {
                 LatLngBounds.Builder().apply { points.forEach { include(LatLng(it.latitude, it.longitude)) } }.build()
             }.getOrNull() ?: return@LaunchedEffect
@@ -325,7 +327,8 @@ fun VelovScreen() {
                         forecastAvailable = forecastAvailable,
                         filter = velovFilter,
                         position = position,
-                        onOptions = { optionsOpen = true }
+                        zone = tripZone,
+                        onZone = { tripZone = it }
                     )
                     VelovBottom.STATION -> selection?.let { open ->
                         VelovSelectedStation(vm, open, velovFilter, here, onDetails = { detailsOpen = true }) {
@@ -349,12 +352,6 @@ fun VelovScreen() {
     }
 
     if (draft.searching) VelovTripSearchSheet(trip, position, here)
-
-    if (optionsOpen) {
-        plan?.trip?.let { found ->
-            VelovTripOptionsSheet(found, trip::chooseDeparture, trip::chooseArrival) { optionsOpen = false }
-        }
-    }
 
     if (detailsOpen) {
         selection?.let { open ->

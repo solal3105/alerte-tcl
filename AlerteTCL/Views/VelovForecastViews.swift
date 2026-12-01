@@ -441,17 +441,20 @@ private struct VelovForecastFilterPicker: View, Equatable {
 
 // MARK: - Carte
 
-/// La barre d'heure de la carte des Vélo'v : une seule ligne de verre, l'heure que montrent les marqueurs
-/// à gauche, la piste au milieu, une croix à droite qui ramène à « Maintenant ». Elle tient elle-même
-/// l'échéance sous le doigt : l'heure s'affiche aussitôt, les marqueurs suivent dès que leur liste arrive.
+/// La barre d'heure des Vélo'v : une seule ligne, l'heure choisie à gauche, la piste au milieu, une croix
+/// à droite qui ramène à « Maintenant ». Sur la carte, en verre, elle règle l'heure des marqueurs ; dans la
+/// fiche d'un trajet, sur un aplat (`framed` faux, jamais de verre dans du verre), l'heure de départ. Elle
+/// tient elle-même l'échéance sous le doigt : l'heure s'affiche aussitôt, ce qu'elle règle suit.
 struct VelovTimeBar: View {
     /// Heure où les stations ont été relevées : le départ du curseur.
     let originEpochMs: Int64
+    let framed: Bool
     let onSelect: (Int32) -> Void
     @State private var step: Int32
 
-    init(originEpochMs: Int64, step: Int32, onSelect: @escaping (Int32) -> Void) {
+    init(originEpochMs: Int64, step: Int32, framed: Bool = true, onSelect: @escaping (Int32) -> Void) {
         self.originEpochMs = originEpochMs
+        self.framed = framed
         self.onSelect = onSelect
         _step = State(initialValue: step)
     }
@@ -464,7 +467,8 @@ struct VelovTimeBar: View {
             panel: panel,
             position: Double(step) / Double(Self.lastStep),
             onDrag: { select(Int32(($0 * Double(Self.lastStep)).rounded())) },
-            onReset: { select(0) }
+            onReset: { select(0) },
+            framed: framed
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(VelovTexts.shared.SLIDER_LABEL)
@@ -496,21 +500,35 @@ struct VelovTimeBarFace<TrackOverlay: View>: View {
     let position: Double
     let onDrag: ((Double) -> Void)?
     let onReset: (() -> Void)?
+    /// Vrai : une capsule de verre posée sur la carte ; faux : un aplat, pour une barre posée dans une fiche.
+    let framed: Bool
     private let trackOverlay: TrackOverlay
 
     static var height: CGFloat { 50 }
     /// Largeur de l'heure : « Maintenant » y tient, et la piste ne bouge pas quand l'heure change.
     private static var labelWidth: CGFloat { 92 }
 
-    init(panel: VelovForecastMapPanel, position: Double, onDrag: ((Double) -> Void)?, onReset: (() -> Void)?, @ViewBuilder trackOverlay: () -> TrackOverlay) {
+    init(panel: VelovForecastMapPanel, position: Double, onDrag: ((Double) -> Void)?, onReset: (() -> Void)?, framed: Bool = true, @ViewBuilder trackOverlay: () -> TrackOverlay) {
         self.panel = panel
         self.position = position
         self.onDrag = onDrag
         self.onReset = onReset
+        self.framed = framed
         self.trackOverlay = trackOverlay()
     }
 
     var body: some View {
+        Group {
+            if framed {
+                bar.glassSurface(Capsule())
+            } else {
+                bar.background(Color.appNeutralFill, in: Capsule())
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    private var bar: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(panel.time)
@@ -556,14 +574,12 @@ struct VelovTimeBarFace<TrackOverlay: View>: View {
         .padding(.leading, 18)
         .padding(.trailing, 10)
         .frame(height: Self.height)
-        .glassSurface(Capsule())
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
 extension VelovTimeBarFace where TrackOverlay == EmptyView {
-    init(panel: VelovForecastMapPanel, position: Double, onDrag: ((Double) -> Void)?, onReset: (() -> Void)?) {
-        self.init(panel: panel, position: position, onDrag: onDrag, onReset: onReset) { EmptyView() }
+    init(panel: VelovForecastMapPanel, position: Double, onDrag: ((Double) -> Void)?, onReset: (() -> Void)?, framed: Bool = true) {
+        self.init(panel: panel, position: position, onDrag: onDrag, onReset: onReset, framed: framed) { EmptyView() }
     }
 }
 

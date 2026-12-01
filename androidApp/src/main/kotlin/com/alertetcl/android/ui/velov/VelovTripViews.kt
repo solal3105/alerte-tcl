@@ -2,14 +2,12 @@ package com.alertetcl.android.ui.velov
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,27 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsBike
-import androidx.compose.material.icons.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tram
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,9 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +53,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -74,7 +60,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.shared.geo.LatLng
@@ -82,15 +67,18 @@ import com.alertetcl.shared.models.VelovFilter
 import com.alertetcl.shared.models.VelovPlace
 import com.alertetcl.shared.models.VelovPlaceKind
 import com.alertetcl.shared.models.VelovStation
-import com.alertetcl.shared.models.VelovTrip
 import com.alertetcl.shared.models.VelovTripField
 import com.alertetcl.shared.models.VelovTripOption
 import com.alertetcl.shared.models.VelovTripSearch
-import com.alertetcl.shared.models.VelovTripStop
 import com.alertetcl.shared.models.VelovTripTexts
+import com.alertetcl.shared.models.VelovTripZone
+import com.alertetcl.shared.models.VelovTripEnd
+import com.alertetcl.shared.models.VelovForecast
+import com.alertetcl.shared.models.VelovForecastMapPanel
 import com.alertetcl.shared.viewmodels.VelovTripViewModel
+import kotlin.math.roundToInt
 
-// Trajet Vélo'v : recherche, fiche du trajet, autres stations (parité iOS `VelovTripViews.swift`). Tout ce
+// Trajet Vélo'v : recherche et fiche du trajet (parité iOS `VelovTripViews.swift`). Tout ce
 // qui s'écrit et se choisit vient du module partagé (`VelovTripSearch`, `VelovTripTexts`, `VelovTrip`,
 // `VelovTripDraft`) ; ces vues ne font que dessiner l'état de `VelovTripViewModel`.
 
@@ -300,11 +288,11 @@ private fun VelovPlaceIcon(kind: VelovPlaceKind) {
 // ── Fiche du trajet ──────────────────────────────────────────────────────────
 
 /**
- * La fiche du trajet, posée en bas de la carte : l'arrivée et d'où l'on part, l'heure de départ et
- * d'arrivée, la station où prendre un vélo, le temps à vélo, la station où le rendre, la phrase qui dit
- * pourquoi d'autres stations plus proches ont été écartées, puis « Autres stations » et « Y aller à pied ».
- * [originEpochMs] est l'heure du relevé des stations ; sans [forecastAvailable], seul un départ immédiat a
- * un sens et le choix de l'heure disparaît. [filter] est celui de la carte.
+ * La fiche du trajet, posée en bas de la carte : l'arrivée et d'où l'on part, la barre d'heure du départ
+ * (quand la prévision existe, [forecastAvailable]), l'heure d'arrivée, puis une vue par bout du trajet,
+ * « Départ » et « Arrivée » ([zone]). Chacune dit en une phrase l'état des stations proches à l'heure où
+ * l'on y sera et liste la station retenue puis les plus proches ; en toucher une la choisit. La carte
+ * montre la même zone. [originEpochMs] est l'heure du relevé des stations, [filter] le filtre de la carte.
  */
 @Composable
 fun VelovTripCard(
@@ -313,13 +301,12 @@ fun VelovTripCard(
     forecastAvailable: Boolean,
     filter: VelovFilter,
     position: VelovPlace?,
-    onOptions: () -> Unit,
+    zone: VelovTripZone,
+    onZone: (VelovTripZone) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val draft by trip.draft.collectAsState()
     val plan by trip.plan.collectAsState()
-    val step by trip.departureStep.collectAsState()
-    val context = LocalContext.current
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier = modifier.velovBottomCard(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // L'arrivée en titre, d'où l'on part dessous ; les toucher rouvre la recherche.
@@ -330,10 +317,7 @@ fun VelovTripCard(
             }
             VelovCloseButton(VelovTripTexts.CLOSE, trip::close)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            originEpochMs?.let { origin -> VelovDepartureChoice(trip, origin, step, forecastAvailable) }
-            plan?.trip?.let { Text(it.arrivalTime, style = MaterialTheme.typography.bodyMedium, color = secondary, maxLines = 1) }
-        }
+        if (forecastAvailable && originEpochMs != null) VelovTripDepartureBar(trip, originEpochMs)
         val shown = plan
         val found = shown?.trip
         when {
@@ -341,163 +325,109 @@ fun VelovTripCard(
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
             }
             found != null -> {
-                VelovTripLegs(found, filter)
-                found.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = secondary) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onOptions, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.AutoMirrored.Filled.List, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(VelovTripTexts.OTHER_STATIONS, maxLines = 1)
-                    }
-                    Button(
-                        onClick = { openWalkingDirections(context, found.departure.station) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Tokens.accent, contentColor = Color.White)
-                    ) {
-                        Icon(Icons.Filled.DirectionsWalk, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(VelovTripTexts.WALK_THERE, maxLines = 1)
-                    }
-                }
+                Text(found.timing, style = MaterialTheme.typography.bodyMedium, color = secondary)
+                VelovTripZonePicker(zone, onZone)
+                VelovTripEndView(found.end(zone), VelovTripTexts.symbol(zone, filter)) { trip.choose(zone, it) }
             }
-            else -> shown?.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
+            else -> shown.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = secondary) }
         }
     }
 }
 
-/** L'heure de départ : un menu des prochains quarts d'heure quand la prévision existe, un texte sinon. */
+/**
+ * « Heure de départ » et la barre d'heure, posée à plat dans la fiche : n'importe quel quart d'heure des
+ * prochaines 24 h. L'échéance est lue ici : à chaque cran, seule la barre se recompose.
+ */
 @Composable
-private fun VelovDepartureChoice(trip: VelovTripViewModel, origin: Long, step: Int, forecastAvailable: Boolean) {
-    val label = VelovTripTexts.departure(origin, step)
-    if (!forecastAvailable) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        return
+private fun VelovTripDepartureBar(trip: VelovTripViewModel, origin: Long) {
+    val step by trip.departureStep.collectAsState()
+    val steps = VelovForecast.STEP_COUNT
+    val panel = remember(origin, step) { VelovForecastMapPanel.at(origin, step) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(VelovTripTexts.LEAVE_AT, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        VelovTimeBar(
+            panel = panel,
+            position = { step.toFloat() / steps },
+            onPosition = { trip.selectDeparture((it * steps).roundToInt()) },
+            onReset = { trip.selectDeparture(0) },
+            modifier = Modifier.fillMaxWidth(),
+            framed = false
+        )
     }
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            modifier = Modifier
-                .height(36.dp)
-                .clip(CircleShape)
-                .background(Tokens.neutralFill)
-                .clickable(role = Role.Button) { expanded = true }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(Icons.Filled.AccessTime, null, modifier = Modifier.size(16.dp))
-            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Icon(Icons.Filled.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            VelovTripTexts.departures(origin).forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label) },
-                    onClick = {
-                        expanded = false
-                        trip.selectDeparture(option.step)
-                    }
+}
+
+/** « Départ » ou « Arrivée » : deux segments dans une capsule, le choisi sur le fond des barres de la carte. */
+@Composable
+private fun VelovTripZonePicker(zone: VelovTripZone, onZone: (VelovTripZone) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(Tokens.neutralFill)
+            .padding(3.dp)
+    ) {
+        VelovTripZone.entries.forEach { option ->
+            val chosen = option == zone
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .then(if (chosen) Modifier.background(Tokens.mapChrome) else Modifier)
+                    .semantics { selected = chosen }
+                    .clickable(role = Role.Tab) { onZone(option) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    VelovTripTexts.zone(option),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1
                 )
             }
         }
     }
 }
 
-/** Prendre, rouler, rendre : chaque station avec son marqueur de carte. */
+/**
+ * Un bout du trajet : le bilan de ses stations, la retenue puis les plus proches avec le marqueur de la
+ * carte ([symbol]), et pourquoi les plus proches ont été écartées.
+ */
 @Composable
-private fun VelovTripLegs(found: VelovTrip, filter: VelovFilter) {
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tokens.neutralFill).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        VelovTripStopRow(found.departure, VelovTripTexts.departureSymbol(filter))
-        HorizontalDivider(modifier = Modifier.padding(start = 52.dp), color = Tokens.neutralBorder)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(modifier = Modifier.width(38.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.DirectionsBike, null, tint = secondary)
+private fun VelovTripEndView(end: VelovTripEnd, symbol: VelovFilter, onChoose: (VelovStation) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(end.summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tokens.neutralFill)) {
+            end.listed.forEachIndexed { index, option ->
+                if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 64.dp), color = Tokens.neutralBorder)
+                VelovTripOptionRow(option, symbol) { onChoose(option.station) }
             }
-            Text(found.ride, style = MaterialTheme.typography.bodyMedium, color = secondary)
         }
-        HorizontalDivider(modifier = Modifier.padding(start = 52.dp), color = Tokens.neutralBorder)
-        VelovTripStopRow(found.arrival, VelovFilter.STANDS)
+        end.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
 @Composable
-private fun VelovTripStopRow(stop: VelovTripStop, filter: VelovFilter) {
+private fun VelovTripOptionRow(option: VelovTripOption, symbol: VelovFilter, onClick: () -> Unit) {
     val isDark = isSystemInDarkTheme()
-    val hex = AppColors.parkingAvailability(stop.availability).hex(isDark)
-    val marker = remember(stop.label, hex, filter) { velovMarkerBitmap(stop.label, hex, filter).asImageBitmap() }
+    val hex = AppColors.parkingAvailability(option.availability).hex(isDark)
+    val marker = remember(option.label, hex, symbol) { velovMarkerBitmap(option.label, hex, symbol).asImageBitmap() }
     Row(
-        modifier = Modifier.semantics(mergeDescendants = true) { },
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { selected = option.chosen }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(modifier = Modifier.width(38.dp), contentAlignment = Alignment.Center) {
             Image(marker, contentDescription = null)
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stop.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(stop.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-// ── Autres stations ──────────────────────────────────────────────────────────
-
-/**
- * « Autres stations » : les stations proches du départ puis de l'arrivée, la plus proche d'abord, celle
- * du trajet cochée. En choisir une refait le trajet avec elle.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun VelovTripOptionsSheet(found: VelovTrip, onDeparture: (VelovStation) -> Unit, onArrival: (VelovStation) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
-        contentWindowInsets = { WindowInsets.navigationBars }
-    ) {
-        SheetHeader(title = VelovTripTexts.OTHER_STATIONS, onClose = onDismiss)
-        LazyColumn {
-            item { VelovSearchSection(VelovTripTexts.TAKE_SECTION) }
-            items(found.departures, key = { "d${it.station.id}" }) { option ->
-                VelovTripOptionRow(option) {
-                    onDeparture(option.station)
-                    onDismiss()
-                }
-            }
-            item { VelovSearchSection(VelovTripTexts.RETURN_SECTION) }
-            items(found.arrivals, key = { "a${it.station.id}" }) { option ->
-                VelovTripOptionRow(option) {
-                    onArrival(option.station)
-                    onDismiss()
-                }
-            }
-            item { Spacer(Modifier.height(16.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun VelovTripOptionRow(option: VelovTripOption, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { selected = option.chosen }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(16.dp)
-                .background(Tokens.parkingAvailability(option.availability), CircleShape)
-                .border(2.dp, Color.White, CircleShape)
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(option.station.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(option.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(option.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(option.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (option.chosen) Icon(Icons.Filled.Check, null, tint = Tokens.accent)
     }
