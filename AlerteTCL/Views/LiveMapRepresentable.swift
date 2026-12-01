@@ -383,7 +383,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 + "|\(vm.transitLines.count)|\(vm.busLines.count)"
             if key != placedKey {
                 placedKey = key
-                placedCuts = shown.map { NetworkCuts.PlacedCut(mapCut: $0, lineTraces: $0.traces.isEmpty ? lineTraces($0.line) : []) }
+                placedCuts = shown.map { NetworkCuts.PlacedCut(mapCut: $0, lineTraces: $0.needsLineTraces ? lineTraces($0.line) : []) }
                 cutsLayer.syncTraces(placedCuts, on: mapView)
             }
             guard mapView.bounds.width > 0 else { return }

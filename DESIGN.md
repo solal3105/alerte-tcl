@@ -473,8 +473,8 @@ ligne ; toucher un repère groupé ouvre « 3 lignes coupées ici », la liste d
 roule pas et jusqu'à quand, d'où l'on ouvre chaque fiche. De près, un arrêt porte un petit sens
 interdit rouge si une de ses lignes n'y passe plus, et devient un cercle gris barré si plus aucune n'y
 passe. Métro, tram et trambus se voient de loin ; un bus seulement de près, ou quand ses tracés sont
-affichés ou sa ligne choisie dans les filtres. Les arrêts seuls fermés n'ont pas de repère, seulement
-leur marque. Les déviations ne sont jamais dessinées (décision de Solal du 20 novembre 2026).
+affichés ou sa ligne choisie dans les filtres. Des arrêts seuls fermés ne grisent rien : ils gardent leur
+marque, et un seul repère orange « ! » se pose au premier qu'on voit. Les déviations ne sont jamais dessinées (décision de Solal du 20 novembre 2026).
 
 La fiche de ligne existante porte un bloc en haut : ce qui ne circule pas, jusqu'à quand, un petit schéma
 de la ligne (arrêts barrés et pointillé gris maintenant, tirets à sa couleur pour plus tard), et l'écart
