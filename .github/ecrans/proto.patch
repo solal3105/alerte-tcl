@@ -41,7 +41,7 @@ index 4a127bf..dc0fad8 100644
              drawn[key] = Drawn(overlays: overlays, annotation: annotation)
          }
 diff --git a/AlerteTCL/Views/ParkingMapView.swift b/AlerteTCL/Views/ParkingMapView.swift
-index e04e314..4c60ffe 100644
+index e04e314..97e59ab 100644
 --- a/AlerteTCL/Views/ParkingMapView.swift
 +++ b/AlerteTCL/Views/ParkingMapView.swift
 @@ -60,6 +60,16 @@ struct ParkingMapView: View {
@@ -61,6 +61,15 @@ index e04e314..4c60ffe 100644
              // Mode démo « velov… » : la carte est centrée sur la scène place Bellecour, puis la fiche
              // d'une station s'ouvre pour « velov-station ».
              if let demo = DemoShowcase.current, demo.hasPrefix("velov") {
+@@ -185,7 +195,7 @@ struct ParkingMapView: View {
+                 // dès le zoom des arrêts. Chaque annotation est identifiée par sa station : quand le
+                 // curseur d'heure glisse, son marqueur change de texte et de couleur sur place, sans être
+                 // retiré puis reposé, et seuls les marqueurs qui changent sont redessinés.
+-                if viewModel.selectedParkingType == .velov {
++                if viewModel.selectedParkingType == .velov, !UserDefaults.standard.bool(forKey: "capture.bare") {
+                     let compact = mapZoom < MapStyle.shared.ZOOM_STOPS
+                     ForEach(viewModel.visibleVelovMarkers) { marker in
+                         Annotation("", coordinate: CLLocationCoordinate2D(latitude: marker.station.lat, longitude: marker.station.lng)) {
 @@ -211,7 +221,7 @@ struct ParkingMapView: View {
                  viewModel.updateVisibleRegion(context.region)
              }

@@ -81,9 +81,7 @@ Y
 velov v1-velov-trajet 45.7680 4.8460 0.045
 # Bellecour : déjà capturée au quatrième passage.
 
-# Avant (feuille Trafic, carte et fiche Vélo'v) : déjà capturé au troisième passage.
-if [ -n "${AVANT:-}" ]; then
-# Avant : l'appli telle qu'elle est (feuille Trafic, fiche de ligne, carte et fiche Vélo'v), vraies données.
+# Avant : la carte Vélo'v telle qu'elle est, de jour (stations et panneau du curseur), puis la fiche d'une station.
 ouvrir() {
   xcrun simctl openurl "$UDID" "$1"
   sleep 3
@@ -94,53 +92,28 @@ ouvrir() {
 Y
   sleep 8
 }
-launch
-sleep 30
-ouvrir "alertetcl://trafic"
-both a1-trafic
-flow <<'Y'
-- scroll
-Y
-shot a1-trafic-2-clair
-flow <<'Y'
-- scrollUntilVisible:
-    element:
-      text: "Toutes les lignes"
-    direction: DOWN
-    timeout: 40000
-Y
-shot a1-trafic-3-clair
-flow <<'Y'
-- tapOn:
-    text: "C"
-    index: 0
-Y
-sleep 4
-both a2-ligne-C
 launch -capture.lat 45.7590 -capture.lon 4.8330 -capture.span 0.012
 sleep 25
 flow <<'Y'
+- extendedWaitUntil:
+    visible: "Autour de moi"
+    timeout: 60000
 - tapOn: "Autour de moi"
-Y
-sleep 4
-flow <<'Y'
+- extendedWaitUntil:
+    visible: "Stations V.lo.v"
+    timeout: 30000
 - tapOn: "Stations V.lo.v"
 Y
 sleep 30
 both a3-velov-carte
 flow <<'Y'
 - swipe:
-    start: "18%, 90%"
-    end: "62%, 90%"
+    start: "14%, 87.5%"
+    end: "60%, 87.5%"
 Y
 sleep 4
 both a3-velov-carte-plus-tard
-ouvrir "alertetcl://velov/2002"
+ouvrir "alertetcl://velov/2024"
 sleep 6
 both a4-velov-fiche
-flow <<'Y'
-- scroll
-Y
-both a4-velov-fiche-2
-fi
 ls -la shots
