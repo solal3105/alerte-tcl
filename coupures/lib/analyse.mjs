@@ -347,32 +347,73 @@ export function identiteAlerte(a) {
 // fenêtre commence et finit aux heures de la période publiée (en général le début et la fin du
 // service). Des dates citées qui ne tombent pas dans la période publiée parlent d'autre chose (une
 // autre phase de travaux) et sont ignorées.
+//
+// Le texte cite aussi des exceptions : « sauf 7 et 8 décembre », « les 7 et 8 décembre, la ligne
+// circule normalement », « sauf les samedis ». Ces jours sont retirés de la coupure, et ce qu'une
+// phrase de service normal excepte à son tour (« la ligne circule normalement sauf le 5 décembre »)
+// est un jour coupé. Dans le doute, la coupure reste : une phrase qui annonce aussi une coupure, ou qui
+// ne parle que de certaines heures, n'écarte aucun jour, et des exceptions qui ne laisseraient aucun
+// jour coupé sont ignorées.
 
 const MOIS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
 const JOURS = { dimanche: 0, lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi: 5, samedi: 6 };
-const NOM_JOUR = `(?:${Object.keys(JOURS).join("|")})s?`;
+const NOMS_MOIS = Object.keys(MOIS).join("|");
+const NOMS_JOURS = Object.keys(JOURS).join("|");
+const NOM_JOUR = `(?:${NOMS_JOURS})s?`;
 const NUMERO = "\\d{1,2}(?:er)?";
-// « les 1, 2, 3 et 11 novembre », « le mercredi 11 novembre 2026 », « sauf 7 et 8 décembre ».
-const RE_DATES = new RegExp(`\\b(les?|sauf(?: les?)?)\\s+(?:${NOM_JOUR}\\s+)?((?:${NUMERO}\\s*(?:,|et)\\s*)*${NUMERO})\\s+(${Object.keys(MOIS).join("|")})(?:\\s+(\\d{4}))?`, "g");
-// « Les 7 et 8 décembre, la ligne circule normalement » : des jours cités comme exceptions, pas comme
-// les seuls jours de la coupure.
-const RE_SERVICE_NORMAL = /\b(?:circule\w* normalement|fonctionne\w* normalement|(?:trafic|service|circulation) normal|pas de (?:travaux|coupure|fermeture))/;
+const EXCEPTE = "sauf|excepte|hormis|hors|a l['’]exception";
+// « les 1, 2, 3 et 11 novembre », « le mercredi 11 novembre 2026 », « le 7 et le 8 décembre »,
+// « sauf 7 et 8 décembre », « à l'exception des 7 et 8 décembre ».
+const RE_DATES = new RegExp(`\\b(les?|(?:${EXCEPTE})(?:\\s+(?:les?|du|des))?)\\s+(?:${NOM_JOUR}\\s+)?(${NUMERO}(?:\\s*(?:,|et)\\s*(?:le\\s+)?(?:${NOM_JOUR}\\s+)?${NUMERO})*)\\s+(${NOMS_MOIS})(?:\\s+(\\d{4}))?`, "g");
+// « du 24 au 26 décembre » n'est lu que comme une exception : la période d'une coupure est celle que
+// TCL publie.
+const RE_PLAGE = new RegExp(`\\b(?:(${EXCEPTE})\\s+)?du\\s+(?:${NOM_JOUR}\\s+)?(${NUMERO})(?:\\s+(${NOMS_MOIS}))?\\s+au\\s+(?:${NOM_JOUR}\\s+)?(${NUMERO})\\s+(${NOMS_MOIS})(?:\\s+(\\d{4}))?`, "g");
 // « Depuis le 1er septembre » ou « à compter du » donnent le début de la période, pas une date isolée.
 const RE_AVANT_DEBUT = /\b(?:depuis|partir|compter|des)\s*$/;
-// « les lundis et mardis », mais pas « les dimanches 1er et 29 novembre », lu comme des dates.
-const RE_JOURS = new RegExp(`\\bles\\s+(${NOM_JOUR}(?:\\s*(?:,|et)\\s*${NOM_JOUR})*)\\b(?!\\s*\\d)`, "g");
-const RE_JOURS_DE_A = new RegExp(`\\bdu (${Object.keys(JOURS).join("|")}) au (${Object.keys(JOURS).join("|")})\\b`);
+// « les lundis et mardis », « sauf le samedi », mais pas « les dimanches 1er et 29 novembre », lu
+// comme des dates.
+const RE_JOURS = new RegExp(`\\b(?:(${EXCEPTE})\\s+(?:les?\\s+)?|les\\s+)(${NOM_JOUR}(?:\\s*(?:,|et)\\s*${NOM_JOUR})*)\\b(?!\\s*\\d)`, "g");
+const RE_JOURS_DE_A = new RegExp(`\\b(?:(${EXCEPTE})\\s+)?du (${NOMS_JOURS}) au (${NOMS_JOURS})\\b`, "g");
+// « le week-end », « en semaine » : lus seulement dans une phrase de service normal ou après « sauf »,
+// une phrase de coupure s'en servant souvent pour un terminus (« Meyzieu ZI les week-ends »).
+const RE_SEMAINE = new RegExp(`\\b(?:(${EXCEPTE})\\s+)?(?:le|les|en)\\s+(week-?ends?|semaine)\\b`, "g");
+const JOURS_SEMAINE = { semaine: [1, 2, 3, 4, 5], weekend: [6, 0] };
 const HEURE = "(\\d{1,2})\\s?h\\s?(\\d{2})?";
 const RE_HEURES_ENTRE = new RegExp(`\\b(?:de|entre)\\s+${HEURE}\\s+(?:a|et)\\s+${HEURE}`);
 const RE_HEURE_DEBUT = new RegExp(`\\ba partir de\\s+${HEURE}`);
 // Un moment de la journée sans heure : la fenêtre reste approximative.
 const RE_MOMENT_SANS_HEURE = /en soiree|en journee|le (?:matin|soir)|certains soirs/;
+// Une phrase de service normal : « Les 7 et 8 décembre, la ligne circule normalement », « pas de
+// travaux le 24 décembre », « reprise de la circulation le 2 décembre ». Elle n'en est pas une si elle annonce aussi une coupure ou nie le service
+// normal : « un stationnement gênant empêche la ligne de circuler normalement », « la station est
+// fermée, le reste de la ligne circule normalement ».
+const RE_SERVICE_NORMAL = /\b(?:(?:circul|fonctionn|roul|assur|desservi|ouvert)\w* normalement|(?:trafic|service|circulation) (?:(?:est|sera|reste|restera) )?normale?|(?:pas de|aucune?) (?:travaux|coupures?|fermetures?|perturbations?)|reprise (?:du|de la) (?:trafic|circulation|service)|retour a la normale|(?:trafic|circulation|service) (?:est |sera )?retabli\w*)\b/g;
+const RE_COUPURE_DITE = /\b(?:ne|n|non|pas|uniquement|seulement|partiel\w*|interromp\w*|interruption|empech\w*|fermee?s?|fermetures?|coupee?s?|coupures?|limitee?s?|deviee?s?|deviation|perturb\w*)\b/;
+// Une phrase de service normal limitée à certaines heures (« la ligne circule normalement en
+// journée ») n'écarte aucun jour.
+const RE_HEURE_OU_MOMENT = /\b\d{1,2}\s?h(?:eures?|\s?\d{2})?\b|en soiree|en journee|la journee|le (?:matin|soir)|apres-midi/;
 
 const sansAccents = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const versDate = (s) => new Date(s.replace(" ", "T") + "Z");
 const ajouterJours = (j, n) => { const d = versDate(`${j} 00:00:00`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const jourDeService = (s) => new Date(versDate(s) - 3 * 3600_000).toISOString().slice(0, 10);
+const jourDeSemaine = (j) => versDate(`${j} 00:00:00`).getUTCDay();
 const heureLue = (h, m) => `${h.padStart(2, "0")}:${m || "00"}:00`;
+const moisJour = (mois, n) => `${String(MOIS[mois]).padStart(2, "0")}-${String(parseInt(n, 10)).padStart(2, "0")}`;
+
+// « coupure », « normale » ou « partielle » (service normal à certaines heures seulement). Une phrase
+// qui finit par deux points (« Les 7 et 8 décembre : ») prend la nature de la suivante.
+function naturesDes(phrases) {
+  const natures = phrases.map((p) => {
+    const reste = p.replace(RE_SERVICE_NORMAL, " ");
+    if (reste === p || RE_COUPURE_DITE.test(reste)) return "coupure";
+    return RE_HEURE_OU_MOMENT.test(reste) ? "partielle" : "normale";
+  });
+  for (let i = phrases.length - 2; i >= 0; i--) {
+    if (natures[i] === "coupure" && /:\s*$/.test(phrases[i]) && !RE_COUPURE_DITE.test(phrases[i])) natures[i] = natures[i + 1];
+  }
+  return natures;
+}
 
 export function lireCalendrier(a) {
   const publiee = [{ debut: a.debut, fin: a.fin || null }];
@@ -381,45 +422,70 @@ export function lireCalendrier(a) {
   // toutes les 12 minutes de 4h28 à 12h05 », « sur le trajet de 11h20 les mercredis ») : on les écarte.
   const phrases = `${a.titre || ""}. ${a.message || ""}`
     .split(/(?<=[.!?:;·•])\s*|\s+-\s+|(?<=[a-zà-ÿ0-9])(?=[A-ZÀ-Ý][a-zà-ÿ])/)
-    .map((p) => sansAccents(p).replace(/\s+/g, " "))
-    .filter((p) => !/bus relais|navette|depart|trajet/.test(p));
-  const t = phrases.join(" ");
+    .map((p) => sansAccents(p).replace(/\s+/g, " ").trim())
+    .filter((p) => p && !/bus relais|navette|depart|trajet/.test(p));
+  const natures = naturesDes(phrases);
   const premier = jourDeService(a.debut), dernier = jourDeService(a.fin);
   const annees = [...new Set([premier.slice(0, 4), dernier.slice(0, 4)])];
+  const dansPeriode = (n, mois, an) => (an ? [an] : annees).map((y) => `${y}-${moisJour(mois, n)}`).find((j) => j >= premier && j <= dernier);
 
-  const dates = new Set(), sauf = new Set();
+  const dates = new Set(), sauf = new Set(), jours = new Set(), joursSauf = new Set();
   let citees = 0;
-  for (const p of phrases) {
-    const normal = RE_SERVICE_NORMAL.test(p);
+  phrases.forEach((p, i) => {
+    if (natures[i] === "partielle") return;
+    const normale = natures[i] === "normale";
+    // Ce que dit une phrase de service normal est retiré de la coupure, ce qu'elle excepte est coupé.
+    const retire = (excepte) => normale !== Boolean(excepte);
     for (const m of p.matchAll(RE_DATES)) {
       if (RE_AVANT_DEBUT.test(p.slice(Math.max(0, m.index - 12), m.index))) continue;
-      const exception = normal || m[1].startsWith("sauf");
-      for (const n of m[2].split(/\s*(?:,|et)\s*/)) {
-        const mmjj = `${String(MOIS[m[3]]).padStart(2, "0")}-${String(parseInt(n, 10)).padStart(2, "0")}`;
-        const j = (m[4] ? [m[4]] : annees).map((y) => `${y}-${mmjj}`).find((j) => j >= premier && j <= dernier);
+      const exception = retire(!/^les?$/.test(m[1]));
+      for (const n of m[2].match(/\d{1,2}/g)) {
+        const j = dansPeriode(n, m[3], m[4]);
         if (!exception) citees++;
         if (j) (exception ? sauf : dates).add(j);
       }
     }
-  }
-  const jours = new Set();
-  for (const m of t.matchAll(RE_JOURS)) for (const n of m[1].split(/\s*(?:,|et)\s*/)) jours.add(JOURS[n.replace(/s$/, "")]);
-  const deA = t.match(RE_JOURS_DE_A);
-  if (deA) for (let j = JOURS[deA[1]]; ; j = (j + 1) % 7) { jours.add(j); if (j === JOURS[deA[2]]) break; }
+    for (const [, excepte, n1, m1, n2, m2, an] of p.matchAll(RE_PLAGE)) {
+      if (!normale && !excepte) continue;
+      const vers = retire(excepte) ? sauf : dates;
+      for (const y of an ? [an] : annees) {
+        const debut = `${MOIS[m1 || m2] > MOIS[m2] ? Number(y) - 1 : y}-${moisJour(m1 || m2, n1)}`;
+        const fin = `${y}-${moisJour(m2, n2)}`;
+        for (let j = premier; j <= dernier && j <= fin; j = ajouterJours(j, 1)) if (j >= debut) vers.add(j);
+      }
+    }
+    for (const m of p.matchAll(RE_JOURS)) {
+      for (const nom of m[2].split(/\s*(?:,|et)\s*/)) (retire(m[1]) ? joursSauf : jours).add(JOURS[nom.replace(/s$/, "")]);
+    }
+    for (const m of p.matchAll(RE_JOURS_DE_A)) {
+      for (let j = JOURS[m[2]]; ; j = (j + 1) % 7) { (retire(m[1]) ? joursSauf : jours).add(j); if (j === JOURS[m[3]]) break; }
+    }
+    for (const m of p.matchAll(RE_SEMAINE)) {
+      if (normale || m[1]) for (const j of JOURS_SEMAINE[m[2].startsWith("week") ? "weekend" : "semaine"]) (retire(m[1]) ? joursSauf : jours).add(j);
+    }
+  });
+  // Les heures ne se lisent que dans les phrases qui annoncent la coupure.
+  const t = phrases.filter((_, i) => natures[i] === "coupure").join(" ");
   const entre = t.match(RE_HEURES_ENTRE), aPartir = t.match(RE_HEURE_DEBUT);
   const heureDebut = entre ? heureLue(entre[1], entre[2]) : aPartir ? heureLue(aPartir[1], aPartir[2]) : null;
   const heureFin = entre ? heureLue(entre[3], entre[4]) : null;
   // TCL cite des jours dont aucun ne tombe dans la période publiée (la T3 « le 9, 10, 25 et 27
   // novembre » publiée pour le 23) : la période fait foi, et l'application signale l'écart.
   const contradiction = citees > 0 && !dates.size;
-  if (!dates.size && !jours.size && !sauf.size && !heureDebut) return { fenetres: publiee, precis: false, restreint: false, contradiction };
+  const restreinte = dates.size || jours.size || heureDebut;
+  if (!restreinte && !sauf.size && !joursSauf.size) return { fenetres: publiee, precis: false, restreint: false, contradiction };
 
+  const cites = [];
+  for (let j = premier; j <= dernier; j = ajouterJours(j, 1)) {
+    if (dates.size ? dates.has(j) : !jours.size || jours.has(jourDeSemaine(j))) cites.push(j);
+  }
+  const coupes = cites.filter((j) => !sauf.has(j) && !joursSauf.has(jourDeSemaine(j)));
+  // Des exceptions qui ne laissent aucun jour coupé ont été mal comprises : la coupure reste.
+  if (!coupes.length && !restreinte) return { fenetres: publiee, precis: false, restreint: false, contradiction };
   const debutJour = heureDebut ?? a.debut.slice(11, 19);
   const finJour = heureFin ?? a.fin.slice(11, 19);
   const fenetres = [];
-  for (let j = premier; j <= dernier; j = ajouterJours(j, 1)) {
-    if (dates.size ? !dates.has(j) : jours.size && !jours.has(versDate(`${j} 00:00:00`).getUTCDay())) continue;
-    if (sauf.has(j)) continue;
+  for (const j of coupes.length ? coupes : cites) {
     const debut = `${j} ${debutJour}`;
     const fin = `${finJour < "03:00:00" || finJour <= debutJour ? ajouterJours(j, 1) : j} ${finJour}`;
     const w = { debut: debut > a.debut ? debut : a.debut, fin: fin < a.fin ? fin : a.fin };

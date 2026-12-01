@@ -93,6 +93,46 @@ test("des jours cités comme ceux où la ligne circule normalement sont retirés
   ]);
 });
 
+test("les exceptions au calendrier d'une coupure, sous toutes leurs tournures", () => {
+  const jours = (message, debut, fin) => lireCalendrier({ titre: "Travaux", message, debut, fin }).fenetres.map((w) => w.debut.slice(0, 10));
+  // Travaux du soir : lundis 30 novembre, 7 et 14 décembre, mardis 1er, 8 et 15 décembre.
+  const soirs = (exception) => jours(`Du 30 novembre au 15 décembre, les lundis et mardis à partir de 21h20, la ligne D circule uniquement de Gare de Vaise à Vieux-Lyon. ${exception}`, "2026-11-30 21:20:00", "2026-12-16 01:30:00");
+  const tousLesSoirs = ["2026-11-30", "2026-12-01", "2026-12-07", "2026-12-08", "2026-12-14", "2026-12-15"];
+  for (const exception of [
+    "Les 7 et 8 décembre, la ligne circule normalement.",
+    "Le lundi 7 et le mardi 8 décembre, la ligne fonctionne normalement.",
+    "Les 7 et 8 décembre : circulation normale.",
+    "Pas de travaux les 7 et 8 décembre.",
+    "Sauf les 7 et 8 décembre.",
+    "À l'exception des 7 et 8 décembre.",
+    "Du 7 au 8 décembre, la ligne circule normalement.",
+  ]) assert.deepEqual(soirs(exception), ["2026-11-30", "2026-12-01", "2026-12-14", "2026-12-15"], exception);
+  assert.deepEqual(soirs("Les mardis, la ligne circule normalement."), ["2026-11-30", "2026-12-07", "2026-12-14"]);
+  // Dans le doute, la coupure reste : service normal à certaines heures, ou exceptions qui ne
+  // laisseraient aucun soir coupé.
+  for (const rien of [
+    "Du 30 novembre au 15 décembre, la ligne circule normalement en journée.",
+    "Les 7 et 8 décembre, la ligne circule normalement jusqu'à 23h.",
+    "En semaine, la ligne circule normalement.",
+  ]) assert.deepEqual(soirs(rien), tousLesSoirs, rien);
+
+  // Une coupure du 1er au 10 décembre (samedi 5, dimanche 6).
+  const semaine = (message) => jours(message, "2026-12-01 05:00:00", "2026-12-11 01:00:00");
+  for (const coupe of [
+    "Le 2 décembre, des travaux empêchent la ligne de circuler normalement.",
+    "Le 2 décembre, la station Bellecour est fermée, le reste de la ligne circule normalement.",
+    "La ligne circule normalement, sauf le 2 décembre.",
+  ]) assert.deepEqual(semaine(coupe), ["2026-12-02"], coupe);
+  for (const weekEnd of [
+    "La ligne ne circule pas, sauf le week-end.",
+    "La ligne ne circule pas. Le week-end, la ligne circule normalement.",
+    "La ligne ne circule pas. Les samedis et dimanches, la ligne circule normalement.",
+  ]) assert.deepEqual(semaine(weekEnd), ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"], weekEnd);
+  assert.deepEqual(jours("La ligne ne circule pas. Le 5 décembre, reprise du trafic.", "2026-12-01 05:00:00", "2026-12-06 01:00:00"), ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]);
+  const { restreint } = lireCalendrier({ titre: "Travaux", message: "Le 2 décembre, la ligne circule normalement.", debut: "2026-12-02 05:00:00", fin: "2026-12-03 01:00:00" });
+  assert.equal(restreint, false);
+});
+
 test("deux publications qui ne diffèrent que par l'heure ont le même contenu", () => {
   assert.ok(memeContenu(publie, { ...publie, genere: "2026-11-22T11:00:00.000Z" }));
   assert.ok(!memeContenu(publie, { ...publie, coupures: publie.coupures.slice(1) }));
