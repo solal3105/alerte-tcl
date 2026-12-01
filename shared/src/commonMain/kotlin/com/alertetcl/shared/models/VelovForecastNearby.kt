@@ -1,8 +1,6 @@
 package com.alertetcl.shared.models
 
 import com.alertetcl.shared.geo.fastDistance2D
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** Une station voisine où l'on a de bonnes chances de trouver ce que la station de la fiche risque de ne pas avoir. */
 data class VelovForecastNeighbour(
@@ -43,19 +41,12 @@ internal class VelovForecastNearby(
         val outlooks = model.outlooks(safe.map { it.station }, originEpochMs, step, filter)
         safe.mapIndexed { rank, candidate ->
             val outlook = outlooks[rank]
-            VelovForecastNeighbour(candidate.station, "${walk(candidate.meters)} · ${VelovTexts.range(outlook.range, filter)}", VelovChance.of(outlook.probability))
+            VelovForecastNeighbour(candidate.station, "${VelovDistances.walk(candidate.meters)} · ${VelovTexts.range(outlook.range, filter)}", VelovChance.of(outlook.probability))
         }
     }
 
     companion object {
         const val RADIUS_METERS = 600.0
         const val MAX_SHOWN = 2
-
-        /** Un trajet à pied fait environ 1,3 fois le vol d'oiseau, à 80 m par minute. */
-        private const val DETOUR = 1.3
-        private const val METERS_PER_MINUTE = 80.0
-
-        /** « 6 min à pied », jamais moins d'une minute. */
-        fun walk(meters: Double): String = "${max(1, (meters * DETOUR / METERS_PER_MINUTE).roundToInt())} min à pied"
     }
 }
