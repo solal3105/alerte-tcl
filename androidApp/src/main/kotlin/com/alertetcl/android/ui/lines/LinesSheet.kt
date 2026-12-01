@@ -1,0 +1,427 @@
+package com.alertetcl.android.ui.lines
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.RemoveCircle
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.cuts.CutMarkerPage
+import com.alertetcl.android.ui.live.TimetableStart
+import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.models.LinesHub
+import com.alertetcl.shared.models.NetworkCut
+import com.alertetcl.shared.models.NetworkCuts
+import com.alertetcl.shared.models.NetworkCutsFile
+import com.alertetcl.shared.models.TCLAlert
+import com.alertetcl.shared.models.TimetableIndex
+import com.alertetcl.shared.services.TimetableService
+import com.alertetcl.shared.viewmodels.AlertsViewModel
+import kotlinx.coroutines.launch
+
+// « Lignes et horaires » : la feuille ouverte par la capsule de la carte Transport (recherche d'une ligne
+// ou d'un arrêt, « Mes lignes », coupures annoncées, toutes les lignes), la page de chaque ligne
+// (`LinePage.kt`) et la feuille d'un repère de coupure. Tout ce qui est écrit ou décidé vient de
+// [LinesHub] et [NetworkCuts] (module partagé) : ces vues ne font que dessiner. Parité iOS :
+// LinesHubViews.swift. Règles dans DESIGN.md (« Lignes et horaires »).
+
+/** Pages empilées dans une feuille de lignes. */
+sealed class LinesPage {
+    /** « Lignes et horaires ». */
+    data object Hub : LinesPage()
+    data class Line(val line: String) : LinesPage()
+    data object Upcoming : LinesPage()
+    /** Un repère de la carte où passent plusieurs lignes coupées. */
+    data class Marker(val marker: NetworkCuts.CutMarker) : LinesPage()
+}
+
+/**
+ * Feuille de lignes ouverte sur [root] ; chaque page empilée garde le retour et « Fermer », qui referme la
+ * feuille entière. [onStop] ouvre sur la carte l'arrêt trouvé par la recherche, [onTimetable] les horaires
+ * d'un sens, [onShowCut] l'aperçu d'une coupure annoncée.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LinesSheet(
+    root: LinesPage,
+    viewModel: AlertsViewModel,
+    stops: List<LinesHub.SearchStop>,
+    nowEpoch: Long,
+    onStop: (String) -> Unit,
+    onTimetable: (TimetableStart) -> Unit,
+    onShowCut: (NetworkCut) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val stack = remember(root) { mutableStateListOf(root) }
+    val sheetState = rememberModalBottomSheetState()
+    val scope = rememberCoroutineScope()
+    val alerts by viewModel.alerts.collectAsState()
+    val file by viewModel.networkCuts.collectAsState()
+    val subscriptions = rememberSubscriptions()
+    val followed = rememberFollowedLines(subscriptions)
+    val following = rememberLineFollowing()
+    // Une page poussée, ou la recherche, déploie la feuille : la place des résultats reste au-dessus du clavier.
+    val expand: () -> Unit = { scope.launch { sheetState.expand() } }
+    val open: (LinesPage) -> Unit = { stack.add(it); expand() }
+    val back: () -> Unit = { stack.removeAt(stack.lastIndex) }
+    val page = stack.last()
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, contentWindowInsets = { WindowInsets.systemBars }) {
+        BackHandler(enabled = stack.size > 1, onBack = back)
+        SheetHeader(
+            title = when (page) {
+                LinesPage.Hub -> "Lignes et horaires"
+                // Le nom est en grand dans l'en-tête de la page ; la barre garde le retour et « Fermer ».
+                is LinesPage.Line -> ""
+                LinesPage.Upcoming -> "Coupures annoncées"
+                is LinesPage.Marker -> NetworkCuts.markerTitle(page.marker)
+            },
+            onClose = onDismiss,
+            leading = if (stack.size > 1) {
+                { IconButton(onClick = back, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour") } }
+            } else null
+        )
+        key(stack.size) {
+            when (page) {
+                LinesPage.Hub -> LinesHubPage(
+                    alerts = alerts, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,
+                    onOpen = open, onSearch = expand, onStop = onStop, onUnfollow = following::unfollow
+                )
+                is LinesPage.Line -> LinePage(
+                    line = page.line, alerts = alerts, file = file, subscriptions = subscriptions, following = following,
+                    nowEpoch = nowEpoch, onTimetable = onTimetable, onShowCut = onShowCut
+                )
+                LinesPage.Upcoming -> UpcomingCutsPage(file, followed, nowEpoch, onOpen = open)
+                is LinesPage.Marker -> CutMarkerPage(page.marker, nowEpoch, onLine = { open(LinesPage.Line(it)) })
+            }
+        }
+    }
+}
+
+/** L'index des fiches horaires : celui déjà lu tout de suite, puis le plus récent. */
+@Composable
+internal fun rememberTimetableIndex(): TimetableIndex? {
+    val index by produceState(TimetableService.shared.currentIndex) {
+        runCatching { TimetableService.shared.fetchIndex() }.getOrNull()?.let { value = it }
+    }
+    return index
+}
+
+// ── Premier écran ────────────────────────────────────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinesHubPage(
+    alerts: List<TCLAlert>,
+    file: NetworkCutsFile?,
+    followed: List<String>,
+    stops: List<LinesHub.SearchStop>,
+    nowEpoch: Long,
+    onOpen: (LinesPage) -> Unit,
+    onSearch: () -> Unit,
+    onStop: (String) -> Unit,
+    onUnfollow: (String) -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val index = rememberTimetableIndex()
+    val signs = remember(file, alerts, nowEpoch) { LinesHub.signs(file, alerts, nowEpoch) }
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Ligne, arrêt ou terminus") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = if (query.isNotEmpty()) {
+                { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Effacer") } }
+            } else null,
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).onFocusChanged { if (it.isFocused) onSearch() }
+        )
+        if (query.isBlank()) {
+            MyLines(alerts, file, followed, nowEpoch, onOpen, onUnfollow)
+            UpcomingRow(file, followed, nowEpoch, onOpen)
+            if (index == null) {
+                Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                }
+            } else {
+                LinesSectionTitle("Toutes les lignes", Modifier.padding(top = 14.dp))
+                LinesHub.sections(index).forEach { section ->
+                    Text(
+                        section.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp)
+                    )
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        section.lines.forEach { line ->
+                            Box(
+                                modifier = Modifier.widthIn(min = 50.dp).clickable { onOpen(LinesPage.Line(line)) },
+                                contentAlignment = Alignment.Center
+                            ) { LineSquareBadge(line, size = 44.dp, sign = signs[line.uppercase()]) }
+                        }
+                    }
+                }
+            }
+        } else {
+            LinesSearchResults(LinesHub.search(query, index?.lines.orEmpty(), stops), query, signs, onStop, onOpen)
+        }
+    }
+}
+
+/** « Mes lignes » : les lignes suivies avec ce qui s'y passe, et « Modifier » pour en retirer. */
+@Composable
+private fun MyLines(
+    alerts: List<TCLAlert>,
+    file: NetworkCutsFile?,
+    followed: List<String>,
+    nowEpoch: Long,
+    onOpen: (LinesPage) -> Unit,
+    onUnfollow: (String) -> Unit
+) {
+    var editing by remember { mutableStateOf(false) }
+    LinesSectionTitle("Mes lignes") {
+        if (followed.isNotEmpty()) {
+            TextButton(onClick = { editing = !editing }) {
+                Text(if (editing) "OK" else "Modifier", fontWeight = if (editing) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+    if (followed.isEmpty()) {
+        LinesCard {
+            Text(
+                "Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.",
+                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)
+            )
+        }
+        return
+    }
+    val states = remember(file, alerts, followed, nowEpoch) { LinesHub.myLines(file, alerts, followed, nowEpoch) }
+    LinesGroup(states) { state ->
+        if (editing) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onUnfollow(state.line) }, modifier = Modifier.padding(start = 4.dp)) {
+                    Icon(Icons.Filled.RemoveCircle, contentDescription = "Ne plus suivre ${state.name}", tint = Tokens.error)
+                }
+                LineSignRow(state.line, state.sign, state.name, state.text, startPadding = 0.dp, onClick = null)
+            }
+        } else {
+            LineSignRow(state.line, state.sign, state.name, state.text, onClick = { onOpen(LinesPage.Line(state.line)) })
+        }
+    }
+}
+
+/** Rangée « Coupures annoncées », quand TCL a publié quelque chose pour plus tard. */
+@Composable
+private fun UpcomingRow(file: NetworkCutsFile?, followed: List<String>, nowEpoch: Long, onOpen: (LinesPage) -> Unit) {
+    val summary = remember(file, followed, nowEpoch) { NetworkCuts.upcomingSummary(NetworkCuts.upcomingDays(file, followed, nowEpoch)) } ?: return
+    LinesCard(modifier = Modifier.padding(top = 14.dp)) {
+        LinesRow(onClick = { onOpen(LinesPage.Upcoming) }, leading = { LinesRowIcon(Icons.Filled.CalendarMonth) }) {
+            Text("Coupures annoncées", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(summary, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+// ── Recherche ────────────────────────────────────────────────────────────
+
+/** Résultats de « Ligne, arrêt ou terminus » : les arrêts (ouverts sur la carte), puis les lignes. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinesSearchResults(
+    results: LinesHub.SearchResults,
+    query: String,
+    signs: Map<String, NetworkCuts.Sign>,
+    onStop: (String) -> Unit,
+    onOpen: (LinesPage) -> Unit
+) {
+    if (results.isEmpty) {
+        Text(
+            "Aucune ligne ni aucun arrêt ne correspond à « ${query.trim()} ».",
+            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)
+        )
+    }
+    if (results.stops.isNotEmpty()) {
+        LinesSectionTitle("Arrêts")
+        LinesGroup(results.stops) { stop ->
+            LinesRow(onClick = { onStop(stop.key) }, leading = { LinesRowIcon(Icons.Filled.Place, CircleShape) }) {
+                Text(stop.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                FlowRow(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    stop.lines.forEach { line -> LineSquareBadge(line, size = 22.dp, sign = signs[line.uppercase()]) }
+                }
+            }
+        }
+    }
+    if (results.lines.isNotEmpty()) {
+        LinesSectionTitle("Lignes")
+        LinesGroup(results.lines) { summary ->
+            LineSignRow(
+                summary.line, signs[summary.line.uppercase()], NetworkCuts.lineName(summary.line), LinesHub.termini(summary),
+                onClick = { onOpen(LinesPage.Line(summary.line)) }
+            )
+        }
+    }
+}
+
+// ── Coupures annoncées ───────────────────────────────────────────────────
+
+/**
+ * Ce que TCL a déjà publié pour plus tard, jour par jour : les lignes suivies d'abord, et les lignes d'un
+ * même évènement sur une seule carte.
+ */
+@Composable
+private fun UpcomingCutsPage(file: NetworkCutsFile?, followed: List<String>, nowEpoch: Long, onOpen: (LinesPage) -> Unit) {
+    val days = remember(file, followed, nowEpoch) { NetworkCuts.upcomingDays(file, followed, nowEpoch) }
+    var selectedTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    val day = days.firstOrNull { it.title == selectedTitle } ?: days.firstOrNull()
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        Text(
+            "Ce que TCL a déjà publié pour plus tard. Ce qui est coupé en ce moment est sur la carte.",
+            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        if (day == null) {
+            Text("TCL n'a rien annoncé pour les prochains jours.", fontSize = 16.sp, modifier = Modifier.padding(20.dp))
+            return@Column
+        }
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            days.forEach { chip ->
+                val selected = chip.title == day.title
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) Tokens.accent else linesCardColor)
+                        .clickable { selectedTitle = chip.title }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(chip.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+                    if (chip.mine) Spacer(Modifier.size(7.dp).clip(CircleShape).background(if (selected) Color.White else Tokens.accent))
+                }
+            }
+        }
+        Text(day.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp))
+        val mine = day.cards.filter { it.mine }
+        val others = day.cards.filter { !it.mine }
+        if (mine.isNotEmpty()) UpcomingGroup(if (others.isEmpty()) null else "Vos lignes", mine, onOpen)
+        if (others.isNotEmpty()) UpcomingGroup(if (mine.isEmpty()) null else "Autres lignes", others, onOpen)
+    }
+}
+
+@Composable
+private fun UpcomingGroup(title: String?, cards: List<NetworkCuts.UpcomingCard>, onOpen: (LinesPage) -> Unit) {
+    if (title != null) {
+        Text(
+            title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 20.dp, top = 12.dp)
+        )
+    }
+    cards.forEach { card -> UpcomingCardView(card, onOpen) }
+}
+
+/**
+ * Une carte : les badges (chacun ouvre sa ligne quand il y en a plusieurs), l'heure, ce qui ne roulera pas
+ * quand il n'y a qu'une ligne, et la cause telle que TCL l'écrit.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UpcomingCardView(card: NetworkCuts.UpcomingCard, onOpen: (LinesPage) -> Unit) {
+    val single = card.lines.singleOrNull()
+    val shape = RoundedCornerShape(20.dp)
+    LinesCard(modifier = Modifier.padding(top = 10.dp), shape = shape) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (single != null) Modifier.clickable { onOpen(LinesPage.Line(single)) } else Modifier)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    card.lines.forEach { line ->
+                        Box(if (single == null) Modifier.clickable { onOpen(LinesPage.Line(line)) } else Modifier) {
+                            LineSquareBadge(line, size = 30.dp)
+                        }
+                    }
+                }
+                if (single != null) {
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 3.dp))
+                }
+            }
+            Text(card.time, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+            card.detail?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp)) }
+            card.cause?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
+        }
+    }
+}

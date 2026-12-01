@@ -42,13 +42,11 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +57,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -67,12 +64,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,7 +76,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.alertetcl.android.data.FavoritesStore
 import com.alertetcl.android.ui.components.LineBadge
 import androidx.compose.material.icons.filled.Warning
 import com.alertetcl.android.ui.theme.Tokens
@@ -93,8 +87,6 @@ import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.TimetableCall
 import com.alertetcl.shared.models.TimetableDeparture
 import com.alertetcl.shared.models.TimetableDirectionSummary
-import com.alertetcl.shared.models.TimetableIndex
-import com.alertetcl.shared.models.TimetableLineSummary
 import com.alertetcl.shared.models.TimetableTime
 import com.alertetcl.shared.services.LineTermini
 import com.alertetcl.shared.services.TimetableService
@@ -111,24 +103,22 @@ import kotlinx.datetime.toLocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Fiches horaires théoriques : recherche d'une ligne, choix du sens et de l'arrêt, passages
-// d'une journée, détail d'une course. Données : TimetableService (cf. horaires/README.md).
+// Fiches horaires théoriques : arrêts d'un sens, passages d'une journée, détail d'une course. On y
+// entre par un sens de la page d'une ligne (`ui/lines/`) ou par la fiche d'un arrêt. Données : TimetableService (cf. horaires/README.md).
 // Parité iOS : TimetableViews.swift. Les couleurs de ligne viennent de la palette officielle
 // (LineColors, alimentée par l'index des fiches).
 
 /** Point d'entrée de la boîte de dialogue des horaires. */
 sealed class TimetableStart {
-    /** Depuis le bouton « Fiches horaires » de la carte : on commence par choisir une ligne. */
-    data object Search : TimetableStart()
+    /** Depuis un sens de la page d'une ligne (« Lignes et horaires ») : on commence par ses arrêts. */
+    data class ForDirection(val line: String, val direction: TimetableDirectionSummary) : TimetableStart()
 
     /** Depuis la carte « ligne + destination » de la fiche d'un arrêt. */
     data class ForStop(val line: String, val destination: String, val stopIds: Set<Int>, val stopName: String) : TimetableStart()
 }
 
 private sealed class TimetableScreen {
-    data object Search : TimetableScreen()
     data class Resolving(val request: TimetableStart.ForStop) : TimetableScreen()
-    data class Directions(val line: TimetableLineSummary) : TimetableScreen()
     data class Stops(val line: String, val direction: TimetableDirectionSummary) : TimetableScreen()
     data class StopTimes(val timetable: LineTimetable, val stopIndexes: List<Int>, val stopName: String) : TimetableScreen()
     data class Trip(val timetable: LineTimetable, val tripIndex: Int, val stopIndex: Int) : TimetableScreen()
@@ -142,17 +132,6 @@ private val longDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("
 private fun LocalDate.formatLong(): String =
     java.time.LocalDate.of(year, monthNumber, dayOfMonth).format(longDateFormatter)
         .replaceFirstChar { it.uppercase() }
-
-/** Libellé du mode de transport tel que l'index le nomme (metro, tram, bus…). */
-private fun modeLabel(mode: String): String = when (mode) {
-    "metro" -> "Métro"
-    "funicular" -> "Funiculaire"
-    "tram" -> "Tramway"
-    "trambus" -> "Trambus"
-    "trolleybus" -> "Trolleybus"
-    "ferry" -> "Navette fluviale"
-    else -> "Bus"
-}
 
 @Composable
 private fun lineColor(line: String): Color = colorFromHex(LineColors.backgroundHex(line))
@@ -172,7 +151,7 @@ private fun StaleNotice(text: String) {
     }
 }
 
-/** Les fiches horaires en boîte de dialogue plein écran (depuis la fiche d'un arrêt). */
+/** Les fiches horaires en boîte de dialogue plein écran (depuis la page d'une ligne ou la fiche d'un arrêt). */
 @Composable
 fun TimetableDialog(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -181,16 +160,16 @@ fun TimetableDialog(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: (
 }
 
 /**
- * Le parcours des fiches horaires (recherche, sens, arrêts, passages, course), avec sa barre de titre.
+ * Le parcours des fiches horaires (arrêts, passages, course), avec sa barre de titre.
  * [vehicles] : positions en direct, pour que la grille du jour porte le même état que la fiche d'arrêt.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: () -> Unit) {
+private fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: () -> Unit) {
     val stack = remember(start) {
         mutableStateListOf<TimetableScreen>(
             when (start) {
-                is TimetableStart.Search -> TimetableScreen.Search
+                is TimetableStart.ForDirection -> TimetableScreen.Stops(start.line, start.direction)
                 is TimetableStart.ForStop -> TimetableScreen.Resolving(start)
             }
         )
@@ -218,15 +197,8 @@ fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: () 
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (val screen = current) {
-                    is TimetableScreen.Search -> LineSearchScreen(onSelectLine = { line ->
-                        val only = line.directions.singleOrNull()
-                        push(if (only != null) TimetableScreen.Stops(line.line, only) else TimetableScreen.Directions(line))
-                    })
                     is TimetableScreen.Resolving -> ResolvingScreen(screen.request) { timetable, indexes ->
                         replace(TimetableScreen.StopTimes(timetable, indexes, screen.request.stopName))
-                    }
-                    is TimetableScreen.Directions -> DirectionsScreen(screen.line) { direction ->
-                        push(TimetableScreen.Stops(screen.line.line, direction))
                     }
                     is TimetableScreen.Stops -> StopsScreen(screen.line, screen.direction) { timetable, stop ->
                         push(TimetableScreen.StopTimes(timetable, stop.stopIndexes, stop.name))
@@ -242,113 +214,10 @@ fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: () 
 }
 
 private fun screenTitle(screen: TimetableScreen): String = when (screen) {
-    is TimetableScreen.Search -> "Fiches horaires"
     is TimetableScreen.Resolving -> "Horaires"
-    is TimetableScreen.Directions -> "Ligne ${screen.line.line}"
     is TimetableScreen.Stops -> "${screen.line} vers ${screen.direction.headsign}"
     is TimetableScreen.StopTimes -> "Horaires"
     is TimetableScreen.Trip -> "Course ${screen.timetable.line}"
-}
-
-// ── Recherche d'une ligne ────────────────────────────────────────────────
-
-@Composable
-private fun LineSearchScreen(onSelectLine: (TimetableLineSummary) -> Unit) {
-    val context = LocalContext.current
-    val store = remember { FavoritesStore(context) }
-    val favorites by store.favoriteLines.collectAsState(initial = emptySet())
-    var attempt by remember { mutableStateOf(0) }
-    var query by remember { mutableStateOf("") }
-    val index = produceState<Result<TimetableIndex>?>(initialValue = null, attempt) {
-        value = try {
-            Result.success(TimetableService.shared.fetchIndex())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.warn("Index des fiches horaires : ${e.message}")
-            Result.failure(e)
-        }
-    }
-
-    // Modes démo « horaires-ligne » / « horaires-arrets » : ouvrir directement une ligne à deux sens.
-    LaunchedEffect(index.value) {
-        if (DemoShowcase.current in setOf("horaires-ligne", "horaires-arrets")) {
-            index.value?.getOrNull()?.lines?.firstOrNull { it.directions.size == 2 }?.let(onSelectLine)
-        }
-    }
-    when (val result = index.value) {
-        null -> LoadingBox("Chargement des lignes…")
-        else -> result.fold(
-            onSuccess = { loaded ->
-                val trimmed = query.trim()
-                val filtered = loaded.lines.filter { line ->
-                    trimmed.isEmpty() || line.line.contains(trimmed, ignoreCase = true) ||
-                        line.directions.any { it.headsign.contains(trimmed, ignoreCase = true) }
-                }
-                val favoriteLines = filtered.filter { it.line in favorites }
-                val otherLines = filtered.filter { it.line !in favorites }
-                // Lignes groupées par mode, dans l'ordre de l'index (métro, funiculaire, tram, bus…)
-                val byMode = otherLines.groupBy { it.mode }
-                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                    item { SearchField(query, "Rechercher une ligne ou un terminus…") { query = it } }
-                    if (loaded.isStaleOn(serviceDateNow())) {
-                        item { StaleNotice(TimetableTexts.staleNotice(loaded.validToDate.formatLong().lowercase())) }
-                    }
-                    if (favoriteLines.isNotEmpty()) {
-                        item {
-                            Row(
-                                modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Filled.Star, null, tint = Color(0xFFFFCC00), modifier = Modifier.size(14.dp))
-                                SectionLabel("Favoris")
-                            }
-                        }
-                        items(favoriteLines, key = { "fav_${it.key}" }) { LineRow(it) { onSelectLine(it) } }
-                    }
-                    byMode.forEach { (mode, lines) ->
-                        item(key = "mode_$mode") {
-                            SectionLabel(modeLabel(mode), Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp))
-                        }
-                        items(lines, key = { it.key }) { LineRow(it) { onSelectLine(it) } }
-                    }
-                    if (filtered.isEmpty()) {
-                        item { EmptyText("Aucune ligne ne correspond à cette recherche.") }
-                    }
-                    item {
-                        Text(
-                            "Horaires théoriques SYTRAL, connus jusqu'au ${LocalDate.parse(loaded.validTo).formatLong().lowercase()}.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
-                        )
-                    }
-                }
-            },
-            onFailure = {
-                UnavailableBox("Impossible de charger la liste des lignes pour le moment.") { attempt++ }
-            }
-        )
-    }
-}
-
-@Composable
-private fun LineRow(line: TimetableLineSummary, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        LineBadge(line.line, size = 36.dp, fontSize = if (line.line.length > 3) 10.sp else 13.sp)
-        Text(
-            line.directions.joinToString(" ↔ ") { it.headsign },
-            style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Chevron()
-    }
-    HorizontalDivider(modifier = Modifier.padding(start = 70.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 // ── Résolution depuis un arrêt ───────────────────────────────────────────
@@ -384,41 +253,6 @@ private fun ResolvingScreen(request: TimetableStart.ForStop, onResolved: (LineTi
     val current = message
     if (current == null) LoadingBox("Chargement des horaires…")
     else UnavailableBox(current, onRetry = if (canRetry) ({ attempt++ }) else null)
-}
-
-// ── Choix du sens ────────────────────────────────────────────────────────
-
-@Composable
-private fun DirectionsScreen(line: TimetableLineSummary, onSelect: (TimetableDirectionSummary) -> Unit) {
-    val accent = lineColor(line.line)
-    // Mode démo « horaires-arrets » : ouvrir la liste des arrêts du premier sens.
-    LaunchedEffect(Unit) {
-        if (DemoShowcase.current == "horaires-arrets") line.directions.firstOrNull()?.let(onSelect)
-    }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            LineHeaderCard(line.line, "Ligne ${line.line}", modeLabel(line.mode))
-            SectionLabel("Dans quel sens ?", Modifier.padding(start = 20.dp, top = 8.dp, bottom = 6.dp))
-        }
-        items(line.directions, key = { it.dir }) { direction ->
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { onSelect(direction) }.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    modifier = Modifier.size(32.dp).clip(CircleShape).background(accent.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = accent, modifier = Modifier.size(18.dp)) }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Vers ${direction.headsign}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("${direction.stops} arrêts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Chevron()
-            }
-            HorizontalDivider(modifier = Modifier.padding(start = 66.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        }
-    }
 }
 
 // ── Choix de l'arrêt ─────────────────────────────────────────────────────

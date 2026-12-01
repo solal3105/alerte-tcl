@@ -1,0 +1,186 @@
+package com.alertetcl.shared
+
+import com.alertetcl.shared.models.AlertSeverity
+import com.alertetcl.shared.models.CutEffect
+import com.alertetcl.shared.models.CutStop
+import com.alertetcl.shared.models.CutTrace
+import com.alertetcl.shared.models.CutWindowDto
+import com.alertetcl.shared.models.LineSubscriptions
+import com.alertetcl.shared.models.LinesHub
+import com.alertetcl.shared.models.NetworkCut
+import com.alertetcl.shared.models.NetworkCuts
+import com.alertetcl.shared.models.NetworkCutsFile
+import com.alertetcl.shared.models.TCLAlert
+import com.alertetcl.shared.models.TimetableDirectionSummary
+import com.alertetcl.shared.models.TimetableIndex
+import com.alertetcl.shared.models.TimetableLineSummary
+import com.alertetcl.shared.models.TransportLine
+import com.alertetcl.shared.models.TransportMode
+import com.alertetcl.shared.util.parsePassageEpoch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** La feuille « Lignes et horaires » le mardi 1er décembre 2026 à 9 h 41 : métro C arrêté, métro D coupé ce soir. */
+class LinesHubTest {
+    private val now = parsePassageEpoch("2026-12-01 09:41:00")!!
+
+    private fun cut(id: String, line: String, mode: String, start: String, end: String, whole: Boolean = false) = NetworkCut(
+        id = id, ligne = line, mode = mode,
+        windows = listOf(CutWindowDto(start, end)),
+        effects = if (whole) listOf(CutEffect("interruption", whole = true)) else emptyList(),
+        traces = listOf(CutTrace("A", bothDirections = true, lonLat = listOf(listOf(4.832, 45.757), listOf(4.842, 45.755)))),
+        stops = listOf(CutStop("Bellecour", "A", 4.832, 45.757)),
+        bounds = listOf(CutStop("Cordeliers", "A", 4.836, 45.763), CutStop("Guillotière", "A", 4.842, 45.755))
+    )
+
+    private val file = NetworkCutsFile(
+        format = 1, genere = "2026-12-01T08:30:00Z",
+        coupures = listOf(
+            cut("c", "C", "metro", "2026-11-05 16:35:00", "2027-03-31 01:30:00", whole = true),
+            cut("d", "D", "metro", "2026-12-01 21:20:00", "2026-12-02 01:30:00")
+        )
+    )
+
+    private fun alert(id: String, line: String, mode: TransportMode, message: String) = TCLAlert(
+        id = id, type = "Perturbation", cause = "", debutEpoch = now - 3600, finEpoch = null, mode = mode,
+        ligneCom = line, ligneCli = line, titre = "Déviée -", message = message
+    )
+
+    private val alerts = listOf(
+        alert("x", "C13", TransportMode.BUS_C, "Le bus C13 est dévié à cause d'un accident. Reprise estimée à 11 h."),
+        // L'alerte du métro D court toute la journée, mais la lecture sait qu'il n'est coupé que ce soir.
+        alert("d", "D", TransportMode.METRO, "En raison de travaux, la ligne D circule uniquement de Gare de Vaise à Vieux-Lyon.")
+    )
+
+    @Test
+    fun eachLineSaysHowItRuns() {
+        val c = LinesHub.state(file, alerts, "C", now)
+        assertEquals("Métro C", c.name)
+        assertEquals(NetworkCuts.Sign.STOPPED, c.sign)
+        assertEquals("Ne circule pas", c.status)
+        assertEquals("Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus.", c.text)
+
+        val d = LinesHub.state(file, alerts, "D", now)
+        assertEquals(NetworkCuts.Sign.LATER, d.sign)
+        assertEquals("Circule normalement", d.status)
+        assertEquals("Circule normalement. Ce soir, dès 21 h 20, ne circulera pas entre Cordeliers et Guillotière.", d.text)
+
+        val c13 = LinesHub.state(file, alerts, "C13", now)
+        assertEquals(NetworkCuts.Sign.DISRUPTED, c13.sign)
+        assertEquals("Perturbé", c13.status)
+        assertEquals("D'après TCL : Le bus C13 est dévié à cause d'un accident.", c13.text)
+
+        val t1 = LinesHub.state(file, alerts, "T1", now)
+        assertNull(t1.sign)
+        assertEquals("Circule normalement.", t1.text)
+        assertEquals(mapOf("C" to NetworkCuts.Sign.STOPPED, "D" to NetworkCuts.Sign.LATER, "C13" to NetworkCuts.Sign.DISRUPTED), LinesHub.signs(file, alerts, now))
+    }
+
+    @Test
+    fun aStaleFileLeavesOnlyTheAlerts() {
+        val stale = file.copy(genere = "2026-11-30T20:00:00Z")
+        assertNull(LinesHub.state(stale, emptyList(), "C", now).sign)
+        assertEquals(NetworkCuts.Sign.DISRUPTED, LinesHub.state(stale, alerts, "D", now).sign)
+    }
+
+    @Test
+    fun myLinesComeMostTouchedFirstAndFillTheCapsule() {
+        val mine = LinesHub.myLines(file, alerts, listOf("T1", "D", "C13", "C"), now)
+        assertEquals(listOf("C", "C13", "D", "T1"), mine.map { it.line })
+        val capsule = LinesHub.capsule(mine)
+        assertEquals(listOf("C", "C13", "D"), capsule.badges.map { it.line })
+        assertEquals(0, capsule.more)
+        assertEquals(1, LinesHub.capsule(mine + mine.first().copy(line = "B")).more)
+    }
+
+    @Test
+    fun linesHaveTheirNameInTitles() {
+        assertEquals(
+            listOf("Métro C", "Funiculaire F1", "Tram T1", "Trambus TB11", "Bus C13", "Bus 38", "Rhônexpress"),
+            listOf("C", "F1", "T1", "TB11", "C13", "38", "RX").map { NetworkCuts.lineName(it) }
+        )
+    }
+
+    private val index = TimetableIndex(
+        validFrom = "2026-11-01", validTo = "2026-12-31",
+        lines = listOf(
+            TimetableLineSummary("C13", "C13", "trolleybus", directions = listOf(TimetableDirectionSummary("A", "Montessuy Gutenberg"), TimetableDirectionSummary("R", "Grange Blanche"))),
+            TimetableLineSummary("38", "38", "bus"),
+            TimetableLineSummary("C10", "C10", "bus"),
+            TimetableLineSummary("C1", "C1", "trolleybus"),
+            TimetableLineSummary("TB11", "TB11", "trambus"),
+            TimetableLineSummary("T1", "T1", "tram"),
+            TimetableLineSummary("F1", "F1", "funicular"),
+            TimetableLineSummary("A", "A", "metro"),
+            TimetableLineSummary("JD101", "JD101", "bus")
+        )
+    )
+
+    @Test
+    fun allLinesAreGroupedByFamily() {
+        val sections = LinesHub.sections(index)
+        assertEquals(listOf("Métro et funiculaire", "Tram", "Trambus", "Lignes C", "Bus"), sections.map { it.title })
+        assertEquals(listOf("A", "F1"), sections[0].lines)
+        assertEquals(listOf("C1", "C10", "C13"), sections[3].lines)
+        assertEquals(listOf("38"), sections[4].lines)
+        assertEquals("Montessuy Gutenberg ↔ Grange Blanche", LinesHub.termini(index.lines.first()))
+    }
+
+    @Test
+    fun theSearchFindsLinesStopsAndTermini() {
+        val stops = LinesHub.searchableStops(listOf(
+            LinesHub.SearchStop("1", "Croix-Rousse", "Lyon 4e", listOf("C13", "C")),
+            LinesHub.SearchStop("2", "Croix-Rousse", "Lyon 4e", listOf("33", "C", "JD101")),
+            LinesHub.SearchStop("3", "Hôpital Croix-Rousse", "Lyon 4e", listOf("C13")),
+            LinesHub.SearchStop("4", "Bellecour", "Lyon 2e", listOf("A", "D"))
+        ))
+        val found = LinesHub.search("croix-r", index.lines, stops)
+        assertEquals(listOf("Croix-Rousse", "Hôpital Croix-Rousse"), found.stops.map { it.name })
+        assertEquals(listOf("C", "C13", "33"), found.stops.first().lines)
+        assertEquals(listOf("C1", "C10", "C13"), LinesHub.search("c1", index.lines, stops).lines.map { it.line })
+        assertEquals(listOf("C13"), LinesHub.search("grange", index.lines, stops).lines.map { it.line })
+        assertTrue(LinesHub.search("  ", index.lines, stops).isEmpty)
+        assertTrue(LinesHub.search("jd1", index.lines, stops).lines.isEmpty())
+    }
+
+    @Test
+    fun theLinePageSaysWhatRunsNow() {
+        val c = LinesHub.state(file, alerts, "C", now)
+        val d = LinesHub.state(file, alerts, "D", now)
+        val c13 = LinesHub.state(file, alerts, "C13", now)
+        // Le soir du métro D a son propre bloc : en haut, seulement ce qui se passe maintenant.
+        assertEquals("Aucune perturbation en ce moment.", LinesHub.calmText(d))
+        assertEquals(c13.text, LinesHub.calmText(c13))
+        val toCuire = TimetableDirectionSummary("A", "Cuire", stops = 5)
+        assertEquals("Aucun passage tant que la ligne est coupée", LinesHub.directionNote(c, toCuire))
+        assertEquals("5 arrêts", LinesHub.directionNote(d, toCuire))
+    }
+
+    @Test
+    fun theLinePageShowsTheAlertsNotAlreadyInABlock() {
+        val later = alert("l", "C13", TransportMode.BUS_C, "Travaux.").copy(debutEpoch = now + 86_400)
+        val info = alert("i", "C13", TransportMode.BUS_C, "Nouveaux horaires.").copy(type = "Information")
+        val c13 = LinesHub.lineAlerts(alerts + later + info, "c13", emptySet(), now)
+        assertEquals(listOf("x"), c13.ongoing.map { it.id })
+        assertEquals(listOf("l"), c13.upcoming.map { it.id })
+        // L'alerte du métro D est déjà dans le bloc de sa coupure du soir.
+        assertTrue(LinesHub.lineAlerts(alerts, "D", setOf("d"), now).ongoing.isEmpty())
+    }
+
+    @Test
+    fun followedLinesComeFromTheBell() {
+        val metroA = TransportLine.create("MA", "A", TransportMode.METRO)
+        val c13 = TransportLine.create("C13", "C13", TransportMode.BUS_C)
+        val subscriptions = LineSubscriptions.subscribe(LineSubscriptions.subscribe(emptyMap(), metroA), c13)
+        assertEquals(listOf("A", "C13"), LinesHub.followed(subscriptions, listOf(metroA, c13, TransportLine.create("T1", "T1", TransportMode.TRAMWAY))))
+    }
+
+    @Test
+    fun onlyOngoingDisruptionsMarkALine() {
+        val info = alerts.first().copy(id = "i", type = "Information")
+        assertNull(LinesHub.state(file, listOf(info), "C13", now).sign)
+        assertEquals(AlertSeverity.INFO, info.severity)
+    }
+}

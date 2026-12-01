@@ -6,24 +6,12 @@ import Shared
 final class AlertViewModel: ObservableObject {
     @Published var alerts: [TCLAlert] = []
     @Published var allLines: [TransportLine] = []
-    @Published var isLoading = false
     @Published var error: String?
-    @Published var lastUpdate: Date?
-    @Published var selectedMode: TransportMode?
-    @Published var searchText = ""
     /// Coupures du réseau lues dans les alertes (relais `/coupures`) ; la dernière lecture réussie reste.
     @Published private(set) var networkCuts: NetworkCutsFile?
+    private var isLoading = false
+    private var lastUpdate: Date?
 
-    struct LineAlertSummary: Identifiable, Hashable {
-        let id: String
-        let displayName: String
-        let mode: TransportMode
-        let highestSeverity: AlertSeverity
-        let alerts: [TCLAlert]
-
-        var alertCount: Int { alerts.count }
-    }
-    
     let subscriptionService = SubscriptionService.shared
     
     private var cancellables = Set<AnyCancellable>()
@@ -44,115 +32,23 @@ final class AlertViewModel: ObservableObject {
             .store(in: &cancellables)
     }
     
-    var subscribedLines: [TransportLine] {
-        allLines.filter { line in
-            subscriptionService.isSubscribed(to: line.ligneCom) ||
-            subscriptionService.isSubscribed(to: line.ligneCli)
-        }
+    /// Lignes suivies (la cloche), sous leur nom affiché : « Mes lignes » et la capsule de la carte.
+    var followedLines: [String] {
+        LinesHub.shared.followed(subscriptions: subscriptionService.subscriptions, lines: allLines.map(\.shared))
     }
-    
-    var filteredLines: [TransportLine] {
-        var lines = allLines
-        
-        if let mode = selectedMode {
-            lines = lines.filter { $0.mode == mode }
-        }
-        
-        if !searchText.isEmpty {
-            lines = lines.filter {
-                $0.displayName.localizedCaseInsensitiveContains(searchText) ||
-                $0.ligneCom.localizedCaseInsensitiveContains(searchText)
-            }
-        }
-        
-        return lines.sorted { $0.mode.sortOrder < $1.mode.sortOrder }
-    }
-    
-    var subscribedAlerts: [TCLAlert] {
-        alerts.filter { alert in
-            subscriptionService.isSubscribed(to: alert.ligneCom) ||
-            subscriptionService.isSubscribed(to: alert.ligneCli)
-        }
-        .sorted { $0.severity.sortOrder < $1.severity.sortOrder }
-    }
-    
-    var linesInError: [LineAlertSummary] {
-        // Ne prendre que les perturbations en cours (pas info, pas à venir)
-        let activeAlerts = alerts.filter { $0.isOngoing && $0.severity != .info }
-        let grouped = Dictionary(grouping: activeAlerts) { alert in
-            alert.ligneCli.isEmpty ? alert.ligneCom : alert.ligneCli
-        }
 
-        let summaries: [LineAlertSummary] = grouped.compactMap { key, groupedAlerts in
-            guard let first = groupedAlerts.first else { return nil }
-            let highestSeverity = groupedAlerts
-                .map { $0.severity }
-                .min { $0.sortOrder < $1.sortOrder } ?? first.severity
+    func follow(line: String) {
+        subscriptionService.subscribe(to: TransportLine(named: line))
+    }
 
-            return LineAlertSummary(
-                id: key,
-                displayName: key,
-                mode: first.mode,
-                highestSeverity: highestSeverity,
-                alerts: groupedAlerts.sorted { $0.severity.sortOrder < $1.severity.sortOrder }
-            )
-        }
+    func unfollow(line: String) {
+        subscriptionService.unsubscribe(from: TransportLine(named: line))
+    }
 
-        return summaries.sorted {
-            let severityPriority0 = severityDisplayPriority($0.highestSeverity)
-            let severityPriority1 = severityDisplayPriority($1.highestSeverity)
-            
-            if severityPriority0 != severityPriority1 {
-                return severityPriority0 < severityPriority1
-            }
-            if $0.mode.sortOrder != $1.mode.sortOrder {
-                return $0.mode.sortOrder < $1.mode.sortOrder
-            }
-            return $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
-        }
-    }
-    
-    private func severityDisplayPriority(_ severity: AlertSeverity) -> Int {
-        switch severity {
-        case .disruption: return 0
-        case .major: return 1
-        case .info: return 2
-        }
-    }
-    
-    var groupedLines: [TransportMode: [TransportLine]] {
-        Dictionary(grouping: filteredLines) { $0.mode }
-    }
-    
-    var alertCountByLine: [String: Int] {
-        var counts: [String: Int] = [:]
-        for alert in alerts where alert.severity != .info && alert.isOngoing {
-            counts[alert.ligneCom, default: 0] += 1
-            if !alert.ligneCli.isEmpty && alert.ligneCli != alert.ligneCom {
-                counts[alert.ligneCli, default: 0] += 1
-            }
-        }
-        return counts
-    }
-    
-    func alertCount(for line: TransportLine) -> Int {
-        max(alertCountByLine[line.ligneCom] ?? 0, alertCountByLine[line.ligneCli] ?? 0)
-    }
-    
-    func alerts(for line: TransportLine) -> [TCLAlert] {
-        // ligne_cli manquant est décodé en "" : ne matcher sur ligneCli que s'il est renseigné,
-        // sinon toutes les alertes sans ligne_cli matcheraient toutes les lignes sans ligne_cli.
-        alerts.filter { $0.ligneCom == line.ligneCom || (!line.ligneCli.isEmpty && $0.ligneCli == line.ligneCli) }
-    }
-    
-    /// Alertes en cours (déjà commencées) pour une ligne
-    func ongoingAlerts(for line: TransportLine) -> [TCLAlert] {
-        alerts(for: line).filter { $0.isOngoing && $0.severity != .info }
-    }
-    
-    /// Alertes à venir (pas encore commencées) pour une ligne
-    func upcomingAlerts(for line: TransportLine) -> [TCLAlert] {
-        alerts(for: line).filter { $0.isUpcoming && $0.severity != .info }
+    /// Les alertes de l'application qui correspondent à celles retenues par le module partagé, dans leur ordre.
+    func alerts(matching chosen: [Shared.TCLAlert]) -> [TCLAlert] {
+        let byId = Dictionary(alerts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return chosen.compactMap { byId[$0.id] }
     }
     
 
@@ -235,21 +131,7 @@ final class AlertViewModel: ObservableObject {
         allLines = newLines  // Assignation unique → objectWillChange déclenché une seule fois
     }
     
-    func filteredAlerts(for line: TransportLine) -> [TCLAlert] {
-        let lineAlerts = alerts(for: line)
-        let preferences = subscriptionService.getNotificationPreferences(for: line)
-        
-        return lineAlerts.filter { alert in
-            preferences.contains(alert.severity)
-        }
-    }
-    
-    func toggleSubscription(for line: TransportLine) {
-        subscriptionService.toggle(line: line)
-    }
-    
     func isSubscribed(to line: TransportLine) -> Bool {
-        subscriptionService.isSubscribed(to: line.ligneCom) ||
-        subscriptionService.isSubscribed(to: line.ligneCli)
+        subscriptionService.isSubscribed(to: line)
     }
 }

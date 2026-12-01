@@ -50,16 +50,13 @@ rien d'autre que la couleur de la ligne sur un véhicule. Le délai depuis la de
 lit que dans la fiche du véhicule. La grille de zoom est partagée (`MapStyle` : points sous 13,5,
 arrêts à 14,5, badges de lignes sur les arrêts à 16), convertie sur iPhone depuis la largeur visible.
 
-Sur la carte Transport, trois boutons ronds seulement : « Trafic et horaires » (une horloge au repos ;
-plein, avec le nombre de lignes touchées, dès qu'il y a des perturbations sur les lignes suivies ; il
-ouvre une feuille à deux onglets, Trafic et Horaires), les filtres et la position. La vue satellite se
-règle dans les filtres. Les boutons ronds des cartes (et ceux des cartes de l'onglet « Autour de moi »)
-n'ont que deux couleurs : l'accent sur verre au repos, disque d'accent
-plein avec pictogramme blanc quand le bouton est actif (satellite affiché, filtres en cours,
-perturbations sur les lignes suivies, avec leur nombre en badge). Il n'y a plus de capsule « LIVE » en
-bas à gauche : le rafraîchissement est automatique et silencieux ; seuls restent les messages d'état
-(flux vide, données figées, sources en erreur). L'état du trafic ouvre les alertes ; il n'y a plus de
-bandeau en haut de la carte.
+Sur la carte Transport, deux boutons ronds seulement, les filtres et la position, et en bas à gauche la
+capsule « Lignes et horaires » (voir plus bas). La vue satellite se règle dans les filtres. Les boutons
+ronds des cartes (et ceux des cartes de l'onglet « Autour de moi ») n'ont que deux couleurs : l'accent
+sur verre au repos, disque d'accent plein avec pictogramme blanc quand le bouton est actif (satellite
+affiché, filtres en cours). Il n'y a plus de capsule « LIVE » en bas à gauche : le rafraîchissement est
+automatique et silencieux ; seuls restent les messages d'état (flux vide, données figées, sources en
+erreur), au-dessus de la capsule. Il n'y a pas de bandeau trafic en haut de la carte.
 
 Un véhicule dont TCL n'a pas retransmis la position depuis 90 s (règle partagée
 `Vehicle.HIDE_AFTER_SECONDS`, relue chaque seconde sur la carte) disparaît de la carte ; sa fiche,
@@ -404,9 +401,9 @@ du badge et de la longueur du nom, puis suit la taille de texte choisie dans les
 téléphone (jusqu'au double sur iOS). Le numéro n'est jamais coupé, sur les deux plateformes : un nom
 long (C20EX, BRMB) ou une très grande taille de texte élargit le badge ; si la place manque vraiment
 (grille, pictogramme de taille fixe), le texte rapetisse juste assez pour tenir. Le badge passe avant
-le texte voisin, qui se raccourcit le premier. iOS : `AlertLineBadgeView` et la capsule `LineBadge`
+le texte voisin, qui se raccourcit le premier. iOS : `LineSquareBadge` et la capsule `LineBadge`
 (police commune `lineBadgeFont`) ; Android : `LineBadge` et `LineNumberText`
-(`ui/components/LineBadge.kt`). Les badges des widgets iOS gardent leur taille fixe.
+(`ui/components/LineBadge.kt`), et `LineSquareBadge` (`ui/lines/`) qui y pose le signe d'une ligne touchée. Les badges des widgets iOS gardent leur taille fixe.
 
 ## Feuilles
 
@@ -421,10 +418,10 @@ l'icône ou au libellé du mode, jamais de fond.
 
 ## Boutons et textes
 
-Un bouton dit ce qui va se passer : « S'abonner à cette ligne », « Enregistrer », « Se désabonner »,
+Un bouton dit ce qui va se passer : « Suivre », « Enregistrer », « Ne plus suivre »,
 « Voir ces bus sur la carte », « Tout afficher », « Réessayer ». Le bouton principal d'un écran est
-plein, à l'accent ; une action destructrice (se désabonner) est à la couleur d'erreur. Les titres
-nomment ce qu'on fait sur l'écran (« Horaires », « Options de notification »), pas ce qu'on va
+plein, à l'accent ; une action destructrice (ne plus suivre) est à la couleur d'erreur. Les titres
+nomment ce qu'on fait sur l'écran (« Horaires », « Notifications »), pas ce qu'on va
 ressentir. Le vocabulaire est celui du voyageur : ligne, arrêt, sens, passage, perturbation.
 
 ## États génériques
@@ -433,7 +430,7 @@ Chaque écran qui charge des données a trois états et un message pour chacun :
 
 - chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ;
 - vide : une icône, une phrase qui dit ce qui manque et, si possible, l'action pour y remédier
-  (« Suivez vos lignes » et « S'abonner à une ligne ») ;
+  (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page) ;
 - erreur : la phrase traduite du module partagé (`ApiError`), jamais un message technique brut,
   et un bouton « Réessayer ».
 
@@ -442,11 +439,10 @@ Chaque écran qui charge des données a trois états et un message pour chacun :
 Les trois types d'alertes portent partout les mêmes libellés et descriptions
 (`AlertSeverity.displayName` et `.description`) : « Perturbation majeure » (interruptions totales
 de service), « Perturbation » (retards et déviations importantes), « Information » (informations et
-travaux prévus). Le bandeau trafic de la carte est calculé par `TrafficBanner` : mêmes textes, même
-ton (normal, avertissement, majeur) sur les deux plateformes. Les abonnements
-(`LineSubscriptions`) sont distincts des lignes favorites : un favori sert aux filtres de la carte
-et à la liste des fiches horaires, un abonnement déclenche des notifications, avec le choix des types
-d'alertes dans la feuille « Options de notification ». Les dates des alertes s'écrivent par
+travaux prévus). Suivre une ligne (la cloche de sa page) est un abonnement (`LineSubscriptions`) :
+la ligne entre dans « Mes lignes » et ses alertes deviennent des notifications, avec le choix des types
+d'alertes dans la feuille « Notifications ». Les lignes favorites (l'étoile) ne servent qu'aux filtres
+de la carte. Toucher une notification ouvre la page de sa ligne. Les dates des alertes s'écrivent par
 `AlertDates` (« Il y a 12 min », « 14:30 », « 15 sept. », « Jusqu'au 16 sept. à 06:00 »).
 
 ## Coupures du réseau
@@ -469,27 +465,54 @@ module partagé) : l'écart ne change qu'à chaque doublement de l'échelle et l
 restent en place quand on zoome, d'autres venant s'intercaler. Les deux sens d'un même tronçon n'ont
 qu'une série de repères. Des repères qui se chevauchent à l'écran n'en font qu'un, une pastille blanche
 avec deux badges et « +N » au besoin, et le signe le plus grave. Toucher un repère ouvre la fiche de la
-ligne ; toucher un repère groupé ouvre « 3 lignes coupées ici », la liste de ces lignes avec ce qui ne
-roule pas et jusqu'à quand, d'où l'on ouvre chaque fiche. De près, un arrêt porte un petit sens
+ligne ; toucher un repère groupé ouvre « 3 lignes coupées ici », la cause quand elle est commune, puis
+ces lignes avec ce qui ne roule pas et jusqu'à quand, d'où l'on ouvre la page de chacune. De près, un arrêt porte un petit sens
 interdit rouge si une de ses lignes n'y passe plus, et devient un cercle gris barré si plus aucune n'y
 passe. Métro, tram et trambus se voient de loin ; un bus seulement de près, ou quand ses tracés sont
 affichés ou sa ligne choisie dans les filtres. Des arrêts seuls fermés ne grisent rien : ils gardent leur
 marque, et un seul repère orange « ! » se pose au premier qu'on voit. Les déviations ne sont jamais dessinées (décision de Solal du 20 novembre 2026).
 
-La fiche de ligne existante porte un bloc en haut : ce qui ne circule pas, jusqu'à quand, un petit schéma
-de la ligne (arrêts barrés et pointillé gris maintenant, tirets à sa couleur pour plus tard), et l'écart
-signalé quand le titre de TCL cite d'autres jours que ses dates officielles, qui font foi. Une coupure à
-venir y a « Voir sur la carte » : la carte la montre comme elle sera, sans les véhicules, sous un bandeau
-« Coupure annoncée par TCL » et « Revenir au direct ». Pendant une coupure, la pastille d'état de la
-fiche dit « Ne circule pas » ou « En partie coupé », plutôt que la gravité de TCL qui ne le dit presque
-jamais.
+La page d'une ligne porte un bloc par coupure : son état (« Ne circule pas », « En partie coupé »,
+« Perturbé » ou « Coupure annoncée », avec le signe de la carte, plutôt que la gravité de TCL qui ne le dit
+presque jamais), ce qui ne circule pas, jusqu'à quand, un petit schéma de la ligne (arrêts barrés et
+pointillé gris maintenant, tirets à sa couleur pour plus tard), l'écart signalé quand le titre de TCL cite
+d'autres jours que ses dates officielles, qui font foi, et le message de TCL replié sur trois lignes. Une
+coupure à venir y a « Voir sur la carte » : la carte la montre comme elle sera, sans les véhicules, sous un
+bandeau « Coupure annoncée par TCL » et « Revenir au direct ».
 
 À un arrêt, les horaires prévus pendant une coupure sont retirés : une course partie de son terminus
 avant le début de la coupure reste, ce qui fait du dernier horaire affiché le dernier vrai passage. La
-carte du sens touché le dit en une phrase. La feuille Trafic liste avant « Mes lignes » les « Coupures
-annoncées » pour les jours suivants, regroupées par jours ; ce qui est coupé maintenant n'y est pas,
-c'est sur la carte. Une alerte « ne circule pas » que la lecture n'a pas su placer garde ses repères
+carte du sens touché le dit en une phrase. Ce que TCL a publié pour les jours suivants est dans
+« Coupures annoncées » (« Lignes et horaires ») ; ce qui est coupé maintenant n'y est pas, c'est sur la
+carte. Une alerte « ne circule pas » que la lecture n'a pas su placer garde ses repères
 (signe « ! ») sur le tracé de sa ligne, sans rien griser.
+
+## Lignes et horaires
+
+Le trafic, les horaires et les coupures annoncées n'ont qu'une entrée, sans onglets : la capsule « Lignes
+et horaires » en bas à gauche de la carte Transport, en verre, avec jusqu'à trois lignes suivies touchées
+(leur badge et le signe de la carte) puis « +N » ; le titre s'efface quand la place manque. Elle ouvre une
+feuille à mi-hauteur, qui se déploie dès qu'on cherche ou qu'on ouvre une page ; chaque page garde le
+retour et « Fermer ». Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
+iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
+
+- Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts (un par lieu, avec
+  toutes leurs lignes ; toucher un arrêt referme la feuille et ouvre sa fiche sur la carte), puis les
+  lignes dont le nom commence par la saisie ou dont un terminus la contient.
+- « Mes lignes » : les lignes suivies, les plus touchées d'abord, chacune avec une phrase qui dit comment
+  elle circule (« Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus. », « Circule normalement. Ce
+  soir, dès 21 h 20, ne circulera pas entre X et Y. », « D'après TCL : … » pour une alerte que la lecture
+  des coupures n'a pas su placer). « Modifier » permet d'en retirer. Vide, elle dit comment suivre une ligne.
+- « Coupures annoncées », quand TCL a publié quelque chose pour plus tard : une puce par jour (« Ce
+  soir », « Demain », « Jeudi 3 », un point quand une ligne suivie est touchée), puis des cartes qui
+  regroupent les lignes d'un même évènement (même cause, même heure), les lignes suivies d'abord.
+- « Toutes les lignes », par familles (métro et funiculaire, tram, trambus, lignes C, bus, navette), en
+  badges avec leur signe ; les lignes scolaires n'y sont pas.
+
+La page d'une ligne dit en haut comment elle circule maintenant, ou porte les blocs de ses coupures
+(« Coupures du réseau »), puis les alertes de TCL qui ne sont pas déjà dans un bloc, « Horaires » (un sens
+par rangée, qui ouvre la liste de ses arrêts, puis les passages de la journée) et « À venir ». La cloche,
+en haut à droite, suit la ligne ; suivie, elle propose de choisir les notifications ou de ne plus la suivre.
 
 ## Parcours de référence
 

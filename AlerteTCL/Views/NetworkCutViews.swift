@@ -1,7 +1,7 @@
 import SwiftUI
 import Shared
 
-// MARK: - Coupures du réseau : briques des fiches et de la feuille Trafic
+// MARK: - Coupures du réseau : briques de la page d'une ligne et des repères de la carte
 //
 // Tout ce qui est écrit ou décidé ici vient de `NetworkCuts` (module partagé) : ces vues ne font que
 // dessiner. Règles dans DESIGN.md (« Coupures du réseau »). La carte est dans `NetworkCutsMapLayer`.
@@ -50,7 +50,8 @@ struct CutNoticeRow: View {
 
 // MARK: - Fiche de ligne
 
-/// Bloc en haut de la fiche d'une ligne : ce qui ne circule pas, quand, et où sur un petit schéma.
+/// Bloc d'une coupure dans la page d'une ligne : son état, ce qui ne circule pas et jusqu'à quand, où
+/// sur un petit schéma, et le message de TCL.
 struct CutLineBlockView: View {
     let block: NetworkCuts.LineBlock
     /// « Voir sur la carte » : seulement pour une coupure à venir (celle en cours est déjà sur la carte).
@@ -59,31 +60,38 @@ struct CutLineBlockView: View {
     private var isNow: Bool { block.phase == .now }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: isNow ? "minus.circle.fill" : "calendar.badge.clock")
-                    .font(.title3)
-                    .foregroundStyle(isNow ? Color.appError : Color.secondary)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(block.headline)
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let detail = block.detail {
-                        Text(detail)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let note = block.note {
-                        Label(note, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(Color.appWarning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            LineStatusTitle(sign: block.sign, title: block.status ?? "Coupure annoncée")
+            Text(block.headline)
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail = block.detail {
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note = block.note {
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(Color.appWarning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !block.diagram.isEmpty {
                 CutDiagram(stops: block.diagram, line: block.cut.ligne, isNow: isNow)
+                    .padding(.top, 8)
+            }
+            if !block.cut.message.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Message de TCL")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ExpandableMessage(text: block.cut.message)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.top, 6)
             }
             if let onShowOnMap {
                 Button(action: onShowOnMap) {
@@ -94,11 +102,12 @@ struct CutLineBlockView: View {
                 .buttonBorderShape(.capsule)
                 .tint(Color.appAccent)
                 .frame(maxWidth: .infinity)
+                .padding(.top, 6)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -175,79 +184,14 @@ private struct CutDiagram: View {
             Image(systemName: "xmark.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .background(Circle().fill(Color(.secondarySystemBackground)))
+                .background(Circle().fill(Color(.secondarySystemGroupedBackground)))
         } else {
             let size: CGFloat = stop.bound ? 18 : 13
             Circle()
-                .fill(Color(.secondarySystemBackground))
+                .fill(Color(.secondarySystemGroupedBackground))
                 .overlay(Circle().strokeBorder(lineColor, lineWidth: 3))
                 .frame(width: size, height: size)
         }
-    }
-}
-
-// MARK: - Feuille Trafic
-
-/// « Coupures annoncées » : ce que TCL a publié pour plus tard, par jours. Touchez une ligne pour sa fiche.
-struct UpcomingCutsSection: View {
-    let groups: [NetworkCuts.UpcomingGroup]
-    let onSelect: (NetworkCut) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Coupures annoncées")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                Text("Ce que TCL a déjà publié pour les prochains jours. Ce qui est coupé en ce moment est sur la carte.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(groups, id: \.title) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(group.title.uppercased())
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    VStack(spacing: 0) {
-                        ForEach(Array(group.rows.enumerated()), id: \.offset) { index, row in
-                            rowView(row)
-                            if index < group.rows.count - 1 {
-                                Divider().padding(.leading, 16)
-                            }
-                        }
-                    }
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private func rowView(_ row: NetworkCuts.UpcomingRow) -> some View {
-        Button { onSelect(row.cut) } label: {
-            HStack(spacing: 12) {
-                LineBadge(line: row.cut.ligne, size: 14)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                    Text(row.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -342,70 +286,43 @@ struct CutMarkerSelection: Identifiable {
     var id: String { marker.key }
 }
 
-/// Feuille d'un repère où passent plusieurs lignes : chacune avec ce qui ne roule pas et jusqu'à quand.
-/// Toucher une ligne ouvre sa fiche par-dessus.
+/// Repère d'une seule ligne touché : la page de cette ligne, présentée dans une feuille.
+struct CutLineSelection: Identifiable {
+    let line: String
+    var id: String { line }
+}
+
+/// Feuille d'un repère où passent plusieurs lignes : la cause quand TCL la donne, puis chaque ligne avec
+/// ce qui ne roule pas et jusqu'à quand. Toucher une ligne ouvre sa page dans la même feuille.
 struct CutMarkerSheet: View {
     let marker: NetworkCuts.CutMarker
     let nowEpoch: Int64
-    @ObservedObject var viewModel: AlertViewModel
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.showNetworkCut) private var showNetworkCut
-    @State private var line: TransportLine?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    let rows = NetworkCuts.shared.markerRows(marker: marker, nowEpoch: nowEpoch)
-                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                        if index > 0 { Divider().padding(.leading, 68) }
-                        rowView(row)
-                    }
-                }
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(16)
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle(NetworkCuts.shared.markerTitle(marker: marker))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Fermer") { dismiss() }
-                        .fontWeight(.semibold)
-                }
-            }
-        }
-        .sheet(item: $line) { line in
-            LineDetailSheet(line: line, viewModel: viewModel)
-                .environment(\.showNetworkCut, showNetworkCut)
-                .presentationDragIndicator(.visible)
-        }
-    }
-
-    private func rowView(_ row: NetworkCuts.MarkerRow) -> some View {
-        Button { line = TransportLine(named: row.cut.ligne) } label: {
-            HStack(spacing: 14) {
-                CutMarkerBadge(line: row.cut.ligne, height: 36)
-                    .overlay(alignment: .topTrailing) { CutSignDot(sign: row.sign, diameter: 15).offset(x: 6, y: -6) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(row.text)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let cause = NetworkCuts.shared.markerCause(marker: marker) {
+                    Text(cause)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                LinesGroup(NetworkCuts.shared.markerRows(marker: marker, nowEpoch: nowEpoch)) { row in
+                    NavigationLink(value: LinesRoute.line(row.cut.ligne)) {
+                        LineSignRow(line: row.cut.ligne, sign: row.sign, title: row.title, text: row.text)
+                            .padding(.leading, 16)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 10)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .padding(.bottom, 24)
         }
-        .buttonStyle(.plain)
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(NetworkCuts.shared.markerTitle(marker: marker))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
