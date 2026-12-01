@@ -27,7 +27,9 @@ retard), et à chaque modification de ce dossier sur `main` :
 
 - `lib/analyse.mjs` : lecture des alertes. Ce que dit le texte (`lireTexte` : interruption, tronçon,
   limitation, arrêt non desservi, arrêt reporté…), quand cela s'applique (`lireCalendrier` : jours,
-  dates et heures cités dans le titre ou le texte, une fenêtre par jour de service), et où (`analyser` :
+  dates et heures cités dans le titre ou le texte, moins les exceptions comme « sauf le 7 décembre » ou
+  « les 7 et 8 décembre, la ligne circule normalement », une fenêtre par jour de service ; dans le
+  doute, la coupure reste), et où (`analyser` :
   arrêts retrouvés sur le réseau par leur nom, tronçons découpés sur le tracé).
 - `lib/geo.mjs` : géométrie des tracés (projection en mètres, découpe, simplification).
 - `lib/publication.mjs` : passage du résultat de la lecture au format des applications.
