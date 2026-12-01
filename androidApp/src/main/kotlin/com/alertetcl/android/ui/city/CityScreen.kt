@@ -25,16 +25,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.PedalBike
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,8 +42,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.alertetcl.android.data.FavoritesStore
-import com.alertetcl.android.ui.components.NewBadge
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.recenterOnUser
@@ -55,34 +50,21 @@ import com.alertetcl.android.ui.parking.ParkingScreen
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.travaux.TravauxScreen
 import com.alertetcl.shared.models.CityTile
-import com.alertetcl.shared.models.ParkingType
-import com.alertetcl.shared.util.DemoShowcase
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 
 /**
- * Onglet « Autour de moi » : un accueil à tuiles de verre posées sur une carte immobile (stationnement,
- * Vélo'v, chantiers, avec leurs chiffres en direct), puis la carte de la tuile choisie sous une capsule
- * de retour ; le geste retour du système ramène aussi à l'accueil. En démo « velov… », la carte des
- * stations s'ouvre directement.
- *
- * [velovForecastNew] allume la pastille « Nouveau » de la tuile des Vélo'v (`NewBadges`) ; ouvrir leur
- * carte la retient comme vue, ce qui éteint aussi celle de l'onglet.
+ * Onglet « Autour de moi » : un accueil à tuiles de verre posées sur une carte immobile (stationnement et
+ * chantiers, avec leurs chiffres en direct), puis la carte de la tuile choisie sous une capsule de
+ * retour ; le geste retour du système ramène aussi à l'accueil. Les Vélo'v ont leur onglet.
  */
 @Composable
-fun CityScreen(velovForecastNew: Boolean) {
-    val context = LocalContext.current
-    val store = remember { FavoritesStore(context) }
-    var chosenName by rememberSaveable {
-        mutableStateOf(if (DemoShowcase.current?.startsWith("velov") == true) CityTile.VELOV.name else null)
-    }
+fun CityScreen() {
+    var chosenName by rememberSaveable { mutableStateOf<String?>(null) }
     val chosen = chosenName?.let { CityTile.valueOf(it) }
     BackHandler(enabled = chosen != null) { chosenName = null }
-    LaunchedEffect(chosen) {
-        if (chosen == CityTile.VELOV) store.setVelovForecastBadgeOpened()
-    }
     if (chosen == null) {
-        CityChooser(velovForecastNew = velovForecastNew, onChoose = { chosenName = it.name })
+        CityChooser(onChoose = { chosenName = it.name })
         return
     }
     val header: @Composable () -> Unit = { CityHeader(tile = chosen, onBack = { chosenName = null }) }
@@ -90,17 +72,19 @@ fun CityScreen(velovForecastNew: Boolean) {
     if (type == null) TravauxScreen(header) else ParkingScreen(type, header)
 }
 
-private fun tileIcon(tile: CityTile): ImageVector = when (tile.parkingType) {
-    ParkingType.CAR          -> Icons.Filled.DirectionsCar
-    ParkingType.VELOV        -> Icons.Filled.PedalBike
-    ParkingType.BIKE         -> Icons.Filled.DirectionsBike
-    ParkingType.MOTORIZED_2W -> Icons.Filled.TwoWheeler
-    null                     -> Icons.Filled.Build
+private fun tileIcon(tile: CityTile): ImageVector = when (tile) {
+    CityTile.PARKING_CAR -> Icons.Filled.DirectionsCar
+    CityTile.BIKE_RACKS  -> Icons.Filled.DirectionsBike
+    CityTile.MOTO        -> Icons.Filled.TwoWheeler
+    CityTile.TRAVAUX     -> Icons.Filled.Build
 }
 
-/** Accueil : la carte de la ville, immobile, sous un voile ; les tuiles de verre par-dessus. */
+/**
+ * Accueil : la carte de la ville, immobile, sous un voile ; les tuiles de verre par-dessus, deux par
+ * rangée, une tuile seule dans sa rangée prenant toute la largeur.
+ */
 @Composable
-private fun CityChooser(velovForecastNew: Boolean, onChoose: (CityTile) -> Unit) {
+private fun CityChooser(onChoose: (CityTile) -> Unit) {
     val tiles = CityTile.all
     Box(modifier = Modifier.fillMaxSize()) {
         MapBackdrop()
@@ -117,10 +101,10 @@ private fun CityChooser(velovForecastNew: Boolean, onChoose: (CityTile) -> Unit)
             Text("Autour de moi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             tiles.filter { it.parkingType != null }.chunked(2).forEach { row ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    row.forEach { tile ->
-                        CityTileCard(tile, Modifier.weight(1f), isNew = velovForecastNew && tile == CityTile.VELOV) { onChoose(tile) }
-                    }
+                if (row.size == 1) {
+                    CityTileCard(row.first(), Modifier.fillMaxWidth(), wide = true) { onChoose(row.first()) }
+                } else Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    row.forEach { tile -> CityTileCard(tile, Modifier.weight(1f)) { onChoose(tile) } }
                 }
             }
             tiles.filter { it.parkingType == null }.forEach { tile ->
@@ -155,7 +139,7 @@ private fun MapBackdrop() {
 }
 
 @Composable
-private fun CityTileCard(tile: CityTile, modifier: Modifier, wide: Boolean = false, isNew: Boolean = false, onClick: () -> Unit) {
+private fun CityTileCard(tile: CityTile, modifier: Modifier, wide: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
     Box(
         modifier = modifier
@@ -175,7 +159,6 @@ private fun CityTileCard(tile: CityTile, modifier: Modifier, wide: Boolean = fal
                 TileTexts(tile)
             }
         }
-        if (isNew) NewBadge(modifier = Modifier.align(Alignment.TopEnd))
     }
 }
 

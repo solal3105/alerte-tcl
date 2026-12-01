@@ -210,7 +210,7 @@ struct VelovMapView: View {
         Marker(to.name, systemImage: "mappin", coordinate: to.coordinate.clCoordinate)
             .tint(Color.appError)
         Annotation("", coordinate: departure) {
-            VelovTripMarker(stop: found.departure, symbol: velovFilterSymbol(bikesSymbolFilter), caption: VelovTripTexts.shared.DEPARTURE)
+            VelovTripMarker(stop: found.departure, symbol: velovFilterSymbol(VelovTripTexts.shared.departureSymbol(filter: viewModel.velovFilter)), caption: VelovTripTexts.shared.DEPARTURE)
         }
         Annotation("", coordinate: arrival) {
             VelovTripMarker(stop: found.arrival, symbol: velovFilterSymbol(.stands), caption: VelovTripTexts.shared.ARRIVAL)
@@ -218,12 +218,6 @@ struct VelovMapView: View {
     }
 
     private static let walkStroke = StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.5, 7])
-
-    /// Le pictogramme des vélos au départ : celui du filtre, le vélo classique pour « Tous » et « Places ».
-    private var bikesSymbolFilter: VelovFilter {
-        let filter = viewModel.velovFilter
-        return filter == .all || filter == .stands ? .mechanical : filter
-    }
 
     // MARK: - Au-dessus de la carte
 

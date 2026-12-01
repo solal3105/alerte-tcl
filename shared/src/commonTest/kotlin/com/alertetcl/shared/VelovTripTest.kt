@@ -134,6 +134,13 @@ class VelovTripTest {
     }
 
     @Test
+    fun theDepartureMarkerShowsTheBikesTheMapCounts() {
+        assertEquals(VelovFilter.MECHANICAL, VelovTripTexts.departureSymbol(VelovFilter.ALL))
+        assertEquals(VelovFilter.MECHANICAL, VelovTripTexts.departureSymbol(VelovFilter.STANDS))
+        assertEquals(VelovFilter.ELECTRIC, VelovTripTexts.departureSymbol(VelovFilter.ELECTRIC))
+    }
+
+    @Test
     fun aCloseDestinationNeedsNoBike() {
         val near = VelovPlace("Tout près", null, LatLng(north(-500.0), 4.8300), VelovPlaceKind.PLACE)
         val answer = plan(to = near)

@@ -65,16 +65,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.components.Rolling
 import com.alertetcl.android.ui.components.glass
-import com.alertetcl.android.ui.parking.ChartFrame
-import com.alertetcl.android.ui.parking.VelovCard
-import com.alertetcl.android.ui.parking.VelovForecastChart
-import com.alertetcl.android.ui.parking.VelovReadout
-import com.alertetcl.android.ui.parking.VelovRiskRow
-import com.alertetcl.android.ui.parking.VelovTickRow
-import com.alertetcl.android.ui.parking.VelovTimePanel
-import com.alertetcl.android.ui.parking.VelovTimeTrack
-import com.alertetcl.android.ui.parking.pointAt
-import com.alertetcl.android.ui.parking.velovMarkerBitmap
+import com.alertetcl.android.ui.velov.AxisInset
+import com.alertetcl.android.ui.velov.ChartFrame
+import com.alertetcl.android.ui.velov.VelovCard
+import com.alertetcl.android.ui.velov.VelovChanceBand
+import com.alertetcl.android.ui.velov.VelovForecastChart
+import com.alertetcl.android.ui.velov.VelovReadout
+import com.alertetcl.android.ui.velov.VelovRiskRow
+import com.alertetcl.android.ui.velov.VelovTickRow
+import com.alertetcl.android.ui.velov.VelovTimeBar
+import com.alertetcl.android.ui.velov.pointAt
+import com.alertetcl.android.ui.velov.velovMarkerBitmap
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.shared.models.AvailabilityColor
@@ -434,10 +435,11 @@ private fun MapScene(playback: Playback) {
                 DemoMarker(images[marker.look], pop = (step == 0) to marker.availability, playback = playback)
             }
         }
-        VelovTimePanel(
+        VelovTimeBar(
             panel = DemoFrames.mapPanels[step],
-            step = { thumb.value },
-            onStepChange = null,
+            position = { thumb.value / VelovForecast.STEP_COUNT },
+            onPosition = null,
+            onReset = null,
             modifier = Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth(),
             finger = { finger.value }
         )
@@ -499,12 +501,7 @@ private fun RangeScene(playback: Playback) {
                     VelovForecastChart(panel, step = { cursor.value }, reveal = { reveal.value })
                     RangeBrace(panel, cursor = { cursor.value }, shown = { brace.value }, modifier = Modifier.matchParentSize())
                 }
-                VelovTimeTrack(
-                    step = { cursor.value },
-                    onStepChange = {},
-                    description = { readout.value.time },
-                    trackLevels = panel.trackLevels
-                )
+                VelovChanceBand(panel.trackLevels)
                 VelovTickRow(panel.ticks)
             }
         }
@@ -587,12 +584,7 @@ private fun ChanceScene(playback: Playback) {
         ChanceGauge(readout.chance, rolls = !playback.reduced, modifier = Modifier.size(196.dp))
         VelovCard {
             Column {
-                VelovTimeTrack(
-                    step = { thumb.value },
-                    onStepChange = {},
-                    description = { readout.time },
-                    trackLevels = panel.trackLevels
-                )
+                VelovChanceBand(panel.trackLevels, thumb = { thumb.value })
                 VelovTickRow(panel.ticks)
             }
             panel.risk?.let { risk ->
@@ -601,7 +593,7 @@ private fun ChanceScene(playback: Playback) {
                         alpha = riskIn
                         translationY = (1f - riskIn) * 6.dp.toPx()
                     }
-                ) { VelovRiskRow(risk) }
+                ) { VelovRiskRow(risk, Modifier.padding(horizontal = AxisInset)) }
             }
         }
     }

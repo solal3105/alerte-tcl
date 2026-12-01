@@ -31,6 +31,10 @@ object Tokens {
     val warning: Color @Composable @ReadOnlyComposable get() = AppColors.warning.compose()
     val error: Color @Composable @ReadOnlyComposable get() = AppColors.error.compose()
     val favorite: Color @Composable @ReadOnlyComposable get() = AppColors.favorite.compose()
+    /** Gris des pictogrammes secondaires, aplat discret posé sur du verre et liseré de piste. */
+    val neutral: Color @Composable @ReadOnlyComposable get() = AppColors.neutral.compose()
+    val neutralFill: Color @Composable @ReadOnlyComposable get() = AppColors.neutralFill.compose()
+    val neutralBorder: Color @Composable @ReadOnlyComposable get() = AppColors.neutralBorder.compose()
     /** Haut des cartes « Autour de moi », d'où part le dégradé sous le titre et les filtres. */
     val mapChrome: Color @Composable @ReadOnlyComposable get() = AppColors.mapChrome.compose()
     val introMapLand: Color @Composable @ReadOnlyComposable get() = AppColors.introMapLand.compose()

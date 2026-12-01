@@ -124,6 +124,13 @@ object VelovTripTexts {
         return "Départ$day vers ${timeline.clock(shown)}"
     }
 
+    /**
+     * Ce que montre le marqueur de la station de départ, sur la carte et sur la fiche du trajet : les vélos
+     * que compte le filtre de la carte, le vélo classique pour « Tous » et pour « Places ».
+     */
+    fun departureSymbol(filter: VelovFilter): VelovFilter =
+        if (filter == VelovFilter.ALL || filter == VelovFilter.STANDS) VelovFilter.MECHANICAL else filter
+
     /** Le menu des heures de départ : « Maintenant », « Dans 15 min · 9 h 55 »… jusqu'à dans 2 h. */
     fun departures(originEpochMs: Long): List<VelovTripDeparture> {
         val timeline = VelovForecastTimeline(originEpochMs)
