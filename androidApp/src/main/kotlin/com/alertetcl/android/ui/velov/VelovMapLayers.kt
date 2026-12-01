@@ -14,8 +14,9 @@ import com.alertetcl.shared.models.VelovPlace
 import com.alertetcl.shared.models.VelovPlaceKind
 import com.alertetcl.shared.models.VelovStation
 import com.alertetcl.shared.models.VelovTrip
-import com.alertetcl.shared.models.VelovTripStop
+import com.alertetcl.shared.models.VelovTripOption
 import com.alertetcl.shared.models.VelovTripTexts
+import com.alertetcl.shared.models.VelovTripZone
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
@@ -41,26 +42,24 @@ import com.alertetcl.shared.geo.LatLng as GeoLatLng
 // La carte de l'onglet Vélo'v (parité iOS `VelovMapView`) : les stations, un point à la couleur de
 // disponibilité de loin et le carré avec le nombre compté dès le zoom des arrêts ; puis, quand un trajet
 // est montré, la marche en pointillés jusqu'à la station de départ et depuis celle d'arrivée, un trait
-// droit entre les deux (aucun itinéraire cyclable n'est calculé), les autres stations proposées en points
-// et l'arrivée en épingle. Les dessins des marqueurs sont ceux de la carte et des fiches.
+// droit entre les deux (aucun itinéraire cyclable n'est calculé), toutes les stations de la zone montrée
+// (départ ou arrivée) avec leur état à l'heure où l'on y sera, et l'arrivée en épingle. Les dessins des
+// marqueurs sont ceux de la carte et des fiches.
 
 internal const val VELOV_DOT_LAYER = "velov-dot-layer"
 internal const val VELOV_LAYER = "velov-layer"
-/** Les autres stations proposées par le trajet, à toucher pour les choisir. */
-internal const val TRIP_DOTS_LAYER = "velov-trip-dots"
+/** Les stations de la zone montrée par le trajet, à toucher pour les choisir ; la propriété `zone` dit laquelle. */
+internal const val TRIP_OPTIONS_LAYER = "velov-trip-options"
 private const val VELOV_SRC = "velov-src"
 private const val TRIP_LINES_SRC = "velov-trip-lines"
-private const val TRIP_DOTS_SRC = "velov-trip-dots-src"
+private const val TRIP_FROM_SRC = "velov-trip-from-src"
+private const val TRIP_OPTIONS_SRC = "velov-trip-options-src"
 private const val TRIP_PINS_SRC = "velov-trip-pins-src"
 private const val TRIP_WALK_LAYER = "velov-trip-walk"
 private const val TRIP_RIDE_LAYER = "velov-trip-ride"
+private const val TRIP_FROM_LAYER = "velov-trip-from"
 private const val TRIP_PINS_LAYER = "velov-trip-pins"
 private const val DESTINATION_ICON = "velov_trip_destination"
-
-/** Rôle d'un point du trajet : la propriété `role` d'une entité de [TRIP_DOTS_LAYER]. */
-internal const val TRIP_ROLE_DEPARTURE = "departure"
-internal const val TRIP_ROLE_ARRIVAL = "arrival"
-private const val TRIP_ROLE_FROM = "from"
 
 /** Ce qu'une station Vélo'v montre sur la carte : son compte ou sa fourchette, et sa couleur, relevés ou prévus. */
 private class VelovPin(val station: VelovStation, val label: String, val availability: AvailabilityColor)
@@ -158,8 +157,10 @@ internal class VelovTripDrawing(
     val from: VelovPlace?,
     val to: VelovPlace,
     val trip: VelovTrip?,
-    /** Ce que compte le départ : le pictogramme de sa station. */
-    val bikes: VelovFilter
+    /** La zone dont toutes les stations se montrent ; de l'autre, seule la station retenue. */
+    val zone: VelovTripZone,
+    /** Le filtre de la carte : le pictogramme des marqueurs ([VelovTripTexts.symbol]). */
+    val filter: VelovFilter
 )
 
 /**
@@ -169,29 +170,30 @@ internal class VelovTripDrawing(
 internal fun syncVelovTripLayers(style: Style, drawing: VelovTripDrawing?, isDark: Boolean) {
     val accent = AppColors.accent.hex(isDark)
     val lines = mutableListOf<Feature>()
-    val dots = mutableListOf<Feature>()
+    val starts = mutableListOf<Feature>()
+    val options = mutableListOf<Feature>()
     val pins = mutableListOf<Feature>()
     if (drawing != null) {
         val found = drawing.trip
         val from = drawing.from
         if (found != null && from != null) {
-            val departure = found.departure.station.coordinate
-            val arrival = found.arrival.station.coordinate
+            val departure = found.departure.chosen.station.coordinate
+            val arrival = found.arrival.chosen.station.coordinate
             lines += line("walk", from.coordinate, departure)
             lines += line("ride", departure, arrival)
             lines += line("walk", arrival, drawing.to.coordinate)
-            found.departures.filterNot { it.chosen }.forEach { dots += dot(it.station, TRIP_ROLE_DEPARTURE, it.availability, isDark) }
-            found.arrivals.filterNot { it.chosen }.forEach { dots += dot(it.station, TRIP_ROLE_ARRIVAL, it.availability, isDark) }
             if (from.kind != VelovPlaceKind.POSITION && from.kind != VelovPlaceKind.STATION) {
-                dots += Feature.fromGeometry(point(from.coordinate), JsonObject().apply {
-                    addProperty("role", TRIP_ROLE_FROM)
-                    addProperty("color", accent)
-                    addProperty("radius", 7f)
-                    addProperty("stroke", 2.5f)
-                })
+                starts += Feature.fromGeometry(point(from.coordinate))
             }
-            pins += stopPin(style, found.departure, drawing.bikes, VelovTripTexts.DEPARTURE, isDark)
-            pins += stopPin(style, found.arrival, VelovFilter.STANDS, VelovTripTexts.ARRIVAL, isDark)
+            val zone = drawing.zone
+            val shown = found.end(zone)
+            val other = found.end(zone.other).chosen
+            val symbol = VelovTripTexts.symbol(zone, drawing.filter)
+            shown.options.filter { !it.chosen && it.station.id != other.station.id }.forEach {
+                options += optionPin(style, it, symbol, zone, isDark)
+            }
+            pins += chosenPin(style, other, VelovTripTexts.symbol(zone.other, drawing.filter), VelovTripTexts.zone(zone.other), isDark)
+            pins += chosenPin(style, shown.chosen, symbol, VelovTripTexts.zone(zone), isDark)
         }
         if (style.getImage(DESTINATION_ICON) == null) style.addImage(DESTINATION_ICON, destinationPinBitmap(AppColors.error.hex(isDark)))
         pins += Feature.fromGeometry(point(drawing.to.coordinate), JsonObject().apply {
@@ -202,12 +204,14 @@ internal fun syncVelovTripLayers(style: Style, drawing: VelovTripDrawing?, isDar
     val existing = style.getSourceAs<GeoJsonSource>(TRIP_LINES_SRC)
     if (existing != null) {
         existing.setGeoJson(FeatureCollection.fromFeatures(lines))
-        style.getSourceAs<GeoJsonSource>(TRIP_DOTS_SRC)?.setGeoJson(FeatureCollection.fromFeatures(dots))
+        style.getSourceAs<GeoJsonSource>(TRIP_FROM_SRC)?.setGeoJson(FeatureCollection.fromFeatures(starts))
+        style.getSourceAs<GeoJsonSource>(TRIP_OPTIONS_SRC)?.setGeoJson(FeatureCollection.fromFeatures(options))
         style.getSourceAs<GeoJsonSource>(TRIP_PINS_SRC)?.setGeoJson(FeatureCollection.fromFeatures(pins))
         return
     }
     style.addSource(GeoJsonSource(TRIP_LINES_SRC, FeatureCollection.fromFeatures(lines)))
-    style.addSource(GeoJsonSource(TRIP_DOTS_SRC, FeatureCollection.fromFeatures(dots)))
+    style.addSource(GeoJsonSource(TRIP_FROM_SRC, FeatureCollection.fromFeatures(starts)))
+    style.addSource(GeoJsonSource(TRIP_OPTIONS_SRC, FeatureCollection.fromFeatures(options)))
     style.addSource(GeoJsonSource(TRIP_PINS_SRC, FeatureCollection.fromFeatures(pins)))
     style.addLayer(LineLayer(TRIP_WALK_LAYER, TRIP_LINES_SRC).withProperties(
         PropertyFactory.lineColor(accent),
@@ -222,18 +226,21 @@ internal fun syncVelovTripLayers(style: Style, drawing: VelovTripDrawing?, isDar
         PropertyFactory.lineWidth(4f),
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND)
     ).withFilter(Expression.eq(Expression.get("kind"), "ride")))
-    style.addLayer(CircleLayer(TRIP_DOTS_LAYER, TRIP_DOTS_SRC).withProperties(
-        PropertyFactory.circleColor(Expression.get("color")),
-        PropertyFactory.circleRadius(Expression.get("radius")),
+    // Le lieu de départ quand ce n'est ni la position (le point bleu) ni une station.
+    style.addLayer(CircleLayer(TRIP_FROM_LAYER, TRIP_FROM_SRC).withProperties(
+        PropertyFactory.circleColor(accent),
+        PropertyFactory.circleRadius(7f),
         PropertyFactory.circleStrokeColor(AndroidColor.WHITE),
-        PropertyFactory.circleStrokeWidth(Expression.get("stroke"))
+        PropertyFactory.circleStrokeWidth(2.5f)
     ))
-    style.addLayer(SymbolLayer(TRIP_PINS_LAYER, TRIP_PINS_SRC).withProperties(
-        PropertyFactory.iconImage(Expression.get("icon")),
-        PropertyFactory.iconAnchor(Expression.get("anchor")),
-        PropertyFactory.iconAllowOverlap(true),
-        PropertyFactory.iconIgnorePlacement(true)
-    ))
+    listOf(TRIP_OPTIONS_LAYER to TRIP_OPTIONS_SRC, TRIP_PINS_LAYER to TRIP_PINS_SRC).forEach { (layer, source) ->
+        style.addLayer(SymbolLayer(layer, source).withProperties(
+            PropertyFactory.iconImage(Expression.get("icon")),
+            PropertyFactory.iconAnchor(Expression.get("anchor")),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true)
+        ))
+    }
 }
 
 private fun point(at: GeoLatLng): Point = Point.fromLngLat(at.longitude, at.latitude)
@@ -241,23 +248,27 @@ private fun point(at: GeoLatLng): Point = Point.fromLngLat(at.longitude, at.lati
 private fun line(kind: String, from: GeoLatLng, to: GeoLatLng): Feature =
     Feature.fromGeometry(LineString.fromLngLats(listOf(point(from), point(to))), JsonObject().apply { addProperty("kind", kind) })
 
-private fun dot(station: VelovStation, role: String, availability: AvailabilityColor, isDark: Boolean): Feature =
-    Feature.fromGeometry(point(station.coordinate), JsonObject().apply {
-        addProperty("role", role)
-        addProperty("id", station.id)
-        addProperty("color", AppColors.parkingAvailability(availability).hex(isDark))
-        addProperty("radius", 6f)
-        addProperty("stroke", 1.5f)
+/** Une station possible de la zone [zone] : son marqueur, avec son compte ou sa fourchette à l'heure où l'on y sera. */
+private fun optionPin(style: Style, option: VelovTripOption, filter: VelovFilter, zone: VelovTripZone, isDark: Boolean): Feature {
+    val hex = AppColors.parkingAvailability(option.availability).hex(isDark)
+    val key = "velov_trip_option_${filter.name}_${option.label}_${hex.removePrefix("#")}"
+    if (style.getImage(key) == null) style.addImage(key, velovMarkerBitmap(option.label, hex, filter))
+    return Feature.fromGeometry(point(option.station.coordinate), JsonObject().apply {
+        addProperty("icon", key)
+        addProperty("anchor", Property.ICON_ANCHOR_CENTER)
+        addProperty("id", option.station.id)
+        addProperty("zone", zone.name)
     })
+}
 
-/** Une station du trajet : son marqueur cerclé d'accent et, à côté, « Départ » ou « Arrivée ». */
-private fun stopPin(style: Style, stop: VelovTripStop, filter: VelovFilter, caption: String, isDark: Boolean): Feature {
-    val hex = AppColors.parkingAvailability(stop.availability).hex(isDark)
-    val key = "velov_trip_${caption}_${filter.name}_${stop.label}_${hex.removePrefix("#")}_$isDark"
+/** Une station retenue : son marqueur cerclé d'accent et, à côté, « Départ » ou « Arrivée ». */
+private fun chosenPin(style: Style, option: VelovTripOption, filter: VelovFilter, caption: String, isDark: Boolean): Feature {
+    val hex = AppColors.parkingAvailability(option.availability).hex(isDark)
+    val key = "velov_trip_${caption}_${filter.name}_${option.label}_${hex.removePrefix("#")}_$isDark"
     if (style.getImage(key) == null) {
-        style.addImage(key, velovTripMarkerBitmap(stop.label, hex, filter, caption, AppColors.accent.hex(isDark), AppColors.mapChrome.hex(isDark), isDark))
+        style.addImage(key, velovTripMarkerBitmap(option.label, hex, filter, caption, AppColors.accent.hex(isDark), AppColors.mapChrome.hex(isDark), isDark))
     }
-    return Feature.fromGeometry(point(stop.station.coordinate), JsonObject().apply {
+    return Feature.fromGeometry(point(option.station.coordinate), JsonObject().apply {
         addProperty("icon", key)
         addProperty("anchor", Property.ICON_ANCHOR_CENTER)
     })

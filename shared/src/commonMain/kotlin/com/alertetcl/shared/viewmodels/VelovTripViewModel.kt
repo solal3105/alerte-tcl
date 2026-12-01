@@ -7,6 +7,7 @@ import com.alertetcl.shared.models.VelovTripDraft
 import com.alertetcl.shared.models.VelovTripField
 import com.alertetcl.shared.models.VelovTripPlan
 import com.alertetcl.shared.models.VelovTripSearch
+import com.alertetcl.shared.models.VelovTripZone
 import com.alertetcl.shared.services.PlaceSearchService
 import com.alertetcl.shared.services.VelovForecastService
 import com.alertetcl.shared.util.AppLogger
@@ -62,7 +63,7 @@ class VelovTripViewModel(
     /** Échéance du départ : 0 pour « maintenant », puis une par quart d'heure. */
     val departureStep: StateFlow<Int> = _departureStep.asStateFlow()
 
-    /** Stations choisies à la main dans « Autres stations ». */
+    /** Stations choisies à la main, dans la fiche du trajet ou sur la carte. */
     private var departureId: Int? = null
     private var arrivalId: Int? = null
 
@@ -134,13 +135,9 @@ class VelovTripViewModel(
         replan()
     }
 
-    fun chooseDeparture(station: VelovStation) {
-        departureId = station.id
-        replan()
-    }
-
-    fun chooseArrival(station: VelovStation) {
-        arrivalId = station.id
+    /** Une station touchée dans la vue [zone] de la fiche, ou sur la carte : elle devient celle de ce bout du trajet. */
+    fun choose(zone: VelovTripZone, station: VelovStation) {
+        if (zone == VelovTripZone.DEPARTURE) departureId = station.id else arrivalId = station.id
         replan()
     }
 

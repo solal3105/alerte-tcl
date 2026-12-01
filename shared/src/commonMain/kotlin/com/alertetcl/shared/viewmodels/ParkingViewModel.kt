@@ -274,11 +274,14 @@ class ParkingViewModel(
 
     /**
      * Fait calculer d'avance, en arrière-plan, les marqueurs des 96 échéances pour le relevé, l'heure et
-     * le filtre du moment : le curseur de la carte y trouve ensuite chaque échéance prête. Appelé quand
-     * le curseur apparaît, à chaque relevé neuf et à chaque changement de filtre ; sans prévision à
-     * montrer, rien n'est demandé.
+     * le filtre du moment : le curseur de la carte y trouve ensuite chaque échéance prête. Appelé à chaque
+     * relevé neuf et à chaque changement de filtre, seulement quand la barre d'heure a quitté
+     * « Maintenant » : à « Maintenant », le premier glissement fait partir le calcul en commençant par
+     * l'échéance sous le doigt, et le téléphone ne refait pas 96 prévisions chaque minute pour une barre
+     * que personne ne touche. Sans prévision à montrer, rien n'est demandé.
      */
     private fun prepareVelovMarkers() {
+        if (_velovForecastStep.value == 0) return
         val origin = velovForecastOrigin ?: return
         velovForecastService.prepareMarkers(_velovStations.value, origin, velovFilter)
     }
@@ -292,8 +295,8 @@ class ParkingViewModel(
             _velovForecastMarkers.value = null
             return
         }
-        // La même liste et la même heure tant que le curseur glisse : le service a préparé leurs échéances
-        // ([prepareVelovMarkers]) et répond aussitôt.
+        // La même liste et la même heure tant que le curseur glisse : dès la première demande, le service
+        // calcule toutes leurs échéances en partant de celle-ci, et répond aussitôt aux suivantes.
         val stations = _velovStations.value
         val filter = velovFilter
         scope.launch {

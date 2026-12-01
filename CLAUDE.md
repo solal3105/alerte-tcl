@@ -176,8 +176,8 @@ le parcourt (forêts LightGBM aplaties ; test de référence contre le prototype
 chance, période à risque, « Plus sûr à côté »), `VelovForecastMapPanel` et `VelovForecastMarker` pour la
 barre d'heure de la carte (une ligne fine : l'heure, la piste, une croix qui ramène à « Maintenant » ;
 fourchette « 3–8 » sur les marqueurs, la même que la fiche ; les 96 échéances sont calculées d'avance en
-arrière-plan par `prepareMarkers`, que les vues appellent à l'apparition de la barre, après chaque relevé
-et à chaque changement de filtre) ; les vues (`VelovForecastViews.swift`, `ui/velov/VelovForecastViews.kt`)
+arrière-plan par `prepareMarkers`, seulement quand la barre a quitté « Maintenant », puis après chaque
+relevé et à chaque changement de filtre ; à « Maintenant », rien n'est calculé) ; les vues (`VelovForecastViews.swift`, `ui/velov/VelovForecastViews.kt`)
 ne font que dessiner, règles dans `DESIGN.md` (« Prévision Vélo'v »). Aucune prévision n'est montrée si le dernier contrôle du modèle
 (`verifie`) a plus de 21 jours (`VelovForecastFreshness`) : mieux vaut rien que du faux. Tout tourne sans
 intervention : le relais relève l'état des stations toutes les 5 minutes à partir de sa copie de `/velov`
@@ -203,6 +203,17 @@ Pastille « Nouveau » de la prévision Vélo'v sur l'onglet Vélo'v : `NewBadge
 jusqu'au 1er mars 2027, tant que la prévision n'y a pas été vue et qu'une prévision existe), « vue »
 retenue par chaque plateforme dès que la barre d'heure de la carte s'affiche.
 
+### Fluidité entre onglets
+
+Sur iOS, la `TabView` garde les quatre onglets vivants : un onglet caché ne doit rien faire. La carte
+Transport arrête son animation des véhicules (`AnimationClock`, 10 images par seconde) et le direct
+quand un autre onglet est affiché (`LiveMapRepresentable(isShown:)`, `LiveMapView.onDisappear`) ; les
+coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les cartes de parkings et de
+Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
+(`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
+quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
+navigation retire l'écran quitté : rien ne tourne en arrière-plan.
+
 ### Trajet Vélo'v
 
 « Où allez-vous ? » (onglet Vélo'v) propose la station où prendre un vélo et celle où le rendre, avec la
@@ -210,13 +221,17 @@ prévision. Logique partagée et testée (`VelovTripTest`, `VelovPlaceTest`) : `
 arrivée, recherche ; les deux plateformes ne le changent que par ses fonctions), `VelovTripViewModel`
 (Kotlin pour Android, `VelovTripViewModel.swift` qui garde un `VelovTripDraft` pour iOS),
 `VelovTripPlanner` (stations ouvertes à moins de 600 m, la plus proche où la chance est au moins
-« probable » à l'heure où l'on y arrive, sinon la meilleure ; trois vélos ou places sans prévision),
-`VelovTripTexts` (dont `departureSymbol`, le pictogramme du marqueur de départ), `VelovDistances`.
-Adresses : `PlaceSearchService`, géocodage public de l'IGN (Géoplateforme, `data.geopf.fr`) ; seul le
-texte tapé part, jamais la position ni rien d'autre sur la personne. Aucun itinéraire à vélo dessiné :
-marche en pointillés, trait droit entre les stations, « Y aller à pied » ouvre l'application de cartes.
-Vues : `VelovTripViews.swift`, `ui/velov/VelovTripViews.kt` et `VelovMapLayers.kt`. Règles dans
-`DESIGN.md` (« Trajet Vélo'v »).
+« probable » à l'heure où l'on y arrive, sinon la meilleure ; trois vélos ou places sans prévision ;
+chaque bout est un `VelovTripEnd` : phrase de bilan, raison des stations écartées, toutes les stations,
+la retenue d'abord), `VelovTripTexts` (dont `symbol(zone, filter)`, le pictogramme des marqueurs),
+`VelovDistances`. Adresses : `PlaceSearchService`, géocodage public de l'IGN (Géoplateforme,
+`data.geopf.fr`) ; seul le texte tapé part, jamais la position ni rien d'autre sur la personne. On planifie
+un trajet (demande de Solal du 1er décembre 2026) : l'heure de départ se règle avec la barre d'heure
+(n'importe quel quart d'heure des 24 h), puis deux vues, « Départ » et « Arrivée » (`VelovTripZone`), qui
+cadrent chacune la carte sur la zone avec toutes ses stations et leur état à l'heure où l'on y sera. Pas
+de « Y aller à pied » ni de feuille « Autres stations ». Aucun itinéraire à vélo dessiné : marche en
+pointillés, trait droit entre les stations retenues. Vues : `VelovTripViews.swift`,
+`ui/velov/VelovTripViews.kt` et `VelovMapLayers.kt`. Règles dans `DESIGN.md` (« Trajet Vélo'v »).
 
 ### Écran d'intro
 

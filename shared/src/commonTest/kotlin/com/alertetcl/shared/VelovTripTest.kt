@@ -17,6 +17,7 @@ import com.alertetcl.shared.models.VelovTripDraft
 import com.alertetcl.shared.models.VelovTripField
 import com.alertetcl.shared.models.VelovTripPlanner
 import com.alertetcl.shared.models.VelovTripTexts
+import com.alertetcl.shared.models.VelovTripZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -72,72 +73,97 @@ class VelovTripTest {
     @Test
     fun theNearestSafeStationsAreChosenAndTheSkippedOnesAreExplained() {
         val trip = assertNotNull(plan().trip)
-        assertEquals(keeping, trip.departure.station)
-        assertEquals(roomy, trip.arrival.station)
-        assertEquals("Prendre à Station 2", trip.departure.title)
-        assertEquals("4 min à pied · 6 vélos en ce moment · probable d'en trouver un à votre arrivée", trip.departure.detail)
-        assertEquals("Environ 13 min à vélo, 3,3 km", trip.ride)
-        assertEquals("Rendre à Station 4", trip.arrival.title)
-        assertEquals("Vers 19 h · quasi sûr d'y trouver une place · puis 5 min à pied", trip.arrival.detail)
-        assertEquals("Arrivée vers 19 h 05", trip.arrivalTime)
+        assertEquals(keeping, trip.departure.chosen.station)
+        assertEquals(roomy, trip.arrival.chosen.station)
+        assertEquals("Prendre à Station 2", trip.departure.chosen.title)
+        assertEquals("4 min à pied · 6 vélos en ce moment · probable", trip.departure.chosen.detail)
+        assertEquals("Rendre à Station 4", trip.arrival.chosen.title)
+        assertTrue(trip.arrival.chosen.detail.startsWith("5 min à pied de votre arrivée · "))
+        assertTrue(trip.arrival.chosen.detail.endsWith(" places vers 19 h · quasi sûr"))
+        assertEquals("Arrivée vers 19 h 05 · environ 13 min à vélo, 3,3 km", trip.timing)
+        assertEquals("Station 1, plus proche, risque d'être vide à votre arrivée.", trip.departure.note)
+        assertEquals("Station 3, plus près de votre arrivée, risque d'être pleine vers 19 h.", trip.arrival.note)
+    }
+
+    @Test
+    fun eachEndSumsUpItsStationsInOneSentence() {
+        val trip = assertNotNull(plan().trip)
         assertEquals(
-            "Station 1, plus proche, risque d'être vide à votre arrivée. " +
-                "Station 3, plus près de votre arrivée, risque d'être pleine vers 19 h.",
-            trip.note
+            "Une des 2 stations à moins de 600 m de votre départ devrait avoir un vélo quand vous y arriverez à pied.",
+            trip.departure.summary
         )
+        assertEquals(
+            "Une des 2 stations à moins de 600 m de votre arrivée devrait avoir une place quand vous y arriverez à vélo.",
+            trip.arrival.summary
+        )
+        val electric = assertNotNull(VelovTripPlanner(model, stations, MONDAY_EVENING).plan(start, destination, 0, VelovFilter.ELECTRIC, null, null).trip)
+        assertTrue(electric.departure.summary.contains("un vélo électrique"))
+    }
+
+    @Test
+    fun eachEndListsTheChosenStationFirstThenTheNearest() {
+        val trip = assertNotNull(plan().trip)
+        assertEquals(listOf(keeping, emptying), trip.departure.options.map { it.station })
+        assertEquals(listOf(true, false), trip.departure.options.map { it.chosen })
+        assertEquals("Station 1", trip.departure.options.last().title)
+        assertEquals("2 min à pied · 1 vélo en ce moment · peu probable", trip.departure.options.last().detail)
+        assertEquals(listOf(roomy, filling), trip.arrival.options.map { it.station })
+        assertEquals(trip.departure.options, trip.departure.listed)
     }
 
     @Test
     fun theMapShowsTheCountNowAtTheStartAndTheForecastRangeAtTheEnd() {
         val trip = assertNotNull(plan().trip)
-        assertEquals("6", trip.departure.label)
-        assertEquals(AvailabilityColor.GREEN, trip.departure.availability)
-        assertEquals(AvailabilityColor.GREEN, trip.arrival.availability)
-    }
-
-    @Test
-    fun otherStationsListEveryCandidateNearestFirst() {
-        val trip = assertNotNull(plan().trip)
-        assertEquals(listOf(emptying, keeping), trip.departures.map { it.station })
-        assertEquals(listOf(false, true), trip.departures.map { it.chosen })
-        assertEquals("2 min à pied · 1 vélo · peu probable", trip.departures.first().detail)
-        assertEquals(listOf(filling, roomy), trip.arrivals.map { it.station })
-        assertEquals("5 min à pied de votre arrivée · quasi sûr d'y trouver une place", trip.arrivals.last().detail)
+        assertEquals("6", trip.departure.chosen.label)
+        assertEquals(AvailabilityColor.GREEN, trip.departure.chosen.availability)
+        assertEquals(AvailabilityColor.RED, trip.departure.options.last().availability)
+        assertEquals(AvailabilityColor.GREEN, trip.arrival.chosen.availability)
+        assertTrue(trip.arrival.chosen.detail.contains(trip.arrival.chosen.label.replace("–", " à ")), "la fourchette prévue")
     }
 
     @Test
     fun aStationChosenByHandIsKeptWithoutExplanation() {
         val trip = assertNotNull(plan(departureId = emptying.id).trip)
-        assertEquals(emptying, trip.departure.station)
-        assertEquals("Station 3, plus près de votre arrivée, risque d'être pleine vers 19 h.", trip.note)
+        assertEquals(emptying, trip.departure.chosen.station)
+        assertEquals("Prendre à Station 1", trip.departure.chosen.title)
+        assertNull(trip.departure.note)
+        assertEquals("Station 3, plus près de votre arrivée, risque d'être pleine vers 19 h.", trip.arrival.note)
     }
 
     @Test
     fun withoutForecastTheCountNowDecides() {
         val trip = assertNotNull(plan(model = null).trip)
-        assertEquals(keeping, trip.departure.station)
-        assertEquals(roomy, trip.arrival.station)
-        assertEquals("4 min à pied · 6 vélos en ce moment", trip.departure.detail)
-        assertEquals("16 places en ce moment · puis 5 min à pied", trip.arrival.detail)
-        assertEquals(
-            "Station 1, plus proche, a peu de vélos en ce moment. Station 3, plus près de votre arrivée, a peu de places en ce moment.",
-            trip.note
-        )
+        assertEquals(keeping, trip.departure.chosen.station)
+        assertEquals(roomy, trip.arrival.chosen.station)
+        assertEquals("4 min à pied · 6 vélos en ce moment", trip.departure.chosen.detail)
+        assertEquals("5 min à pied de votre arrivée · 16 places en ce moment", trip.arrival.chosen.detail)
+        assertEquals("Station 1, plus proche, a peu de vélos en ce moment.", trip.departure.note)
+        assertEquals("Station 3, plus près de votre arrivée, a peu de places en ce moment.", trip.arrival.note)
+        assertEquals("Une des 2 stations à moins de 600 m de votre départ a au moins 3 vélos en ce moment.", trip.departure.summary)
+        assertEquals("Une des 2 stations à moins de 600 m de votre arrivée a au moins 3 places en ce moment.", trip.arrival.summary)
     }
 
     @Test
     fun aLaterDepartureIsJudgedAndWrittenAtItsHour() {
         val trip = assertNotNull(plan(step = 8).trip)
-        assertEquals("Départ vers 20 h 45", VelovTripTexts.departure(MONDAY_EVENING, 8))
-        assertEquals("Départ maintenant", VelovTripTexts.departure(MONDAY_EVENING, 0))
-        assertEquals("Arrivée vers 21 h 05", trip.arrivalTime)
+        assertEquals("Arrivée vers 21 h 05 · environ 13 min à vélo, 3,3 km", trip.timing)
+        assertTrue(trip.departure.chosen.detail.startsWith("4 min à pied · "))
+        assertTrue(trip.departure.chosen.detail.endsWith(" vélos vers 20 h 50 · probable"))
+        val label = trip.departure.chosen.label
+        assertTrue(trip.departure.chosen.detail.contains(label.replace("–", " à ")), "le marqueur montre la fourchette de la ligne")
     }
 
     @Test
-    fun theDepartureMarkerShowsTheBikesTheMapCounts() {
-        assertEquals(VelovFilter.MECHANICAL, VelovTripTexts.departureSymbol(VelovFilter.ALL))
-        assertEquals(VelovFilter.MECHANICAL, VelovTripTexts.departureSymbol(VelovFilter.STANDS))
-        assertEquals(VelovFilter.ELECTRIC, VelovTripTexts.departureSymbol(VelovFilter.ELECTRIC))
+    fun theMarkersShowTheBikesTheMapCountsAtTheStartAndThePlacesAtTheEnd() {
+        assertEquals(VelovFilter.MECHANICAL, VelovTripTexts.symbol(VelovTripZone.DEPARTURE, VelovFilter.ALL))
+        assertEquals(VelovFilter.MECHANICAL, VelovTripTexts.symbol(VelovTripZone.DEPARTURE, VelovFilter.STANDS))
+        assertEquals(VelovFilter.ELECTRIC, VelovTripTexts.symbol(VelovTripZone.DEPARTURE, VelovFilter.ELECTRIC))
+        assertEquals(VelovFilter.STANDS, VelovTripTexts.symbol(VelovTripZone.ARRIVAL, VelovFilter.ELECTRIC))
+        assertEquals("Départ", VelovTripTexts.zone(VelovTripZone.DEPARTURE))
+        assertEquals("Arrivée", VelovTripTexts.zone(VelovTripZone.ARRIVAL))
+        assertEquals(VelovTripZone.ARRIVAL, VelovTripZone.DEPARTURE.other)
+        val trip = assertNotNull(plan().trip)
+        assertEquals(trip.arrival, trip.end(VelovTripZone.DEPARTURE.other))
     }
 
     @Test
@@ -156,11 +182,7 @@ class VelovTripTest {
     }
 
     @Test
-    fun theDepartureMenuGoesUpToTwoHours() {
-        assertEquals(
-            listOf("Maintenant", "Dans 15 min · 19 h", "Dans 30 min · 19 h 15", "Dans 1 h · 19 h 45", "Dans 2 h · 20 h 45"),
-            VelovTripTexts.departures(MONDAY_EVENING).map { it.label }
-        )
+    fun theStartIsNamedPlainly() {
         assertEquals("Depuis votre position", VelovTripTexts.from(start))
         assertEquals("Depuis Station 2", VelovTripTexts.from(VelovPlace.station(keeping)))
     }

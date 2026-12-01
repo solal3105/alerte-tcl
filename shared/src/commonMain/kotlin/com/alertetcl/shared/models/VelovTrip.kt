@@ -4,47 +4,62 @@ import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.geo.fastDistance2D
 import kotlin.math.min
 
-/** Une station du trajet, où prendre ou rendre le vélo. */
-data class VelovTripStop(
-    val station: VelovStation,
-    /** « Prendre à Chazette / Lassagne », « Rendre à Part-Dieu / Villette » */
-    val title: String,
-    /** « 8 min à pied · 3 vélos en ce moment · probable d'en trouver un à votre arrivée » */
-    val detail: String,
-    /** Le texte de son marqueur sur la carte : le compte du moment ou la fourchette prévue (« 12–22 »). */
-    val label: String,
-    val availability: AvailabilityColor
-)
-
-/** Une station possible, dans la liste « Autres stations ». */
+/** Une station possible à un bout du trajet, sur la carte et dans la liste de la fiche. */
 data class VelovTripOption(
     val station: VelovStation,
-    /** « 4 min à pied · 3 vélos · probable » */
+    /** « Prendre à Chazette / Lassagne », « Rendre à Part-Dieu / Villette » pour la station retenue, son nom pour les autres. */
+    val title: String,
+    /** « 4 min à pied · 4 à 9 vélos vers 8 h 10 · probable » */
     val detail: String,
+    /** Le texte de son marqueur : le compte du moment ou la fourchette prévue (« 12–22 »). */
+    val label: String,
     val availability: AvailabilityColor,
+    /** Vrai pour la station retenue. */
     val chosen: Boolean
 )
 
-/** Un trajet Vélo'v : la station où prendre le vélo, le trajet à vélo, la station où le rendre. */
-data class VelovTrip(
-    val departure: VelovTripStop,
-    /** « Environ 12 min à vélo, 3,1 km » */
-    val ride: String,
-    val arrival: VelovTripStop,
-    /** « Arrivée vers 10 h 05 », marche jusqu'à l'arrivée comprise. */
-    val arrivalTime: String,
-    /** Pourquoi les stations plus proches ont été écartées ; null quand ce sont les plus proches. */
+/**
+ * Un bout du trajet vu d'ensemble : toutes les stations ouvertes à moins de 600 m du départ, ou de
+ * l'arrivée, avec leur état à l'heure où l'on y sera, et une phrase qui en fait le bilan.
+ */
+data class VelovTripEnd(
+    /** « 3 des 5 stations à moins de 600 m de votre départ devraient avoir un vélo quand vous y arriverez à pied. » */
+    val summary: String,
+    /** Pourquoi les stations plus proches ont été écartées ; null quand la retenue est la plus proche, ou choisie à la main. */
     val note: String?,
-    /** Toutes les stations possibles au départ et à l'arrivée, de la plus proche à la plus loin. */
-    val departures: List<VelovTripOption>,
-    val arrivals: List<VelovTripOption>
-)
+    /** Toutes les stations possibles, la retenue d'abord, puis de la plus proche à la plus loin : la carte les montre toutes. */
+    val options: List<VelovTripOption>
+) {
+    val chosen: VelovTripOption get() = options.first()
+
+    /** Ce que la fiche liste : la station retenue et les deux plus proches, celles qu'explique [note]. */
+    val listed: List<VelovTripOption> get() = options.take(LISTED)
+
+    private companion object {
+        const val LISTED = 3
+    }
+}
+
+/** Un trajet Vélo'v : où prendre le vélo, où le rendre, et l'heure d'arrivée. */
+data class VelovTrip(
+    val departure: VelovTripEnd,
+    val arrival: VelovTripEnd,
+    /** « Arrivée vers 10 h 05 · environ 12 min à vélo, 3,1 km », marche jusqu'à l'arrivée comprise. */
+    val timing: String
+) {
+    fun end(zone: VelovTripZone): VelovTripEnd = if (zone == VelovTripZone.DEPARTURE) departure else arrival
+}
 
 /** La réponse à « Où allez-vous ? » : un trajet, ou la phrase qui dit pourquoi il n'y en a pas. */
 data class VelovTripPlan(val trip: VelovTrip?, val problem: String?)
 
-/** Une heure de départ proposée par le menu « Départ maintenant ». */
-data class VelovTripDeparture(val step: Int, val label: String)
+/** Ce que la fiche du trajet montre de la carte : la zone du départ ou celle de l'arrivée. */
+enum class VelovTripZone {
+    DEPARTURE, ARRIVAL;
+
+    /** L'autre bout du trajet, dont la carte ne montre que la station retenue. */
+    val other: VelovTripZone get() = if (this == DEPARTURE) ARRIVAL else DEPARTURE
+}
 
 /** Le bout d'un trajet que la recherche « Où allez-vous ? » remplit. */
 enum class VelovTripField { FROM, TO }
@@ -100,43 +115,27 @@ data class VelovTripDraft(
 
 /** Les textes d'un trajet qui ne dépendent pas des stations choisies. */
 object VelovTripTexts {
-    const val OTHER_STATIONS = "Autres stations"
-    const val WALK_THERE = "Y aller à pied"
     const val DEPARTURE = "Départ"
     const val ARRIVAL = "Arrivée"
-    const val TAKE_SECTION = "Pour prendre un vélo"
-    const val RETURN_SECTION = "Pour le rendre"
+    const val LEAVE_AT = "Heure de départ"
     const val CLOSE = "Fermer le trajet"
-
-    /** Les départs proposés par le menu, en échéances de 15 minutes. */
-    private val DEPARTURE_STEPS = listOf(0, 1, 2, 4, 8)
 
     /** « Depuis votre position », « Depuis Herriot / Maupin » */
     fun from(place: VelovPlace): String =
         if (place.kind == VelovPlaceKind.POSITION) "Depuis votre position" else "Depuis ${place.name}"
 
-    /** « Départ maintenant », « Départ vers 23 h », « Départ demain vers 0 h 15 » */
-    fun departure(originEpochMs: Long, step: Int): String {
-        val timeline = VelovForecastTimeline(originEpochMs)
-        val shown = VelovForecastTimeline.bounded(step)
-        if (shown == 0) return "Départ maintenant"
-        val day = if (timeline.isNextDay(shown)) " demain" else ""
-        return "Départ$day vers ${timeline.clock(shown)}"
-    }
+    /** Le titre de chaque vue de la fiche : « Départ », « Arrivée ». */
+    fun zone(zone: VelovTripZone): String = if (zone == VelovTripZone.DEPARTURE) DEPARTURE else ARRIVAL
 
     /**
-     * Ce que montre le marqueur de la station de départ, sur la carte et sur la fiche du trajet : les vélos
-     * que compte le filtre de la carte, le vélo classique pour « Tous » et pour « Places ».
+     * Ce que montre le marqueur d'une station de la zone [zone], sur la carte et sur la fiche du trajet :
+     * au départ, les vélos que compte le filtre de la carte (le vélo classique pour « Tous » et pour
+     * « Places ») ; à l'arrivée, les places.
      */
-    fun departureSymbol(filter: VelovFilter): VelovFilter =
-        if (filter == VelovFilter.ALL || filter == VelovFilter.STANDS) VelovFilter.MECHANICAL else filter
-
-    /** Le menu des heures de départ : « Maintenant », « Dans 15 min · 9 h 55 »… jusqu'à dans 2 h. */
-    fun departures(originEpochMs: Long): List<VelovTripDeparture> {
-        val timeline = VelovForecastTimeline(originEpochMs)
-        return DEPARTURE_STEPS.map { step ->
-            VelovTripDeparture(step, if (step == 0) VelovForecastTimeline.NOW else "Dans ${VelovForecastTimeline.delay(step)} · ${timeline.clock(step)}")
-        }
+    fun symbol(zone: VelovTripZone, filter: VelovFilter): VelovFilter = when {
+        zone == VelovTripZone.ARRIVAL -> VelovFilter.STANDS
+        filter == VelovFilter.ALL || filter == VelovFilter.STANDS -> VelovFilter.MECHANICAL
+        else -> filter
     }
 }
 
@@ -189,6 +188,7 @@ internal class VelovTripPlanner(
         if (ends.isEmpty()) return VelovTripPlan(null, NO_END)
 
         val bikes = if (filter == VelovFilter.STANDS) VelovFilter.ALL else filter
+        val later = startStep > 0
         val start = VelovForecastTimeline.bounded(startStep) * VelovForecast.STEP_MINUTES
         val departures = starts.map { judge(it, start + it.walk, bikes) }
         val departure = departures.firstOrNull { it.station.id == departureId } ?: pick(departures)
@@ -199,43 +199,35 @@ internal class VelovTripPlanner(
         val rideMeters = fastDistance2D(departure.station.coordinate, arrival.station.coordinate)
         val end = arrival.minutes + arrival.candidate.walk
         val endDay = if (timeline.isNextDayAfter(end)) " demain" else ""
-        val skipped = listOfNotNull(
-            note(departures, departure, forced = departureId != null) { many -> departureReason(bikes, many) },
-            note(arrivals, arrival, forced = arrivalId != null) { many -> arrivalReason(arrival, many) }
-        )
         return VelovTripPlan(
             VelovTrip(
-                departure = VelovTripStop(
-                    station = departure.station,
-                    title = "Prendre à ${departure.station.displayName}",
-                    detail = departureDetail(departure, bikes, startStep > 0),
-                    label = if (startStep > 0) departure.outlook?.let { VelovTexts.shortRange(it.range) } ?: "${departure.present}" else "${departure.present}",
-                    availability = departure.availability
+                departure = VelovTripEnd(
+                    summary = summary(departures, "votre départ", Need.bikes(bikes), "à pied", bikes),
+                    note = note(departures, departure, forced = departureId != null) { many -> departureReason(bikes, many) },
+                    options = options(departures, departure, "Prendre à") { judged ->
+                        departureLine(judged, bikes, later) to departureLabel(judged, later)
+                    }
                 ),
-                ride = "Environ ${VelovDistances.rideMinutes(rideMeters)} min à vélo, ${VelovDistances.ride(rideMeters)}",
-                arrival = VelovTripStop(
-                    station = arrival.station,
-                    title = "Rendre à ${arrival.station.displayName}",
-                    detail = arrivalDetail(arrival),
-                    label = arrival.outlook?.let { VelovTexts.shortRange(it.range) } ?: "${arrival.present}",
-                    availability = arrival.availability
+                arrival = VelovTripEnd(
+                    summary = summary(arrivals, "votre arrivée", Need.PLACE, "à vélo", VelovFilter.STANDS),
+                    note = note(arrivals, arrival, forced = arrivalId != null) { many -> arrivalReason(arrival, many) },
+                    options = options(arrivals, arrival, "Rendre à") { judged ->
+                        arrivalLine(judged) to (judged.outlook?.let { VelovTexts.shortRange(it.range) } ?: "${judged.present}")
+                    }
                 ),
-                arrivalTime = "Arrivée$endDay vers ${timeline.clockAfter(end)}",
-                note = skipped.joinToString(" ").ifEmpty { null },
-                departures = departures.map { option(it, it === departure, departureOption(it, bikes)) },
-                arrivals = arrivals.map { option(it, it === arrival, arrivalOption(it)) }
+                timing = "Arrivée$endDay vers ${timeline.clockAfter(end)} · environ " +
+                    "${VelovDistances.rideMinutes(rideMeters)} min à vélo, ${VelovDistances.ride(rideMeters)}"
             ),
             null
         )
     }
 
-    /** Les stations ouvertes à moins de 600 m, de la plus proche à la plus loin, sans [except]. */
+    /** Toutes les stations ouvertes à moins de 600 m, de la plus proche à la plus loin, sans [except]. */
     private fun near(point: LatLng, except: Int?): List<Candidate> = stations
         .filter { it.open && it.id != except }
         .map { Candidate(it, fastDistance2D(point, it.coordinate)) }
         .filter { it.meters < VelovForecastNearby.RADIUS_METERS }
         .sortedBy { it.meters }
-        .take(MAX_CANDIDATES)
 
     /** La station jugée à l'heure où l'on y arrive, [minutes] après le relevé. */
     private fun judge(candidate: Candidate, minutes: Int, filter: VelovFilter): Judged {
@@ -249,6 +241,52 @@ internal class VelovTripPlanner(
     /** La plus proche qui est sûre, sinon la meilleure, la plus proche à égalité. */
     private fun pick(judged: List<Judged>): Judged =
         judged.firstOrNull { it.isSafe } ?: judged.maxWith(compareBy<Judged> { it.score }.thenByDescending { it.candidate.meters })
+
+    /** Les stations d'un bout, la retenue d'abord ; [line] donne la ligne et le texte du marqueur de chacune. */
+    private fun options(judged: List<Judged>, chosen: Judged, verb: String, line: (Judged) -> Pair<String, String>): List<VelovTripOption> =
+        (listOf(chosen) + judged.filter { it !== chosen }).map {
+            val (detail, label) = line(it)
+            val isChosen = it === chosen
+            VelovTripOption(it.station, if (isChosen) "$verb ${it.station.displayName}" else it.station.displayName, detail, label, it.availability, isChosen)
+        }
+
+    /** Ce que l'on cherche à un bout du trajet, au singulier : « un vélo », « une place ». */
+    private class Need(val some: String, val none: String) {
+        companion object {
+            val PLACE = Need("une place", "de place")
+
+            fun bikes(filter: VelovFilter): Need = when (filter) {
+                VelovFilter.MECHANICAL -> Need("un vélo classique", "de vélo classique")
+                VelovFilter.ELECTRIC -> Need("un vélo électrique", "de vélo électrique")
+                else -> Need("un vélo", "de vélo")
+            }
+        }
+    }
+
+    /**
+     * Le bilan des stations d'un bout : « 3 des 5 stations à moins de 600 m de votre départ devraient avoir
+     * un vélo quand vous y arriverez à pied. » Sans prévision, le compte du moment de ce que [counts]
+     * compte : « … ont au moins 3 vélos en ce moment. »
+     */
+    private fun summary(judged: List<Judged>, end: String, need: Need, way: String, counts: VelovFilter): String {
+        val total = judged.size
+        val safe = judged.count { it.isSafe }
+        val where = "à moins de 600 m de $end"
+        val counted = VelovTexts.count(SAFE_COUNT, counts)
+        val arriving = "quand vous y arriverez $way"
+        val one = if (model != null) "devrait avoir ${need.some} $arriving" else "a au moins $counted en ce moment"
+        val many = if (model != null) "devraient avoir ${need.some} $arriving" else "ont au moins $counted en ce moment"
+        return when {
+            total == 1 && safe == 1 -> "La seule station $where $one."
+            total == 1 -> "La seule station $where " +
+                (if (model != null) "risque de ne pas avoir ${need.none} $arriving." else "a moins de $counted en ce moment.")
+            safe == total -> "Les $total stations $where $many."
+            safe == 0 -> "Aucune des $total stations $where " +
+                (if (model != null) "n'a de bonnes chances d'avoir ${need.some} $arriving." else "n'a au moins $counted en ce moment.")
+            safe == 1 -> "Une des $total stations $where $one."
+            else -> "$safe des $total stations $where $many."
+        }
+    }
 
     /**
      * La phrase qui dit pourquoi les stations plus proches que [chosen] ont été écartées (deux au plus) ;
@@ -280,38 +318,33 @@ internal class VelovTripPlanner(
         return "$nearer, ${if (many) "risquent" else "risque"} d'être ${if (many) "pleines" else "pleine"} vers ${timeline.clockAfter(arrival.minutes)}"
     }
 
-    private fun departureDetail(departure: Judged, filter: VelovFilter, later: Boolean): String {
-        val walk = VelovDistances.walk(departure.candidate.meters)
-        val now = "${VelovTexts.count(departure.present, filter)} en ce moment"
-        val outlook = departure.outlook ?: return "$walk · $now"
-        val counted = if (later) "${VelovTexts.range(outlook.range, filter)} vers ${timeline.clockAfter(departure.minutes)}" else now
-        return "$walk · $counted · ${VelovChance.of(outlook.probability).level.label} d'en trouver un à votre arrivée"
-    }
-
-    private fun arrivalDetail(arrival: Judged): String {
-        val then = "puis ${VelovDistances.walk(arrival.candidate.meters)}"
-        val chance = arrival.chance ?: return "${VelovTexts.count(arrival.present, VelovFilter.STANDS)} en ce moment · $then"
-        return "Vers ${timeline.clockAfter(arrival.minutes)} · ${chance.level.label} d'y trouver une place · $then"
-    }
-
-    private fun departureOption(judged: Judged, filter: VelovFilter): String {
+    /**
+     * « 4 min à pied · 6 vélos en ce moment · probable » pour un départ immédiat, « 4 min à pied · 4 à 9
+     * vélos vers 20 h 50 · probable » pour un départ plus tard ; sans prévision, le compte du moment seul.
+     */
+    private fun departureLine(judged: Judged, filter: VelovFilter, later: Boolean): String {
         val walk = VelovDistances.walk(judged.candidate.meters)
-        val count = VelovTexts.count(judged.present, filter)
-        return judged.chance?.let { "$walk · $count · ${it.level.label}" } ?: "$walk · $count en ce moment"
+        val now = "${VelovTexts.count(judged.present, filter)} en ce moment"
+        val outlook = judged.outlook ?: return "$walk · $now"
+        val counted = if (later) "${VelovTexts.range(outlook.range, filter)} vers ${timeline.clockAfter(judged.minutes)}" else now
+        return "$walk · $counted · ${VelovChance.of(outlook.probability).level.label}"
     }
 
-    private fun arrivalOption(judged: Judged): String {
+    /** Le marqueur d'une station de départ : le compte du moment pour un départ immédiat, la fourchette prévue sinon. */
+    private fun departureLabel(judged: Judged, later: Boolean): String =
+        judged.outlook?.takeIf { later }?.let { VelovTexts.shortRange(it.range) } ?: "${judged.present}"
+
+    /** « 5 min à pied de votre arrivée · 3 à 8 places vers 21 h · quasi sûr » ; sans prévision, le compte du moment. */
+    private fun arrivalLine(judged: Judged): String {
         val walk = "${VelovDistances.walk(judged.candidate.meters)} de votre arrivée"
-        return judged.chance?.let { "$walk · ${it.level.label} d'y trouver une place" }
-            ?: "$walk · ${VelovTexts.count(judged.present, VelovFilter.STANDS)} en ce moment"
+        val outlook = judged.outlook ?: return "$walk · ${VelovTexts.count(judged.present, VelovFilter.STANDS)} en ce moment"
+        val chance = VelovChance.of(outlook.probability).level.label
+        return "$walk · ${VelovTexts.range(outlook.range, VelovFilter.STANDS)} vers ${timeline.clockAfter(judged.minutes)} · $chance"
     }
-
-    private fun option(judged: Judged, chosen: Boolean, detail: String) = VelovTripOption(judged.station, detail, judged.availability, chosen)
 
     companion object {
         /** Sans prévision, une station est sûre à partir de trois vélos, ou de trois places. */
         private const val SAFE_COUNT = 3
-        private const val MAX_CANDIDATES = 6
 
         /** En deçà, le vélo ne fait pas gagner de temps : on le dit plutôt que de proposer deux stations. */
         private const val WALK_ONLY_METERS = 700.0

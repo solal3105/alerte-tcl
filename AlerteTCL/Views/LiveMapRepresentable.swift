@@ -36,6 +36,9 @@ struct LiveMapRepresentable: UIViewRepresentable {
     let cutPreview: NetworkCut?
     /// Toucher un repère de coupure : la fiche de la ligne, ou la liste des lignes d'un repère groupé.
     let onCutMarkerTap: (NetworkCuts.CutMarker) -> Void
+    /// Faux quand un autre onglet est affiché : la carte reste en mémoire mais n'anime plus ses
+    /// véhicules, qui ne bougeaient que pour une carte cachée en prenant le fil principal dix fois par seconde.
+    let isShown: Bool
 
     // MARK: - Lifecycle
 
@@ -67,6 +70,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
     func updateUIView(_ mapView: MKMapView, context: Context) {
         let coord = context.coordinator
+        coord.setAnimating(isShown)
 
         // Véhicule sélectionné : halo et premier plan sur son marqueur.
         let focusedVehicleId = viewModel.stopFocus?.vehicleId
@@ -216,6 +220,12 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 .sink { [weak self] time in
                     self?.applyAnimationTick(time)
                 }
+        }
+
+        /// Arrête l'horloge d'animation pendant que la carte est cachée, la relance quand elle revient.
+        func setAnimating(_ animating: Bool) {
+            guard animating != clock.isRunning else { return }
+            if animating { clock.start() } else { clock.stop() }
         }
 
         func tearDown() {
