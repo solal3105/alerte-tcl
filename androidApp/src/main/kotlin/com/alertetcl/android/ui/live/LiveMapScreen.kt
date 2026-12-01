@@ -951,7 +951,7 @@ fun LiveMapScreen() {
             val mapCuts = if (preview != null) listOfNotNull(NetworkCuts.previewCut(preview, now))
                 else NetworkCuts.mapCuts(file, now).filter { NetworkCuts.isShown(it, zoom, busTraces, filters) }
             val placed = mapCuts.map { cut ->
-                NetworkCuts.PlacedCut(cut, if (cut.traces.isNotEmpty()) emptyList() else
+                NetworkCuts.PlacedCut(cut, if (!cut.needsLineTraces) emptyList() else
                     capturedTransit.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points } +
                         capturedBus.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points })
             }

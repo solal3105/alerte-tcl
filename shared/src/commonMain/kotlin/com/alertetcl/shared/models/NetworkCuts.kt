@@ -92,7 +92,8 @@ object NetworkCuts {
 
     /**
      * Une coupure telle que la carte la dessine. [traces] vide : toute la ligne est grisée sur son propre
-     * tracé si [greysLine], sinon seuls les repères sont posés sur ce tracé (coupure non placée).
+     * tracé si [greysLine] ; des arrêts seuls fermés ([stopsOnly]) n'ont qu'un repère, à un de ces arrêts ;
+     * une alerte que la lecture n'a pas su placer a ses repères sur le tracé de la ligne, sans rien griser.
      */
     data class MapCut(
         val cut: NetworkCut,
@@ -104,16 +105,20 @@ object NetworkCuts {
         /** Métro, tram et trambus se voient de loin ; un bus seulement de près, ou si on le demande. */
         val isRail: Boolean
     ) {
-        /** Sans tracé publié, la ligne entière se grise ; une alerte que la lecture n'a pas su placer ne grise rien. */
-        val greysLine: Boolean get() = cut.placed
+        /** Ligne entière coupée : sans tracé publié, elle se grise sur son propre tracé. */
+        val greysLine: Boolean get() = cut.wholeLine
+        /** Seuls des arrêts sont fermés : rien ne se grise, la ligne garde sa couleur. */
+        val stopsOnly: Boolean get() = cut.placed && cut.traces.isEmpty() && !cut.wholeLine
+        /** La carte doit fournir le tracé de la ligne ([PlacedCut.lineTraces]) : ligne entière sans tracé, ou alerte non placée. */
+        val needsLineTraces: Boolean get() = traces.isEmpty() && !stopsOnly
         val line: String get() = cut.ligne
         val colorHex: String get() = cut.couleur
     }
 
     /**
      * Ce que la carte dessine maintenant : les coupures en cours et celles de plus tard dans la journée.
-     * Les arrêts seuls fermés n'ont pas de repère : leur arrêt porte la marque ([stopMark]). Une alerte non
-     * placée n'a que ses repères, sur le tracé de sa ligne.
+     * Des arrêts seuls fermés ne grisent rien : leurs arrêts portent la marque ([stopMark]) et un repère
+     * orange se pose au premier. Une alerte non placée n'a que ses repères, sur le tracé de sa ligne.
      */
     fun mapCuts(file: NetworkCutsFile?, nowEpoch: Long): List<MapCut> {
         if (file == null || !isFresh(file, nowEpoch)) return emptyList()
@@ -130,13 +135,13 @@ object NetworkCuts {
     }
 
     private fun mapCut(cut: NetworkCut, timing: Timing, nowEpoch: Long): MapCut? {
-        if (cut.placed && cut.traces.isEmpty() && !cut.wholeLine) return null
         val traces = cut.traces.map { it.points }.filter { it.size >= 2 }
         val partial = cut.partialTimes && timing.phase == Phase.NOW
         val style = if (timing.phase == Phase.NOW && !partial) MapStyleKind.CUT else MapStyleKind.SOON
+        val stopsOnly = cut.placed && cut.traces.isEmpty() && !cut.wholeLine
         val sign = when {
             timing.phase != Phase.NOW -> Sign.LATER
-            partial || !cut.placed -> Sign.DISRUPTED
+            partial || !cut.placed || stopsOnly -> Sign.DISRUPTED
             else -> Sign.STOPPED
         }
         val label = when {
@@ -156,9 +161,12 @@ object NetworkCuts {
      * ([lineTraces], fournis par la carte) quand le fichier n'en a pas.
      */
     data class PlacedCut(val mapCut: MapCut, val lineTraces: List<List<LatLng>>) {
-        val traces: List<List<LatLng>> = mapCut.traces.ifEmpty { lineTraces }.filter { it.size >= 2 }
+        val traces: List<List<LatLng>> =
+            (if (mapCut.needsLineTraces) lineTraces else mapCut.traces).filter { it.size >= 2 }
         /** Ce qui se grise : rien pour une alerte non placée, dont le tracé ne sert qu'à poser les repères. */
         val drawnTraces: List<List<LatLng>> get() = if (mapCut.traces.isEmpty() && !mapCut.greysLine) emptyList() else traces
+        /** Arrêts fermés d'une coupure sans tronçon : le repère se pose au premier qu'on voit. */
+        val closedStops: List<LatLng> get() = if (mapCut.stopsOnly) mapCut.cut.stops.map { it.coordinate } else emptyList()
     }
 
     // ── Repères le long des lignes ───────────────────────────────────────────
@@ -196,8 +204,8 @@ object NetworkCuts {
      * Sur chaque tracé, un repère au milieu, puis de part et d'autre tous les [MARKER_SPACING_POINTS] à
      * [MARKER_SPACING_POINTS] × 2 points selon le zoom : l'écart en mètres ne change qu'à chaque doublement
      * de l'échelle, et les repères d'un zoom restent tous au zoom suivant, où d'autres viennent s'intercaler.
-     * Les deux sens d'un même tronçon n'ont qu'une série de repères. Les repères qui se chevauchent à l'écran
-     * se regroupent.
+     * Les deux sens d'un même tronçon n'ont qu'une série de repères. Des arrêts seuls fermés n'ont qu'un repère,
+     * au premier de ces arrêts qu'on voit. Les repères qui se chevauchent à l'écran se regroupent.
      */
     fun markers(placed: List<PlacedCut>, metersPerPoint: Double, visible: GeoRegion?): List<CutMarker> {
         if (metersPerPoint <= 0 || !metersPerPoint.isFinite()) return emptyList()
@@ -209,13 +217,13 @@ object NetworkCuts {
         val byLine = mutableMapOf<String, MutableList<LatLng>>()
         for (cut in placed.sortedWith(compareBy({ it.mapCut.sign }, { it.mapCut.line }, { it.mapCut.cut.id }))) {
             val kept = byLine.getOrPut(cut.mapCut.line.uppercase()) { mutableListOf() }
-            for (trace in cut.traces) {
-                for (point in along(trace, spacing, margin)) {
-                    if (visible != null && !visible.contains(point)) continue
-                    if (kept.any { fastDistance2D(it, point) < sameLine }) continue
-                    kept += point
-                    candidates += point to cut.mapCut
-                }
+            val firstClosedStop = cut.closedStops.firstOrNull { visible == null || visible.contains(it) }
+            val points = cut.traces.flatMap { along(it, spacing, margin) } + listOfNotNull(firstClosedStop)
+            for (point in points) {
+                if (visible != null && !visible.contains(point)) continue
+                if (kept.any { fastDistance2D(it, point) < sameLine }) continue
+                kept += point
+                candidates += point to cut.mapCut
             }
         }
         return group(candidates, MARKER_GROUP_POINTS * metersPerPoint)

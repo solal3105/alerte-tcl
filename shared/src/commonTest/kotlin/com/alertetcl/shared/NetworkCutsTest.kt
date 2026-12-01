@@ -34,7 +34,7 @@ class NetworkCutsTest {
     @Test
     fun theMapShowsCutsInProgressAndThoseOfLaterToday() {
         val cuts = NetworkCuts.mapCuts(file, sunday).associateBy { it.line }
-        assertEquals(setOf("B", "38"), cuts.keys)
+        assertEquals(setOf("B", "38", "T3"), cuts.keys)
         assertEquals(NetworkCuts.MapStyleKind.CUT, cuts.getValue("B").style)
         assertEquals("Jusqu'à 13 h", cuts.getValue("B").label)
         assertEquals("Jusqu'au 27 novembre inclus", cuts.getValue("38").label)
@@ -68,6 +68,18 @@ class NetworkCutsTest {
         assertEquals(NetworkCuts.Sign.STOPPED, cuts.getValue("B").sign)
         val evening = NetworkCuts.mapCuts(mondayFile, mondayEvening).associateBy { it.line }
         assertEquals(NetworkCuts.Sign.LATER, evening.getValue("D").sign)
+    }
+
+    @Test
+    fun aStationClosedAloneGetsOneOrangeMarkerAndGreysNothing() {
+        // T3 : Vaulx-en-Velin La Soie non desservie vers Meyzieu, à des heures que TCL ne précise pas.
+        val soie = NetworkCuts.mapCuts(file, sunday).first { it.line == "T3" }
+        assertTrue(soie.stopsOnly && !soie.greysLine && !soie.needsLineTraces)
+        assertEquals(NetworkCuts.Sign.DISRUPTED, soie.sign)
+        val placed = NetworkCuts.PlacedCut(soie, listOf(listOf(LatLng(45.76, 4.86), LatLng(45.77, 5.03))))
+        assertTrue(placed.traces.isEmpty() && placed.drawnTraces.isEmpty())
+        val marker = NetworkCuts.markers(listOf(placed), 2.0, null).single()
+        assertEquals(LatLng(45.76125, 4.92278), marker.position)
     }
 
     @Test
@@ -218,7 +230,7 @@ class NetworkCutsTest {
         assertEquals(listOf(lineTrace), placed.traces)
         assertTrue(placed.drawnTraces.isEmpty())
         assertTrue(NetworkCuts.markers(listOf(placed), 2.0, null).isNotEmpty())
-        assertTrue(NetworkCuts.mapCuts(file, sunday).all { it.greysLine })
+        assertTrue(NetworkCuts.mapCuts(file, sunday).first { it.line == "B" }.greysLine)
         // Aucun arrêt marqué ni horaire retiré : on ne sait pas où la ligne est coupée.
         assertTrue(NetworkCuts.stopCuts(withUnplaced, "Cordeliers", LatLng(45.7633, 4.8359), listOf("C5"), sunday).isEmpty())
         val block = NetworkCuts.lineBlocks(withUnplaced, "C5", sunday).single()
