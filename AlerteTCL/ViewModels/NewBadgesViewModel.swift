@@ -1,11 +1,10 @@
 import Foundation
 import Shared
 
-/// Les pastilles « Nouveau » (`NewBadges`, module partagé) : sur la tuile « Stations Vélo'v » de l'accueil
-/// « Autour de moi » et sur l'onglet « Autour de moi », tant que la règle partagée le veut (prévision
-/// Vélo'v disponible, carte des stations pas encore vue avec son curseur d'heure). Réévaluées au
-/// lancement, à chaque retour au premier plan et à l'ouverture de l'onglet. La disponibilité de la
-/// prévision lue ici sert aussi à l'intro, dont les pages Vélo'v attendent un modèle (`Intro`).
+/// La pastille « Nouveau » (`NewBadges`, module partagé) de l'onglet Vélo'v, tant que la règle partagée le
+/// veut (prévision Vélo'v disponible, barre d'heure de la carte pas encore vue). Réévaluée au lancement et
+/// à chaque retour au premier plan. La disponibilité de la prévision lue ici sert aussi à l'intro, dont
+/// les pages Vélo'v attendent un modèle (`Intro`).
 @MainActor
 final class NewBadgesViewModel: ObservableObject {
     static let shared = NewBadgesViewModel()
@@ -42,7 +41,7 @@ final class NewBadgesViewModel: ObservableObject {
         evaluate(nowMs: Self.nowEpochMs)
     }
 
-    /// Ne publie qu'un changement : l'onglet et l'accueil ne sont pas redessinés pour rien.
+    /// Ne publie qu'un changement : la barre d'onglets n'est pas redessinée pour rien.
     private func evaluate(nowMs: Int64) {
         let shows = NewBadges.shared.showsVelovForecast(
             opened: UserDefaults.standard.bool(forKey: Self.velovForecastOpenedKey),
