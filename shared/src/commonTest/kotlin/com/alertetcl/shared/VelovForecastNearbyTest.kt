@@ -9,6 +9,7 @@ import com.alertetcl.shared.VelovForecastSamples.quantity
 import com.alertetcl.shared.VelovForecastSamples.stairs
 import com.alertetcl.shared.models.VelovChance
 import com.alertetcl.shared.models.VelovChanceLevel
+import com.alertetcl.shared.models.VelovDistances
 import com.alertetcl.shared.models.VelovFilter
 import com.alertetcl.shared.models.VelovForecastBundle
 import com.alertetcl.shared.models.VelovForecastModel
@@ -110,11 +111,11 @@ class VelovForecastNearbyTest {
 
     @Test
     fun walkingTimeCountsTheDetourAndAtLeastOneMinute() {
-        assertEquals("1 min à pied", VelovForecastNearby.walk(20.0))
-        assertEquals("1 min à pied", VelovForecastNearby.walk(90.0))
-        assertEquals("2 min à pied", VelovForecastNearby.walk(100.0))
-        assertEquals("6 min à pied", VelovForecastNearby.walk(370.0))
-        assertEquals("10 min à pied", VelovForecastNearby.walk(599.0))
+        assertEquals("1 min à pied", VelovDistances.walk(20.0))
+        assertEquals("1 min à pied", VelovDistances.walk(90.0))
+        assertEquals("2 min à pied", VelovDistances.walk(100.0))
+        assertEquals("6 min à pied", VelovDistances.walk(370.0))
+        assertEquals("10 min à pied", VelovDistances.walk(599.0))
     }
 
     @Test
