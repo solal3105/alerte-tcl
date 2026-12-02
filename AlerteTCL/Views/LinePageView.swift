@@ -17,12 +17,12 @@ struct LinePage: View {
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970)
-        let state = LinesHub.shared.state(file: viewModel.networkCuts, alerts: viewModel.alerts.map(\.shared), line: line, nowEpoch: now)
+        let state = LinesHub.shared.state(file: viewModel.networkCuts, alerts: viewModel.sharedAlerts, line: line, nowEpoch: now)
         let blocks = NetworkCuts.shared.lineBlocks(file: viewModel.networkCuts, line: line, nowEpoch: now)
         let transportLine = TransportLine(named: line)
         // Une alerte déjà lue comme coupure est dans son bloc, avec son message.
         let lineAlerts = LinesHub.shared.lineAlerts(
-            alerts: viewModel.alerts.map(\.shared), line: line, shownIds: Set(blocks.map(\.cut.id)), nowEpoch: now
+            alerts: viewModel.sharedAlerts, line: line, shownIds: Set(blocks.map(\.cut.id)), nowEpoch: now
         )
         let ongoing = viewModel.alerts(matching: lineAlerts.ongoing)
         let upcoming = viewModel.alerts(matching: lineAlerts.upcoming)

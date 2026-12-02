@@ -98,9 +98,7 @@ struct LinesCapsule: View {
     @EnvironmentObject private var viewModel: AlertViewModel
 
     var body: some View {
-        let capsule = LinesHub.shared.capsule(myLines: LinesHub.shared.myLines(
-            file: viewModel.networkCuts, alerts: viewModel.alerts.map(\.shared), followed: viewModel.followedLines, nowEpoch: nowEpoch
-        ))
+        let capsule = LinesHub.shared.capsule(myLines: viewModel.myLines(nowEpoch: nowEpoch))
         Button(action: action) {
             ViewThatFits(in: .horizontal) {
                 content(capsule, withTitle: true)
@@ -157,12 +155,12 @@ struct LinesHubView: View {
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970)
-        let alerts = viewModel.alerts.map(\.shared)
-        let signs = LinesHub.shared.signs(file: viewModel.networkCuts, alerts: alerts, nowEpoch: now)
+        let signs = viewModel.lineSigns(nowEpoch: now)
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            // Paresseuse : les familles de lignes sous l'écran ne se construisent qu'en y descendant.
+            LazyVStack(alignment: .leading, spacing: 0) {
                 if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                    myLines(alerts: alerts, now: now)
+                    myLines(now: now)
                     upcomingRow(now: now)
                     allLines(signs: signs)
                 } else {
@@ -194,7 +192,7 @@ struct LinesHubView: View {
     // MARK: Mes lignes
 
     @ViewBuilder
-    private func myLines(alerts: [Shared.TCLAlert], now: Int64) -> some View {
+    private func myLines(now: Int64) -> some View {
         let followed = viewModel.followedLines
         LinesSectionTitle(text: "Mes lignes") {
             if !followed.isEmpty {
@@ -211,7 +209,7 @@ struct LinesHubView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .linesGroup()
         } else {
-            let states = LinesHub.shared.myLines(file: viewModel.networkCuts, alerts: alerts, followed: followed, nowEpoch: now)
+            let states = viewModel.myLines(nowEpoch: now)
             LinesGroup(states) { state in
                 if editing {
                     HStack(spacing: 12) {
@@ -242,7 +240,7 @@ struct LinesHubView: View {
 
     @ViewBuilder
     private func upcomingRow(now: Int64) -> some View {
-        let days = NetworkCuts.shared.upcomingDays(file: viewModel.networkCuts, followed: viewModel.followedLines, nowEpoch: now)
+        let days = viewModel.upcomingDays(nowEpoch: now)
         if let summary = NetworkCuts.shared.upcomingSummary(days: days) {
             NavigationLink(value: LinesRoute.upcoming) {
                 LinesRow(chevron: true) {
@@ -273,7 +271,7 @@ struct LinesHubView: View {
         if let index {
             LinesSectionTitle(text: "Toutes les lignes") { EmptyView() }
                 .padding(.top, 14)
-            ForEach(LinesHub.shared.sections(index: index), id: \.title) { section in
+            ForEach(viewModel.lineSections(index: index), id: \.title) { section in
                 Text(section.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -365,9 +363,7 @@ struct UpcomingCutsPage: View {
     @State private var selectedTitle: String?
 
     var body: some View {
-        let days = NetworkCuts.shared.upcomingDays(
-            file: viewModel.networkCuts, followed: viewModel.followedLines, nowEpoch: Int64(Date().timeIntervalSince1970)
-        )
+        let days = viewModel.upcomingDays(nowEpoch: Int64(Date().timeIntervalSince1970))
         let day = days.first { $0.title == selectedTitle } ?? days.first
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {

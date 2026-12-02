@@ -181,6 +181,7 @@ private fun LinesHubPage(
     var query by rememberSaveable { mutableStateOf("") }
     val index = rememberTimetableIndex()
     val signs = remember(file, alerts, nowEpoch) { LinesHub.signs(file, alerts, nowEpoch) }
+    val sections = remember(index) { index?.let { LinesHub.sections(it) }.orEmpty() }
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         OutlinedTextField(
             value = query,
@@ -204,7 +205,7 @@ private fun LinesHubPage(
                 }
             } else {
                 LinesSectionTitle("Toutes les lignes", Modifier.padding(top = 14.dp))
-                LinesHub.sections(index).forEach { section ->
+                sections.forEach { section ->
                     Text(
                         section.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp)

@@ -46,6 +46,8 @@ struct AlerteTCLApp: App {
         LinePalette.shared.restore(encoded: AppGroup.paletteStorage.string(forKey: AppGroup.linePaletteKey))
         LinePalette.shared.onChange = { encoded in
             AppGroup.paletteStorage.set(encoded, forKey: AppGroup.linePaletteKey)
+            // Avant tout redessin : la carte et les badges relisent leurs couleurs dans la nouvelle palette.
+            LineColorHelper.forgetColors()
             Task { @MainActor in LinePaletteObserver.shared.paletteDidChange() }
         }
         // Les widgets ne lient pas le module Kotlin : leurs couleurs et les lignes suivies leur sont publiées.

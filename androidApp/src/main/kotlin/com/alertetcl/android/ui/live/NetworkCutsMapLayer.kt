@@ -138,11 +138,19 @@ internal fun syncCutLayers(
 }
 
 /**
- * Pose les repères [markers], par-dessus tout : on les touche pour ouvrir la fiche de la ligne, ou la
+ * Pose les repères [markers], sous la première des couches [below] déjà présentes (les véhicules restent
+ * au-dessus) : on les touche pour ouvrir la fiche de la ligne, ou la
  * liste des lignes d'un repère groupé (propriété « key », `CutMarker.key`). [paletteVersion] fait partie
  * du nom des images : de nouvelles couleurs de lignes les redessinent.
  */
-internal fun syncCutMarkers(style: Style, markers: List<NetworkCuts.CutMarker>, isDark: Boolean, onSurface: Int, paletteVersion: Int) {
+internal fun syncCutMarkers(
+    style: Style,
+    markers: List<NetworkCuts.CutMarker>,
+    isDark: Boolean,
+    onSurface: Int,
+    paletteVersion: Int,
+    below: Array<String>
+) {
     val features = FeatureCollection.fromFeatures(markers.map { marker ->
         val icon = "cutmk${paletteVersion}_${if (isDark) "d" else "l"}_${marker.imageKey}".replace(Regex("[^A-Za-z0-9_]"), "_")
         if (style.getImage(icon) == null) style.addImage(icon, cutMarkerBitmap(marker, isDark, onSurface))
@@ -157,11 +165,13 @@ internal fun syncCutMarkers(style: Style, markers: List<NetworkCuts.CutMarker>, 
         return
     }
     style.addSource(GeoJsonSource(CUT_MARKERS_SRC, features))
-    style.addLayer(SymbolLayer(CUT_MARKERS_LAYER, CUT_MARKERS_SRC).withProperties(
+    val layer = SymbolLayer(CUT_MARKERS_LAYER, CUT_MARKERS_SRC).withProperties(
         PropertyFactory.iconImage(Expression.get("icon")),
         PropertyFactory.iconAllowOverlap(true),
         PropertyFactory.iconIgnorePlacement(true)
-    ))
+    )
+    val anchor = below.firstOrNull { style.getLayer(it) != null }
+    if (anchor != null) style.addLayerBelow(layer, anchor) else style.addLayer(layer)
 }
 
 /** Motif en points d'écran ramené à l'épaisseur du trait, l'unité de MapLibre. */

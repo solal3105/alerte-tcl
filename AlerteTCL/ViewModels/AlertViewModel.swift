@@ -4,13 +4,25 @@ import Shared
 
 @MainActor
 final class AlertViewModel: ObservableObject {
-    @Published var alerts: [TCLAlert] = []
+    @Published var alerts: [TCLAlert] = [] {
+        didSet { sharedAlerts = alerts.map(\.shared) }
+    }
     @Published var allLines: [TransportLine] = []
     @Published var error: String?
     /// Coupures du réseau lues dans les alertes (relais `/coupures`) ; la dernière lecture réussie reste.
     @Published private(set) var networkCuts: NetworkCutsFile?
+    /// Les alertes sous la forme du module partagé, converties une fois par lecture.
+    private(set) var sharedAlerts: [Shared.TCLAlert] = []
     private var isLoading = false
     private var lastUpdate: Date?
+
+    // Les feuilles de lignes se redessinent à chaque nouvelle position des véhicules ou de la personne :
+    // ce qu'elles montrent n'est recalculé que si les données ont changé, ou à la minute.
+    private let followedMemo = Memo<[String]>()
+    private let myLinesMemo = Memo<[LinesHub.LineState]>()
+    private let signsMemo = Memo<[String: NetworkCuts.Sign]>()
+    private let upcomingMemo = Memo<[NetworkCuts.UpcomingDay]>()
+    private let sectionsMemo = Memo<[LinesHub.LineSection]>()
 
     let subscriptionService = SubscriptionService.shared
     
@@ -34,8 +46,42 @@ final class AlertViewModel: ObservableObject {
     
     /// Lignes suivies (la cloche), sous leur nom affiché : « Mes lignes » et la capsule de la carte.
     var followedLines: [String] {
-        LinesHub.shared.followed(subscriptions: subscriptionService.subscriptions, lines: allLines.map(\.shared))
+        followedMemo.value(for: [subscriptionService.subscriptions, allLines]) {
+            LinesHub.shared.followed(subscriptions: subscriptionService.subscriptions, lines: allLines.map(\.shared))
+        }
     }
+
+    /// « Mes lignes » : les lignes suivies et ce qui s'y passe.
+    func myLines(nowEpoch: Int64) -> [LinesHub.LineState] {
+        let followed = followedLines
+        return myLinesMemo.value(for: [cutsKey, alerts, followed, nowEpoch / 60]) {
+            LinesHub.shared.myLines(file: networkCuts, alerts: sharedAlerts, followed: followed, nowEpoch: nowEpoch)
+        }
+    }
+
+    /// Le signe de chaque ligne touchée, pour la grille et la recherche.
+    func lineSigns(nowEpoch: Int64) -> [String: NetworkCuts.Sign] {
+        signsMemo.value(for: [cutsKey, alerts, nowEpoch / 60]) {
+            LinesHub.shared.signs(file: networkCuts, alerts: sharedAlerts, nowEpoch: nowEpoch)
+        }
+    }
+
+    /// Les coupures annoncées pour les jours qui viennent.
+    func upcomingDays(nowEpoch: Int64) -> [NetworkCuts.UpcomingDay] {
+        let followed = followedLines
+        return upcomingMemo.value(for: [cutsKey, followed, nowEpoch / 60]) {
+            NetworkCuts.shared.upcomingDays(file: networkCuts, followed: followed, nowEpoch: nowEpoch)
+        }
+    }
+
+    /// La grille « Toutes les lignes » de l'index des fiches horaires.
+    func lineSections(index: TimetableIndex) -> [LinesHub.LineSection] {
+        sectionsMemo.value(for: [index.generatedAt]) { LinesHub.shared.sections(index: index) }
+    }
+
+    /// Une nouvelle lecture des coupures est un nouvel objet, créé pendant que l'ancien est encore gardé :
+    /// son identité suffit à la reconnaître.
+    private var cutsKey: ObjectIdentifier? { networkCuts.map(ObjectIdentifier.init) }
 
     func follow(line: String) {
         subscriptionService.subscribe(to: TransportLine(named: line))
@@ -133,5 +179,20 @@ final class AlertViewModel: ObservableObject {
     
     func isSubscribed(to line: TransportLine) -> Bool {
         subscriptionService.isSubscribed(to: line)
+    }
+}
+
+/// Garde le dernier résultat d'un calcul et ne le refait que si ce dont il dépend a changé. Utilisé
+/// depuis le fil principal seulement, comme `AlertViewModel`.
+private final class Memo<Value> {
+    private var key: [AnyHashable]?
+    private var value: Value?
+
+    func value(for key: [AnyHashable], compute: () -> Value) -> Value {
+        if let value, self.key == key { return value }
+        let computed = compute()
+        self.key = key
+        value = computed
+        return computed
     }
 }

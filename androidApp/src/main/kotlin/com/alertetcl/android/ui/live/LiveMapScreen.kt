@@ -214,8 +214,10 @@ private const val STOPS_BADGE_LAYER = "stops-badge-layer"  // SymbolLayer mode b
 private val ICON_KEY_REGEX = Regex("[^A-Za-z0-9]")
 
 /**
- * Ordre des couches, du bas vers le haut : tracés, arrêts, stations Vélo'v, véhicules. Chaque couche
- * s'insère sous la première couche supérieure déjà présente, ou tout en haut s'il n'y en a pas encore.
+ * Ordre des couches, du bas vers le haut : tracés des lignes, tracés des coupures, arrêts, marques des
+ * arrêts touchés par une coupure, repères des coupures, véhicules (le même ordre que les marqueurs iOS,
+ * `MapMarkerOrder`). Chaque couche s'insère sous la première couche supérieure déjà présente, ou tout en
+ * haut s'il n'y en a pas encore.
  */
 private fun addLayerUnder(style: Style, layer: org.maplibre.android.style.layers.Layer, vararg above: String) {
     val anchor = above.firstOrNull { style.getLayer(it) != null }
@@ -497,13 +499,7 @@ fun LiveMapScreen(
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)
-                            // Repère d'une coupure : la fiche de sa ligne, ou la liste des lignes d'un repère groupé.
-                            map.queryRenderedFeatures(pt, CUT_MARKERS_LAYER).firstOrNull()?.getStringProperty("key")
-                                ?.let { cutMarkersRef.value[it] }
-                                ?.let { marker ->
-                                    linesRoot = if (marker.isGroup) LinesPage.Marker(marker) else LinesPage.Line(marker.cuts.first().line)
-                                    return@addOnMapClickListener true
-                                }
+                            // Le marqueur touché est celui du dessus : un véhicule, puis un repère de coupure, puis un arrêt.
                             val vf = map.queryRenderedFeatures(pt, VEHICLES_LAYER)
                             if (vf.isNotEmpty()) {
                                 val id = vf[0].getStringProperty("id")
@@ -511,6 +507,13 @@ fun LiveMapScreen(
                                 vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
                                 return@addOnMapClickListener true
                             }
+                            // Repère d'une coupure : la fiche de sa ligne, ou la liste des lignes d'un repère groupé.
+                            map.queryRenderedFeatures(pt, CUT_MARKERS_LAYER).firstOrNull()?.getStringProperty("key")
+                                ?.let { cutMarkersRef.value[it] }
+                                ?.let { marker ->
+                                    linesRoot = if (marker.isGroup) LinesPage.Marker(marker) else LinesPage.Line(marker.cuts.first().line)
+                                    return@addOnMapClickListener true
+                                }
                             val sf = map.queryRenderedFeatures(pt, STOPS_LAYER, STOPS_BADGE_LAYER)
                             if (sf.isNotEmpty()) {
                                 val sid = sf[0].getStringProperty("id")
@@ -677,8 +680,8 @@ fun LiveMapScreen(
                     PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
                 )
                 // Tout en bas : sous les arrêts et les véhicules.
-                addLayerUnder(style, casing, CUTS_CASING_LAYER, STOPS_LAYER, VEHICLES_HALO_LAYER)
-                addLayerUnder(style, lineLayer, CUTS_CASING_LAYER, STOPS_LAYER, VEHICLES_HALO_LAYER)
+                addLayerUnder(style, casing, CUTS_CASING_LAYER, STOPS_LAYER, CUT_MARKS_LAYER, CUT_MARKERS_LAYER, VEHICLES_HALO_LAYER)
+                addLayerUnder(style, lineLayer, CUTS_CASING_LAYER, STOPS_LAYER, CUT_MARKS_LAYER, CUT_MARKERS_LAYER, VEHICLES_HALO_LAYER)
             } else {
                 style.getSourceAs<GeoJsonSource>(src)?.setGeoJson(geojson)
             }
@@ -924,9 +927,9 @@ fun LiveMapScreen(
                             PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER)
                         )
                     badgeLayer.setMinZoom(MapStyle.ZOOM_STOP_BADGES.toFloat())
-                    // Sous les marques des coupures et les véhicules, au-dessus des tracés.
-                    addLayerUnder(style, circleLayer, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER)
-                    addLayerUnder(style, badgeLayer, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER)
+                    // Sous les marques et les repères des coupures et les véhicules, au-dessus des tracés.
+                    addLayerUnder(style, circleLayer, CUT_MARKS_LAYER, CUT_MARKERS_LAYER, VEHICLES_HALO_LAYER)
+                    addLayerUnder(style, badgeLayer, CUT_MARKS_LAYER, CUT_MARKERS_LAYER, VEHICLES_HALO_LAYER)
                 }
             }
         } else {
@@ -967,8 +970,8 @@ fun LiveMapScreen(
             if (!style.isFullyLoaded) return@LaunchedEffect
             syncCutLayers(
                 style, placed, marks, isDark,
-                below = arrayOf(STOPS_LAYER, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER),
-                marksBelow = arrayOf(VEHICLES_HALO_LAYER)
+                below = arrayOf(STOPS_LAYER, CUT_MARKS_LAYER, CUT_MARKERS_LAYER, VEHICLES_HALO_LAYER),
+                marksBelow = arrayOf(CUT_MARKERS_LAYER, VEHICLES_HALO_LAYER)
             )
         }
         placedCuts = placed
@@ -983,7 +986,7 @@ fun LiveMapScreen(
         if (!style.isFullyLoaded) return@LaunchedEffect
         glInitMutex.withLock {
             if (!style.isFullyLoaded) return@LaunchedEffect
-            syncCutMarkers(style, markers, isDark, onSurfaceArgb, paletteVersion)
+            syncCutMarkers(style, markers, isDark, onSurfaceArgb, paletteVersion, below = arrayOf(VEHICLES_HALO_LAYER))
         }
         cutMarkersRef.value = markers.associateBy { it.key }
     }

@@ -214,6 +214,14 @@ Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus 
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
 navigation retire l'écran quitté : rien ne tourne en arrière-plan.
 
+Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position. Ce
+qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
+suivies, alertes converties pour le module partagé) est gardé par `AlertViewModel` et ne se recalcule
+que si les données changent, ou à la minute ; les couleurs des lignes sont lues une fois par ligne
+(`LineColorHelper`, vidé à chaque nouvelle palette). Sur iOS, ce que trouve le texte tapé dans « Où
+allez-vous ? » vit dans `VelovTripSearchResults`, observé par la seule feuille de recherche : la carte
+Vélo'v et ses stations ne se redessinent pas à chaque lettre.
+
 ### Trajet Vélo'v
 
 « Où allez-vous ? » (onglet Vélo'v) propose la station où prendre un vélo et celle où le rendre, avec la
@@ -311,6 +319,10 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   la carte : filtre à chaque fetch dans les vues modèles et relecture chaque seconde côté carte.
 - Grille de zoom partagée `MapStyle.ZOOM_*` (niveaux MapLibre ; iOS convertit via `MapStyle.zoomLevel`) :
   tout seuil de visibilité sur la carte s'y réfère, aucune valeur de zoom en dur dans les vues.
+- Ordre de la carte Transport, du bas vers le haut : tracés, coupures, arrêts, marques des arrêts,
+  repères des coupures, véhicules, véhicule touché (`MapMarkerOrder` sur iOS, `addLayerUnder` sur
+  Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
+  leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
   de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous, aucun
   indicateur de délai sur la carte (décision du 20 septembre 2026, le délai reste dans la fiche) ; état du

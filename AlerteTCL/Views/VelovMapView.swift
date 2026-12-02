@@ -54,7 +54,7 @@ struct VelovMapView: View {
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(get: { trip.isSearching }, set: { if !$0 { trip.cancelSearch() } })) {
-            VelovTripSearchView(trip: trip)
+            VelovTripSearchView(trip: trip, results: trip.results)
                 .presentationDragIndicator(.visible)
         }
         .onAppear {
