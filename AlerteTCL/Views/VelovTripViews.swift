@@ -10,6 +10,7 @@ import Shared
 /// lieux de la recherche d'adresses d'abord, les stations Vélo'v ensuite.
 struct VelovTripSearchView: View {
     @ObservedObject var trip: VelovTripViewModel
+    @ObservedObject var results: VelovTripSearchResults
     @FocusState private var focused: VelovTripField?
 
     private var search: VelovTripSearch { VelovTripSearch.shared }
@@ -23,18 +24,18 @@ struct VelovTripSearchView: View {
                         VelovPlaceRow(place: position, detail: nil) { trip.choose(position) }
                     }
                 }
-                if !trip.places.isEmpty {
+                if !results.places.isEmpty {
                     Section(search.PLACES) {
-                        ForEach(Array(trip.places.enumerated()), id: \.offset) { _, place in
+                        ForEach(Array(results.places.enumerated()), id: \.offset) { _, place in
                             VelovPlaceRow(place: place, detail: search.detail(place: place, from: trip.here, station: nil)) {
                                 trip.choose(place)
                             }
                         }
                     }
                 }
-                if !trip.stations.isEmpty {
+                if !results.stations.isEmpty {
                     Section(search.STATIONS) {
-                        ForEach(trip.stations) { station in
+                        ForEach(results.stations) { station in
                             let place = VelovPlace.companion.station(station: station)
                             VelovPlaceRow(place: place, detail: search.detail(place: place, from: trip.here, station: station)) {
                                 trip.choose(place)
@@ -48,7 +49,7 @@ struct VelovTripSearchView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                } else if trip.isLooking && trip.places.isEmpty {
+                } else if results.isLooking && results.places.isEmpty {
                     Section {
                         ProgressView().frame(maxWidth: .infinity)
                     }
@@ -111,7 +112,7 @@ struct VelovTripSearchView: View {
             .font(.body.weight(.semibold))
             .frame(width: 26)
             if trip.field == field {
-                TextField(placeholder, text: Binding(get: { trip.query }, set: { trip.updateQuery($0) }))
+                TextField(placeholder, text: Binding(get: { results.query }, set: { trip.updateQuery($0) }))
                     .focused($focused, equals: field)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -134,10 +135,10 @@ struct VelovTripSearchView: View {
     /// Ce que dit la recherche quand elle n'a rien à proposer : la position inconnue, la recherche
     /// d'adresses qui ne répond pas, ou rien à ce nom.
     private var message: String? {
-        if trip.field == .from, trip.from == nil, trip.myPosition == nil, trip.query.isEmpty { return search.NO_POSITION }
-        if trip.searchFailed { return search.SEARCH_FAILED }
-        let typed = trip.query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if typed.count >= Int(search.MIN_QUERY_LENGTH), !trip.isLooking, trip.places.isEmpty, trip.stations.isEmpty {
+        if trip.field == .from, trip.from == nil, trip.myPosition == nil, results.query.isEmpty { return search.NO_POSITION }
+        if results.searchFailed { return search.SEARCH_FAILED }
+        let typed = results.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.count >= Int(search.MIN_QUERY_LENGTH), !results.isLooking, results.places.isEmpty, results.stations.isEmpty {
             return search.NOTHING_FOUND
         }
         return nil

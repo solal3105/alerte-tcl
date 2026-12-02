@@ -40,6 +40,26 @@ final class MergedStopAnnotation: NSObject, MKAnnotation {
     }
 }
 
+// MARK: - Ordre des marqueurs
+
+/// Ordre des marqueurs de la carte Transport, du dessous vers le dessus : les arrêts (métro, puis tram,
+/// au-dessus des bus), les repères des coupures, les véhicules, et le véhicule suivi tout en haut. Les
+/// tracés, lignes et coupures, restent sous tous les marqueurs. Le même ordre que les couches Android.
+enum MapMarkerOrder {
+    static func stop(_ tier: StopTier) -> MKAnnotationViewZPriority {
+        switch tier {
+        case .bus: MKAnnotationViewZPriority(rawValue: 100)
+        case .busC: MKAnnotationViewZPriority(rawValue: 110)
+        case .tramway: MKAnnotationViewZPriority(rawValue: 120)
+        case .metro: MKAnnotationViewZPriority(rawValue: 130)
+        }
+    }
+
+    static let cutMarker = MKAnnotationViewZPriority(rawValue: 400)
+    static let vehicle = MKAnnotationViewZPriority(rawValue: 600)
+    static let focusedVehicle = MKAnnotationViewZPriority(rawValue: 900)
+}
+
 // MARK: - Annotation views
 
 /// Vue d'annotation véhicule.
@@ -92,8 +112,11 @@ final class VehicleAnnotationView: MKAnnotationView {
 
     private func setUp() {
         backgroundColor = .clear
-        // Véhicules toujours au-dessus des arrêts
+        // Toujours affichés, au-dessus des arrêts et des repères ; ils ne masquent pas les arrêts qu'ils
+        // croisent (sans quoi les arrêts clignoteraient au passage de chaque bus).
         displayPriority = .required
+        collisionMode = .none
+        zPriority = MapMarkerOrder.vehicle
 
         bounds = CGRect(origin: .zero, size: CGSize(width: Layout.side, height: Layout.side))
 
@@ -130,7 +153,7 @@ final class VehicleAnnotationView: MKAnnotationView {
     private func updateHalo() {
         guard isFocusedVehicle, let lineName = currentLineName else {
             haloLayer.isHidden = true
-            if zPriority != .defaultUnselected { zPriority = .defaultUnselected }
+            if zPriority != MapMarkerOrder.vehicle { zPriority = MapMarkerOrder.vehicle }
             return
         }
         let center = currentSimplified ? CGPoint(x: Layout.dotSize / 2, y: Layout.dotSize / 2)
@@ -143,7 +166,7 @@ final class VehicleAnnotationView: MKAnnotationView {
         haloLayer.strokeColor = color.cgColor
         haloLayer.lineWidth   = 2
         haloLayer.isHidden    = false
-        if zPriority != .max { zPriority = .max }
+        if zPriority != MapMarkerOrder.focusedVehicle { zPriority = MapMarkerOrder.focusedVehicle }
     }
 
     /// Oublie la ligne rendue : le prochain `apply` régénère le corps (changement de palette de couleurs).
@@ -273,6 +296,7 @@ final class MergedStopAnnotationView: MKAnnotationView {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
         displayPriority = .defaultLow
+        zPriority = MapMarkerOrder.stop(.bus)
         layer.addSublayer(dotLayer)
         layer.addSublayer(markLayer)
         setCompact(tier: .bus, primaryLine: nil)
@@ -287,13 +311,14 @@ final class MergedStopAnnotationView: MKAnnotationView {
         let tier        = StopTier.from(lines: visibleLines)
         let primaryLine = StopTier.primaryLine(from: visibleLines)
 
-        // Priorité d'affichage selon hiérarchie
+        // Priorité d'affichage et ordre selon la hiérarchie
         switch tier {
         case .metro:   displayPriority = .required
         case .tramway: displayPriority = .defaultHigh
         case .busC:    displayPriority = .defaultLow
         case .bus:     displayPriority = .defaultLow
         }
+        zPriority = MapMarkerOrder.stop(tier)
 
         if showBadges && !visibleLines.isEmpty {
             let capped   = Array(visibleLines.prefix(L.maxBadges))

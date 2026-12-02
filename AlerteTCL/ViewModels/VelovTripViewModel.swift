@@ -9,14 +9,9 @@ import Shared
 @MainActor
 final class VelovTripViewModel: ObservableObject {
     @Published private(set) var draft = VelovTripDraft.companion.EMPTY
-    @Published private(set) var query = ""
-    /// Adresses et lieux trouvés pour `query`.
-    @Published private(set) var places: [VelovPlace] = []
-    /// Stations dont le nom contient `query`, trouvées sans réseau.
-    @Published private(set) var stations: [VelovStation] = []
-    /// Vrai pendant que la recherche d'adresses répond.
-    @Published private(set) var isLooking = false
-    @Published private(set) var searchFailed = false
+    /// Ce que trouve le texte tapé, observé par la seule feuille de recherche : la frappe ne redessine pas
+    /// la carte et ses stations.
+    let results = VelovTripSearchResults()
     /// Le trajet proposé ; nil pendant le premier calcul.
     @Published private(set) var plan: VelovTripPlan?
     /// Échéance du départ : 0 pour « maintenant », puis une par quart d'heure.
@@ -26,7 +21,6 @@ final class VelovTripViewModel: ObservableObject {
     private var departureId: KotlinInt?
     private var arrivalId: KotlinInt?
     private weak var velov: ParkingViewModel?
-    private var searchTask: Task<Void, Never>?
     private var planTask: Task<Void, Never>?
 
     var from: VelovPlace? { draft.from }
@@ -67,28 +61,9 @@ final class VelovTripViewModel: ObservableObject {
     /// Ferme le trajet : la carte revient aux stations.
     func close() { change(VelovTripDraft.companion.EMPTY) }
 
-    /// Le texte tapé : les stations se cherchent aussitôt, les adresses après une courte pause de la frappe.
+    /// Le texte tapé, cherché parmi les stations de la carte et les adresses.
     func updateQuery(_ text: String) {
-        query = text
-        stations = VelovTripSearch.shared.stations(query: text, stations: velov?.velovStations ?? [])
-        searchTask?.cancel()
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard typed.count >= Int(VelovTripSearch.shared.MIN_QUERY_LENGTH) else {
-            places = []
-            isLooking = false
-            searchFailed = false
-            return
-        }
-        isLooking = true
-        searchTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            let found = try? await PlaceSearchService.companion.shared.search(query: typed)
-            guard let self, !Task.isCancelled else { return }
-            self.places = found ?? []
-            self.searchFailed = found == nil
-            self.isLooking = false
-        }
+        results.update(text, stations: velov?.velovStations ?? [])
     }
 
     func selectDeparture(_ step: Int32) {
@@ -144,6 +119,44 @@ final class VelovTripViewModel: ObservableObject {
             )
             guard let self, let plan, !Task.isCancelled else { return }
             self.plan = plan
+        }
+    }
+}
+
+/// Ce que « Où allez-vous ? » trouve pour le texte tapé : les stations aussitôt, les adresses après une
+/// courte pause de la frappe.
+@MainActor
+final class VelovTripSearchResults: ObservableObject {
+    @Published private(set) var query = ""
+    /// Adresses et lieux trouvés pour `query`.
+    @Published private(set) var places: [VelovPlace] = []
+    /// Stations dont le nom contient `query`, trouvées sans réseau.
+    @Published private(set) var stations: [VelovStation] = []
+    /// Vrai pendant que la recherche d'adresses répond.
+    @Published private(set) var isLooking = false
+    @Published private(set) var searchFailed = false
+    private var searchTask: Task<Void, Never>?
+
+    func update(_ text: String, stations all: [VelovStation]) {
+        query = text
+        stations = VelovTripSearch.shared.stations(query: text, stations: all)
+        searchTask?.cancel()
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed.count >= Int(VelovTripSearch.shared.MIN_QUERY_LENGTH) else {
+            places = []
+            isLooking = false
+            searchFailed = false
+            return
+        }
+        isLooking = true
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let found = try? await PlaceSearchService.companion.shared.search(query: typed)
+            guard let self, !Task.isCancelled else { return }
+            self.places = found ?? []
+            self.searchFailed = found == nil
+            self.isLooking = false
         }
     }
 }

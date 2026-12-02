@@ -36,7 +36,7 @@ final class CutMarkerAnnotationView: MKAnnotationView {
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         displayPriority = .required
-        zPriority = .max
+        zPriority = MapMarkerOrder.cutMarker
         collisionMode = .none
     }
 

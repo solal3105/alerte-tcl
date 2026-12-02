@@ -50,6 +50,13 @@ rien d'autre que la couleur de la ligne sur un véhicule. Le délai depuis la de
 lit que dans la fiche du véhicule. La grille de zoom est partagée (`MapStyle` : points sous 13,5,
 arrêts à 14,5, badges de lignes sur les arrêts à 16), convertie sur iPhone depuis la largeur visible.
 
+Ce qui bouge passe devant ce qui ne bouge pas. Du dessous vers le dessus : les tracés des lignes, les
+tracés des coupures, les arrêts (ceux du métro devant ceux du tram, devant ceux des bus), les marques
+des arrêts touchés par une coupure, les repères des coupures, les véhicules, et le véhicule touché tout
+en haut (`MapMarkerOrder` sur iPhone, ordre des couches sur Android). Un véhicule ne masque jamais un
+arrêt qu'il croise : l'arrêt reste dessous, visible dès que le véhicule repart. Toucher la carte ouvre
+le marqueur du dessus.
+
 Sur la carte Transport, deux boutons ronds seulement, les filtres et la position, et en bas à gauche la
 capsule « Lignes et horaires » (voir plus bas). La vue satellite se règle dans les filtres. Les boutons
 ronds des cartes (et ceux des cartes de l'onglet « Autour de moi ») n'ont que deux couleurs : l'accent
