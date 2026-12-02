@@ -82,6 +82,8 @@ object AppColors {
      */
     val cutTrace = ThemedColor("#8E8E93", "#AEAEB2")
     val cutCasing = ThemedColor("#F7F6F2", "#2C2C2E")
+    /** Liseré et fond des repères de coupure, qui les détachent du plan. */
+    val cutMarkerRing = ThemedColor("#FFFFFF", "#1C1C1E")
 
     /** Sévérité d'une alerte trafic. */
     fun alertSeverity(severity: AlertSeverity): ThemedColor = when (severity) {

@@ -1,8 +1,11 @@
 package com.alertetcl.android.ui.cuts
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,14 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,13 +43,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.lines.ExpandableMessage
+import com.alertetcl.android.ui.lines.LineSignRow
+import com.alertetcl.android.ui.lines.LineStatusTitle
+import com.alertetcl.android.ui.lines.LinesGroup
+import com.alertetcl.android.ui.lines.linesCardColor
+import com.alertetcl.android.ui.lines.linesFillColor
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 
-// Coupures du réseau : briques des fiches et de la feuille Trafic. Tout ce qui est écrit ou décidé
-// vient de [NetworkCuts] (module partagé) ; ces vues ne font que dessiner. Règles dans DESIGN.md
+// Coupures du réseau : briques des fiches d'arrêt, de la page d'une ligne et de la feuille d'un repère.
+// Tout ce qui est écrit ou décidé vient de [NetworkCuts] (module partagé) ; ces vues ne font que dessiner. Règles dans DESIGN.md
 // (« Coupures du réseau »). La carte est dans `ui/live/NetworkCutsMapLayer.kt`.
 
 /** Phrase d'une carte de passages quand la ligne ne passe pas ici, maintenant ou ce soir. */
@@ -66,32 +73,37 @@ internal fun CutNoticeRow(stopCut: NetworkCuts.StopCut, nowEpoch: Long) {
 
 // ── Fiche de ligne ───────────────────────────────────────────────────────
 
-/** Bloc en haut de la fiche d'une ligne : ce qui ne circule pas, quand, et où sur un petit schéma. */
+/**
+ * Bloc d'une coupure sur la page d'une ligne : son état, ce qui ne circule pas et quand, où sur un petit
+ * schéma, et le message de TCL.
+ */
 @Composable
 internal fun CutLineBlock(block: NetworkCuts.LineBlock, onShowOnMap: (() -> Unit)?) {
-    val isNow = block.phase == NetworkCuts.Phase.NOW
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(
-                    if (isNow) Icons.Filled.RemoveCircle else Icons.Filled.EventRepeat, null,
-                    tint = if (isNow) Tokens.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(block.headline, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    block.detail?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    block.note?.let { note ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(14.dp).padding(top = 2.dp))
-                            Text(note, fontSize = 13.sp, color = Tokens.warning)
-                        }
-                    }
+    Surface(shape = RoundedCornerShape(20.dp), color = linesCardColor, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LineStatusTitle(block.sign, block.status ?: "Coupure annoncée")
+            Text(block.headline, fontSize = 16.sp)
+            block.detail?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            block.note?.let { note ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(14.dp).padding(top = 2.dp))
+                    Text(note, fontSize = 13.sp, color = Tokens.warning)
                 }
             }
-            if (block.diagram.isNotEmpty()) CutDiagram(block.diagram, block.cut.ligne, isNow)
+            if (block.diagram.isNotEmpty()) {
+                Box(Modifier.padding(top = 8.dp)) { CutDiagram(block.diagram, block.cut.ligne, block.phase == NetworkCuts.Phase.NOW) }
+            }
+            if (block.cut.message.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(linesFillColor).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Message de TCL", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ExpandableMessage(block.cut.message)
+                }
+            }
             if (onShowOnMap != null) {
-                FilledTonalButton(onClick = onShowOnMap, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                FilledTonalButton(onClick = onShowOnMap, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
                     Icon(Icons.Filled.Map, null, modifier = Modifier.size(18.dp))
                     Text("Voir sur la carte", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                 }
@@ -108,7 +120,7 @@ internal fun CutLineBlock(block: NetworkCuts.LineBlock, onShowOnMap: (() -> Unit
 private fun CutDiagram(stops: List<NetworkCuts.DiagramStop>, line: String, isNow: Boolean) {
     val lineColor = colorFromHex(LineColors.backgroundHex(line))
     val cutColor = Tokens.cutTrace
-    val ring = MaterialTheme.colorScheme.surfaceContainer
+    val ring = linesCardColor
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val density = LocalDensity.current
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(64.dp)) {
@@ -164,47 +176,23 @@ private fun CutDiagram(stops: List<NetworkCuts.DiagramStop>, line: String, isNow
     }
 }
 
-// ── Feuille Trafic ───────────────────────────────────────────────────────
+// ── Carte ────────────────────────────────────────────────────────────────
 
-/** « Coupures annoncées » : ce que TCL a publié pour plus tard, par jours. Touchez une ligne pour sa fiche. */
+/**
+ * Page d'un repère où passent plusieurs lignes coupées, dans une feuille de lignes : la cause commune quand
+ * il y en a une, puis chaque ligne, ce qui ne roule pas et jusqu'à quand. Touchez une ligne pour sa page.
+ */
 @Composable
-internal fun UpcomingCutsSection(groups: List<NetworkCuts.UpcomingGroup>, onSelect: (NetworkCut) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Coupures annoncées", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Ce que TCL a déjà publié pour les prochains jours. Ce qui est coupé en ce moment est sur la carte.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+internal fun CutMarkerPage(marker: NetworkCuts.CutMarker, nowEpoch: Long, onLine: (String) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        NetworkCuts.markerCause(marker)?.let {
+            Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp))
         }
-        groups.forEach { group ->
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(group.title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        group.rows.forEachIndexed { index, row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable { onSelect(row.cut) }.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                LineBadge(row.cut.ligne, size = 34.dp)
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(row.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(row.subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.outline)
-                            }
-                            if (index < group.rows.lastIndex) HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                        }
-                    }
-                }
-            }
+        LinesGroup(NetworkCuts.markerRows(marker, nowEpoch), modifier = Modifier.padding(top = 10.dp)) { row ->
+            LineSignRow(row.cut.ligne, row.sign, row.title, row.text, onClick = { onLine(row.cut.ligne) })
         }
     }
 }
-
-// ── Carte ────────────────────────────────────────────────────────────────
 
 /** Bandeau de l'aperçu d'une coupure annoncée : quand elle aura lieu, et le retour à la carte en direct. */
 @Composable

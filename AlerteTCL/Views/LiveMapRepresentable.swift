@@ -34,8 +34,11 @@ struct LiveMapRepresentable: UIViewRepresentable {
     let cutsNow: Int64
     /// Aperçu d'une coupure annoncée : seule elle est dessinée, coupée, et les véhicules s'effacent.
     let cutPreview: NetworkCut?
-    /// Toucher une pastille ouvre la fiche de la ligne.
-    let onCutTap: (NetworkCut) -> Void
+    /// Toucher un repère de coupure : la fiche de la ligne, ou la liste des lignes d'un repère groupé.
+    let onCutMarkerTap: (NetworkCuts.CutMarker) -> Void
+    /// Faux quand un autre onglet est affiché : la carte reste en mémoire mais n'anime plus ses
+    /// véhicules, qui ne bougeaient que pour une carte cachée en prenant le fil principal dix fois par seconde.
+    let isShown: Bool
 
     // MARK: - Lifecycle
 
@@ -54,7 +57,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         mapView.register(VehicleAnnotationView.self,   forAnnotationViewWithReuseIdentifier: VehicleAnnotationView.identifier)
         mapView.register(MergedStopAnnotationView.self, forAnnotationViewWithReuseIdentifier: MergedStopAnnotationView.identifier)
-        mapView.register(CutAnnotationView.self, forAnnotationViewWithReuseIdentifier: CutAnnotationView.identifier)
+        mapView.register(CutMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: CutMarkerAnnotationView.identifier)
 
         applyMapStyle(to: mapView, satellite: isSatellite)
 
@@ -67,6 +70,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
     func updateUIView(_ mapView: MKMapView, context: Context) {
         let coord = context.coordinator
+        coord.setAnimating(isShown)
 
         // Véhicule sélectionné : halo et premier plan sur son marqueur.
         let focusedVehicleId = viewModel.stopFocus?.vehicleId
@@ -178,6 +182,11 @@ struct LiveMapRepresentable: UIViewRepresentable {
         private let cutsLayer = NetworkCutsMapLayer()
         private var mapCuts: [NetworkCuts.MapCut] = []
         private var cutsState: (file: NetworkCutsFile?, now: Int64, preview: NetworkCut?)?
+        /// Coupures affichées avec leurs tracés, recalculées quand l'ensemble affiché change.
+        private var placedCuts: [NetworkCuts.PlacedCut] = []
+        private var placedKey = ""
+        /// Ensemble et région des derniers repères posés : rien à refaire tant qu'ils ne changent pas.
+        private var markersState: (key: String, region: MKCoordinateRegion)?
         /// Marque de chaque arrêt (ligne qui ne passe plus), calculée à la demande pour les arrêts affichés.
         private var stopMarks: [String: NetworkCuts.StopMark] = [:]
 
@@ -211,6 +220,12 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 .sink { [weak self] time in
                     self?.applyAnimationTick(time)
                 }
+        }
+
+        /// Arrête l'horloge d'animation pendant que la carte est cachée, la relance quand elle revient.
+        func setAnimating(_ animating: Bool) {
+            guard animating != clock.isRunning else { return }
+            if animating { clock.start() } else { clock.stop() }
         }
 
         func tearDown() {
@@ -276,6 +291,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             transitOverlaysById.removeAll()
             overlayColors.removeAll()
             mapView.removeOverlays(overlays)
+            cutsLayer.refreshMarkerColors(on: mapView)
         }
 
         // MARK: Diff annotations
@@ -363,7 +379,8 @@ struct LiveMapRepresentable: UIViewRepresentable {
             }
         }
 
-        /// Pose les coupures visibles à ce zoom (les bus de loin seulement si on les a demandés).
+        /// Pose les coupures visibles à ce zoom (les bus de loin seulement si on les a demandés) et leurs
+        /// repères sur la partie affichée de la carte.
         func syncCutOverlays() {
             guard let mapView else { return }
             let vm = owner.viewModel
@@ -371,10 +388,26 @@ struct LiveMapRepresentable: UIViewRepresentable {
             let shown = cutsState?.preview != nil ? mapCuts : mapCuts.filter {
                 NetworkCuts.shared.isShown(cut: $0, zoom: currentZoomLevel, busTracesShown: vm.showBusTraces, filteredLines: filtered)
             }
-            cutsLayer.sync(shown, lineTraces: { line in
-                (vm.transitLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
-                    + vm.busLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates))
-            }, on: mapView)
+            // Les tracés des lignes arrivent parfois après les coupures : leur nombre fait partie de la clé.
+            let key = shown.map { "\($0.cut.id)|\($0.style)|\($0.label)" }.joined(separator: ",")
+                + "|\(vm.transitLines.count)|\(vm.busLines.count)"
+            if key != placedKey {
+                placedKey = key
+                placedCuts = shown.map { NetworkCuts.PlacedCut(mapCut: $0, lineTraces: $0.needsLineTraces ? lineTraces($0.line) : []) }
+                cutsLayer.syncTraces(placedCuts, on: mapView)
+            }
+            guard mapView.bounds.width > 0 else { return }
+            if let state = markersState, state.key == key, state.region.isApproximatelyEqual(to: mapView.region) { return }
+            markersState = (key, mapView.region)
+            cutsLayer.syncMarkers(placedCuts, on: mapView)
+        }
+
+        /// Tracé de la ligne [line], pour une ligne entière coupée que le fichier ne dessine pas, ou les repères d'une alerte non placée.
+        private func lineTraces(_ line: String) -> [[LatLng]] {
+            let vm = owner.viewModel
+            let coordinates = vm.transitLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
+                + vm.busLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
+            return coordinates.map { $0.map { LatLng(latitude: $0.latitude, longitude: $0.longitude) } }
         }
 
         /// Marque d'un arrêt : aucune pendant un aperçu, qui montre un autre moment que maintenant.
@@ -517,13 +550,13 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 view.apply(stop: stop.stop, showBadges: currentZoomLevel >= MapStyle.shared.ZOOM_STOP_BADGES, mark: stopMark(stop.stop))
                 return view
 
-            case let cut as CutAnnotation:
+            case let cut as CutMarkerAnnotation:
                 let view = mapView.dequeueReusableAnnotationView(
-                    withIdentifier: CutAnnotationView.identifier,
+                    withIdentifier: CutMarkerAnnotationView.identifier,
                     for: cut
-                ) as? CutAnnotationView ?? CutAnnotationView(annotation: cut, reuseIdentifier: CutAnnotationView.identifier)
+                ) as? CutMarkerAnnotationView ?? CutMarkerAnnotationView(annotation: cut, reuseIdentifier: CutMarkerAnnotationView.identifier)
                 view.annotation = cut
-                view.apply(cut.mapCut)
+                view.apply(cut.marker)
                 return view
 
             default:
@@ -554,8 +587,8 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 owner.onVehicleTap(v.vehicle)
             case let s as MergedStopAnnotation:
                 owner.selectedMergedStop = s.stop
-            case let c as CutAnnotation:
-                owner.onCutTap(c.mapCut.cut)
+            case let c as CutMarkerAnnotation:
+                owner.onCutMarkerTap(c.marker)
             default:
                 break
             }

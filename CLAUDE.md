@@ -152,13 +152,18 @@ en arrière-plan (activité en direct, notification) a été retiré à la deman
 ### Stations Vélo'v
 
 Route `/velov` du proxy : `jcd_jcdecaux.jcdvelov/all.json` (données publiques, sans identifiant) allégé
-aux champs affichés, cache 60 s. Modèle `VelovStation`, service `VelovService`. Les stations sont le
-type `ParkingType.VELOV` de l'onglet « Autour de moi » (décision du 19 septembre 2026 : plus rien d'autre que le
-réseau TCL sur la carte Transport, ne pas les y remettre) : chargées par les vues modèles parkings
-(`ParkingViewModel` partagé pour Android, `ParkingViewModel.swift` pour iOS), rafraîchies toutes les
-minutes, point coloré de loin et carré avec le nombre de vélos dès `MapStyle.ZOOM_STOPS`, filtre
-« seulement les vélos électriques » persisté (`FavoritesStore.velovElectricOnly`, `UserDefaults`
-`parking.velovElectricOnly`).
+aux champs affichés, cache 60 s. Modèle `VelovStation`, service `VelovService`. Les Vélo'v ont leur onglet,
+le deuxième (refonte du 1er décembre 2026 : `VelovMapView` sur iOS, `ui/velov/VelovScreen.kt` sur
+Android, route `velov`) ; la carte Transport ne montre que le réseau TCL (décision du 19 septembre 2026, ne
+pas les y remettre) et « Autour de moi » ne les montre plus. Les stations restent le type
+`ParkingType.VELOV` des vues modèles parkings (`ParkingViewModel` partagé pour Android,
+`ParkingViewModel.swift` pour iOS), rafraîchies toutes les minutes, point coloré de loin et carré avec le
+nombre dès `MapStyle.ZOOM_STOPS`. En haut de la carte, « Où allez-vous ? » (voir « Trajet Vélo'v ») et les
+filtres en capsules (`VelovFilter` : Tous, Classiques, Électriques, Places ; `FavoritesStore.velovFilter`,
+`UserDefaults` `parking.velovFilter`). Une station touchée ouvre une fiche compacte posée sur la carte
+(`VelovStationCard`, module partagé), « Détails » la fiche complète. Erreur de chargement d'une carte
+Android (parkings, Vélo'v) : `MapDataErrorCard` (`ui/map/MapDataError.kt`). Règles dans `DESIGN.md`
+(« Vélo'v »).
 
 ### Prévision Vélo'v
 
@@ -167,12 +172,13 @@ La prévision d'une station (tous les vélos, classiques, électriques et places
 `VelovForecastService` (module partagé) garde sur le téléphone le modèle publié et `VelovForecastModel`
 le parcourt (forêts LightGBM aplaties ; test de référence contre le prototype `prevision.js`,
 `VelovForecastTest`). Ce qui s'affiche vient aussi du module partagé, par filtre de la carte
-(`VelovFilter`) : `VelovForecastSheet` pour la fiche (graphique des 24 h, curseur d'heure, fourchette,
-chance, période à risque, « Plus sûr à côté »), `VelovForecastMapPanel` et `VelovForecastMarker` pour le
-curseur d'heure de la carte (fourchette « 3–8 », la même que la fiche ; les 96 échéances sont calculées
-d'avance en arrière-plan par `prepareMarkers`, que les vues appellent à l'apparition du curseur, après
-chaque relevé et à chaque changement de filtre) ; les vues (`VelovForecastViews.swift`, `VelovForecastViews.kt`) ne font que
-dessiner, règles dans `DESIGN.md` (« Prévision Vélo'v »). Aucune prévision n'est montrée si le dernier contrôle du modèle
+(`VelovFilter`) : `VelovForecastSheet` pour la fiche (graphique des 24 h parcouru au doigt, bande des chances, fourchette,
+chance, période à risque, « Plus sûr à côté »), `VelovForecastMapPanel` et `VelovForecastMarker` pour la
+barre d'heure de la carte (une ligne fine : l'heure, la piste, une croix qui ramène à « Maintenant » ;
+fourchette « 3–8 » sur les marqueurs, la même que la fiche ; les 96 échéances sont calculées d'avance en
+arrière-plan par `prepareMarkers`, seulement quand la barre a quitté « Maintenant », puis après chaque
+relevé et à chaque changement de filtre ; à « Maintenant », rien n'est calculé) ; les vues (`VelovForecastViews.swift`, `ui/velov/VelovForecastViews.kt`)
+ne font que dessiner, règles dans `DESIGN.md` (« Prévision Vélo'v »). Aucune prévision n'est montrée si le dernier contrôle du modèle
 (`verifie`) a plus de 21 jours (`VelovForecastFreshness`) : mieux vaut rien que du faux. Tout tourne sans
 intervention : le relais relève l'état des stations toutes les 5 minutes à partir de sa copie de `/velov`
 (objet durable `VelovReadings`, 75 jours gardés, route `/velov-releves`), sans requête de plus chez Grand
@@ -184,8 +190,8 @@ modèle qui passe les garde-fous et n'est pas moins bon que celui en ligne. Form
 
 ### Onglet « Autour de moi »
 
-Trois onglets : Transport, Autour de moi, Info (route Android `ville`, `CityView` / `CityScreen`).
-Accueil = carte immobile en fond + tuiles de verre (`CityTile`, module partagé : quatre types de
+Quatre onglets : Transport, Vélo'v, Autour de moi, Info (route Android `ville`, `CityView` / `CityScreen`).
+Accueil = carte immobile en fond + tuiles de verre (`CityTile`, module partagé : trois types de
 stationnement et les chantiers, textes `title`/`subtitle`, couleur `AppColors.cityTile`) avec les
 chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
 (`ParkingMapView(parkingType:)` / `TravauxMapView` ; `ParkingScreen(type)` / `TravauxScreen`) : iOS la
@@ -193,9 +199,47 @@ pousse dans une `NavigationStack` (retour système), Android pose une capsule de
 `BackHandler`. Style verre partagé : `glassSurface` + `MapGlassButton` (iOS, `GlassStyle.swift`),
 `Modifier.glass` (Android, `ui/components/Glass.kt`) ; jamais de verre dans du verre. La fiche d'un
 parking n'affiche que des données réelles (pas de « type d'usagers » ni de « type d'ouvrage »).
-Pastille « Nouveau » de la prévision Vélo'v sur la tuile Vélo'v et sur l'onglet : `NewBadges` (module
-partagé, testé ; jusqu'au 1er mars 2027, tant que la carte Vélo'v n'a pas été ouverte et qu'une prévision
-existe), « ouverte » retenue par chaque plateforme.
+Pastille « Nouveau » de la prévision Vélo'v sur l'onglet Vélo'v : `NewBadges` (module partagé, testé ;
+jusqu'au 1er mars 2027, tant que la prévision n'y a pas été vue et qu'une prévision existe), « vue »
+retenue par chaque plateforme dès que la barre d'heure de la carte s'affiche.
+
+### Fluidité entre onglets
+
+Sur iOS, la `TabView` garde les quatre onglets vivants : un onglet caché ne doit rien faire. La carte
+Transport arrête son animation des véhicules (`AnimationClock`, 10 images par seconde) et le direct
+quand un autre onglet est affiché (`LiveMapRepresentable(isShown:)`, `LiveMapView.onDisappear`) ; les
+coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les cartes de parkings et de
+Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
+(`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
+quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
+navigation retire l'écran quitté : rien ne tourne en arrière-plan.
+
+Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position. Ce
+qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
+suivies, alertes converties pour le module partagé) est gardé par `AlertViewModel` et ne se recalcule
+que si les données changent, ou à la minute ; les couleurs des lignes sont lues une fois par ligne
+(`LineColorHelper`, vidé à chaque nouvelle palette). Sur iOS, ce que trouve le texte tapé dans « Où
+allez-vous ? » vit dans `VelovTripSearchResults`, observé par la seule feuille de recherche : la carte
+Vélo'v et ses stations ne se redessinent pas à chaque lettre.
+
+### Trajet Vélo'v
+
+« Où allez-vous ? » (onglet Vélo'v) propose la station où prendre un vélo et celle où le rendre, avec la
+prévision. Logique partagée et testée (`VelovTripTest`, `VelovPlaceTest`) : `VelovTripDraft` (départ,
+arrivée, recherche ; les deux plateformes ne le changent que par ses fonctions), `VelovTripViewModel`
+(Kotlin pour Android, `VelovTripViewModel.swift` qui garde un `VelovTripDraft` pour iOS),
+`VelovTripPlanner` (stations ouvertes à moins de 600 m, la plus proche où la chance est au moins
+« probable » à l'heure où l'on y arrive, sinon la meilleure ; trois vélos ou places sans prévision ;
+chaque bout est un `VelovTripEnd` : phrase de bilan, raison des stations écartées, toutes les stations,
+la retenue d'abord), `VelovTripTexts` (dont `symbol(zone, filter)`, le pictogramme des marqueurs),
+`VelovDistances`. Adresses : `PlaceSearchService`, géocodage public de l'IGN (Géoplateforme,
+`data.geopf.fr`) ; seul le texte tapé part, jamais la position ni rien d'autre sur la personne. On planifie
+un trajet (demande de Solal du 1er décembre 2026) : l'heure de départ se règle avec la barre d'heure
+(n'importe quel quart d'heure des 24 h), puis deux vues, « Départ » et « Arrivée » (`VelovTripZone`), qui
+cadrent chacune la carte sur la zone avec toutes ses stations et leur état à l'heure où l'on y sera. Pas
+de « Y aller à pied » ni de feuille « Autres stations ». Aucun itinéraire à vélo dessiné : marche en
+pointillés, trait droit entre les stations retenues. Vues : `VelovTripViews.swift`,
+`ui/velov/VelovTripViews.kt` et `VelovMapLayers.kt`. Règles dans `DESIGN.md` (« Trajet Vélo'v »).
 
 ### Écran d'intro
 
@@ -245,10 +289,22 @@ coupures/test/*.test.mjs`), publiée sur la branche orpheline `coupures` et rela
 (`liveRoute`, 60 s) : une tournure nouvelle de TCL se corrige sans nouvelle version. Format et règles de
 lecture : `coupures/README.md`. Côté applications, `NetworkCutsService` lit le fichier et `NetworkCuts`
 (module partagé, testé par `NetworkCutsTest`) décide de tout ce qui s'affiche : dessin de la carte,
-marques des arrêts, bloc de la fiche de ligne, liste « Coupures annoncées », phrases. `StopBoard` retire
+marques des arrêts, blocs de la page d'une ligne, page « Coupures annoncées », phrases. `StopBoard` retire
 les horaires prévus pendant une coupure (`cutWindows`). Les vues (`NetworkCutViews.swift`,
 `NetworkCutsMapLayer.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
 dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé de déviation.
+
+### Lignes et horaires
+
+Le trafic, les fiches horaires et les coupures annoncées n'ont qu'une entrée, la capsule « Lignes et
+horaires » en bas à gauche de la carte Transport (refonte du 1er décembre 2026, plus d'onglets Trafic et
+Horaires) : recherche d'une ligne ou d'un arrêt, « Mes lignes » (les lignes suivies avec la cloche, c'est-à-dire
+les abonnements `LineSubscriptions` ; l'étoile des favoris ne sert qu'aux filtres), « Coupures annoncées »
+et toutes les lignes, puis la page de chaque ligne (état, coupures, alertes, horaires par sens, à venir,
+cloche). Le repère d'une coupure ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
+extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
+`LinesHubTest`) et de `NetworkCuts` ; vues : `LinesHubViews.swift` et `LinePageView.swift` sur iOS,
+`ui/lines/` sur Android ; règles dans `DESIGN.md` (« Lignes et horaires »).
 
 ### Couleurs, textes et règles d'interface
 
@@ -257,19 +313,20 @@ dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé d
   système nommée ni hexadécimale dans une vue. Les lignes utilisent `LineColors` (palette GTFS).
 - L'accent Android est fixe (pas de couleur dynamique Material) ; le thème est `AlerteTCLTheme`.
 - Abonnements aux notifications : `LineSubscriptions` (règles + JSON), distincts des favoris qui ne
-  servent qu'aux filtres. Règle de notification : `AlertNotifications`. Bandeau trafic :
-  `TrafficBanner`. Dates des alertes : `AlertDates`. Ces règles ont des tests dans `commonTest`.
+  servent qu'aux filtres. Règle de notification : `AlertNotifications`. Dates des alertes : `AlertDates`. Ces règles ont des tests dans `commonTest`.
 - Pas de widgets Android (décision produit du 15 septembre 2026) ; les widgets iOS restent (voir « Widgets iOS »).
 - Un véhicule sans nouvelle position depuis `Vehicle.HIDE_AFTER_SECONDS` (90 s, module partagé) quitte
   la carte : filtre à chaque fetch dans les vues modèles et relecture chaque seconde côté carte.
 - Grille de zoom partagée `MapStyle.ZOOM_*` (niveaux MapLibre ; iOS convertit via `MapStyle.zoomLevel`) :
   tout seuil de visibilité sur la carte s'y réfère, aucune valeur de zoom en dur dans les vues.
+- Ordre de la carte Transport, du bas vers le haut : tracés, coupures, arrêts, marques des arrêts,
+  repères des coupures, véhicules, véhicule touché (`MapMarkerOrder` sur iOS, `addLayerUnder` sur
+  Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
+  leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
   de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous, aucun
   indicateur de délai sur la carte (décision du 20 septembre 2026, le délai reste dans la fiche) ; état du
-  trafic sur le bouton « Trafic et horaires » (`TrafficBanner.State.count`), qui ouvre une feuille à deux
-  onglets (alertes, fiches horaires : `NetworkSheet` iOS, `TimetableFlow` hébergé dans la feuille Android).
-  Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
+  trafic dans la capsule « Lignes et horaires » (voir plus haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
   satellite dans les filtres sur Transport, pas de capsule « LIVE ». Lignes scolaires JD exclues des
   arrêts et des passages (`TransitStop.isDisplayedLine`).
 - Les composants communs sont décrits dans `DESIGN.md` : badge de ligne (`LineBadge`), en-tête de

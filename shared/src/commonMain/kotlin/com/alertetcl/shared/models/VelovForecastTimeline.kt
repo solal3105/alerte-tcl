@@ -22,25 +22,38 @@ internal class VelovForecastTimeline(private val originEpochMs: Long) {
     private val originDate = local(originEpochMs).date
 
     /** « 19 h 15 », « 9 h » */
-    fun clock(step: Int): String {
-        val time = shown(step)
+    fun clock(step: Int): String = clockAfter(step * VelovForecast.STEP_MINUTES)
+
+    /** Vrai si l'échéance tombe un autre jour que le départ : sur 24 h, c'est le lendemain. */
+    fun isNextDay(step: Int): Boolean = isNextDayAfter(step * VelovForecast.STEP_MINUTES)
+
+    /** L'heure [minutes] après le départ, arrondie comme celle d'une échéance : « 10 h 05 ». */
+    fun clockAfter(minutes: Int): String {
+        val time = shown(minutes)
         return if (time.minute == 0) "${time.hour} h" else "${time.hour} h ${time.minute.toString().padStart(2, '0')}"
     }
 
-    /** Vrai si l'échéance tombe un autre jour que le départ : sur 24 h, c'est le lendemain. */
-    fun isNextDay(step: Int): Boolean = shown(step).date != originDate
+    /** Vrai si l'heure [minutes] après le départ tombe un autre jour que lui. */
+    fun isNextDayAfter(minutes: Int): Boolean = shown(minutes).date != originDate
 
     /** Les heures rondes multiples de [everyHours] (« 0 h », « 6 h »…) après le départ, jusqu'à la dernière échéance comprise. */
     fun ticks(everyHours: Int): List<VelovForecastTick> =
         wholeHours().filter { (_, time) -> time.hour % everyHours == 0 }.map { (position, time) -> VelovForecastTick(position, "${time.hour} h") }
+
+    /**
+     * Les repères d'un axe qui part du relevé : « Maintenant » au départ, puis les heures rondes multiples
+     * de [everyHours] assez loin de lui pour que leurs textes ne se touchent pas.
+     */
+    fun axis(everyHours: Int): List<VelovForecastTick> =
+        listOf(VelovForecastTick(0.0, NOW)) + ticks(everyHours).filter { it.position >= AXIS_GAP }
 
     /** Minuit, avec le nom du jour qui commence (« mardi ») ; null les rares jours de 25 h où il tombe après la dernière échéance. */
     val midnight: VelovForecastTick?
         get() = wholeHours().firstOrNull { (_, time) -> time.hour == 0 }
             ?.let { (position, time) -> VelovForecastTick(position, WEEKDAYS[time.dayOfWeek.isoDayNumber - 1]) }
 
-    private fun shown(step: Int): LocalDateTime {
-        val exact = originEpochMs + step * VelovForecast.STEP_MS
+    private fun shown(minutes: Int): LocalDateTime {
+        val exact = originEpochMs + minutes * MINUTE_MS
         return local((exact + ROUNDING_MS / 2) / ROUNDING_MS * ROUNDING_MS)
     }
 
@@ -59,9 +72,13 @@ internal class VelovForecastTimeline(private val originEpochMs: Long) {
 
         private val LYON = TimeZone.of("Europe/Paris")
         private val WEEKDAYS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+        private const val MINUTE_MS = 60_000L
         private const val HOUR_MS = 3_600_000L
         private const val ROUNDING_MS = 300_000L
         private const val SPAN_MS = VelovForecast.STEP_COUNT * VelovForecast.STEP_MS
+
+        /** La place laissée à « Maintenant » au début d'un axe, un peu plus d'un quart de la largeur. */
+        private const val AXIS_GAP = 0.27
 
         private fun local(epochMs: Long): LocalDateTime = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(LYON)
 

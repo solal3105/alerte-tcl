@@ -5,8 +5,8 @@ import Shared
 struct LiveMapView: View {
     /// Lien vers un arrêt (widget) : sa fiche s'ouvre dès que les arrêts sont chargés.
     @Binding var stopLink: Int?
-    /// Lien vers le trafic (widget) : la feuille « Trafic et horaires » s'ouvre sur les alertes.
-    @Binding var trafficLink: Bool
+    /// Lien vers « Lignes et horaires » (widget Trafic) ou vers la page d'une ligne (notification).
+    @Binding var linesLink: LinesLink?
     @StateObject private var viewModel = LiveVehiclesViewModel()
     @StateObject private var stopsViewModel = TransitStopViewModel()
     @EnvironmentObject var alertViewModel: AlertViewModel
@@ -16,11 +16,17 @@ struct LiveMapView: View {
     @State private var selectedVehicle: Vehicle?
     @State private var selectedMergedStop: MergedStop?
     @State private var showFilters = false
-    /// Feuille « Trafic et horaires » : les alertes et les fiches horaires derrière un seul bouton.
-    @State private var showNetwork = false
-    @State private var networkTab: NetworkTab = .traffic
+    /// Feuille « Lignes et horaires », ouverte par la capsule en bas à gauche, et ses pages empilées.
+    @State private var showLines = false
+    @State private var linesPath: [LinesRoute] = []
+    @State private var linesDetent: PresentationDetent = .medium
     @State private var showDataSourceErrors = false
     @State private var hasStartedLoading = false
+    /// Vrai pendant que l'onglet Transport est affiché : caché, il n'anime plus les véhicules et n'en
+    /// redemande plus les positions.
+    @State private var isShown = false
+    /// Dernière lecture des coupures : un retour sur l'onglet ne la refait pas avant l'heure.
+    @State private var cutsFetchedAt = Date.distantPast
     @State private var hasSetInitialLocation = false
     
     @State private var mapRegion: MKCoordinateRegion = MKCoordinateRegion(
@@ -33,8 +39,12 @@ struct LiveMapView: View {
     @State private var cutsNow = Int64(Date().timeIntervalSince1970)
     /// Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     @State private var cutPreview: NetworkCut?
-    /// Fiche de la ligne d'une pastille touchée.
-    @State private var cutLine: TransportLine?
+    /// Page de la ligne d'un repère de coupure touché.
+    @State private var cutLine: CutLineSelection?
+    /// Repère où passent plusieurs lignes coupées : la liste de ces lignes.
+    @State private var cutGroup: CutMarkerSelection?
+    /// Pages ouvertes depuis la feuille d'un repère (la page d'une ligne, ses arrêts).
+    @State private var cutPath: [LinesRoute] = []
     
     /// En mode démo la fiche arrêt s'ouvre en pleine hauteur pour montrer les passages.
     private var stopSheetDetents: Set<PresentationDetent> {
@@ -65,11 +75,21 @@ struct LiveMapView: View {
                 networkCuts: alertViewModel.networkCuts,
                 cutsNow: cutsNow,
                 cutPreview: cutPreview,
-                onCutTap: { cut in cutLine = TransportLine(shared: LineRegistry.shared.line(name: cut.ligne)) }
+                onCutMarkerTap: { marker in
+                    cutPath = []
+                    if marker.isGroup {
+                        cutGroup = CutMarkerSelection(marker: marker)
+                    } else if let line = marker.cuts.first?.line {
+                        cutLine = CutLineSelection(line: line)
+                    }
+                },
+                isShown: isShown
             )
             .ignoresSafeArea()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            
+
+            MapBottomFade()
+
             overlayControls
         }
         .sheet(item: $selectedVehicle) { vehicle in
@@ -92,27 +112,31 @@ struct LiveMapView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showNetwork) {
-            NetworkSheet(tab: $networkTab)
-                .environmentObject(alertViewModel)
-                .environment(\.showNetworkCut, showCutPreview)
-                .environment(\.liveVehicles, viewModel.vehicles)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showLines) {
+            LinesStack(path: $linesPath) {
+                LinesHubView(stops: stopsViewModel.searchStops, onStop: openStopFromSearch, detent: $linesDetent)
+            }
+            .linesSheet(alertViewModel: alertViewModel, vehicles: viewModel.vehicles, showCut: showCutPreview)
+            .presentationDetents([.medium, .large], selection: $linesDetent)
         }
-        .sheet(item: $cutLine) { line in
-            LineDetailSheet(line: line, viewModel: alertViewModel)
-                .environment(\.showNetworkCut, showCutPreview)
-                .presentationDragIndicator(.visible)
+        .onChange(of: linesPath) { _, path in if !path.isEmpty { linesDetent = .large } }
+        .sheet(item: $cutLine) { selection in
+            LinesStack(path: $cutPath) { LinePage(line: selection.line) }
+                .linesSheet(alertViewModel: alertViewModel, vehicles: viewModel.vehicles, showCut: showCutPreview)
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $cutGroup) { group in
+            LinesStack(path: $cutPath) { CutMarkerSheet(marker: group.marker, nowEpoch: cutsNow) }
+                .linesSheet(alertViewModel: alertViewModel, vehicles: viewModel.vehicles, showCut: showCutPreview)
+                .presentationDetents([.medium, .large])
         }
         .task {
             // Coupures du réseau : relues toutes les 5 minutes tant que la carte est à l'écran, et
             // l'heure de lecture avance chaque minute.
-            var lastFetch = Date.distantPast
             while !Task.isCancelled {
-                if Date().timeIntervalSince(lastFetch) * 1000 >= Double(NetworkCutsService.companion.REFRESH_INTERVAL_MS) {
+                if Date().timeIntervalSince(cutsFetchedAt) * 1000 >= Double(NetworkCutsService.companion.REFRESH_INTERVAL_MS) {
                     await alertViewModel.loadNetworkCuts()
-                    lastFetch = Date()
+                    cutsFetchedAt = Date()
                 }
                 cutsNow = Int64(Date().timeIntervalSince1970)
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -126,7 +150,13 @@ struct LiveMapView: View {
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
+        // Un autre onglet affiché : plus d'animation ni de positions demandées pour une carte cachée.
+        .onDisappear {
+            isShown = false
+            viewModel.stopLiveStream()
+        }
         .onAppear {
+            isShown = true
             #if DEBUG
             // Mode démo : cadrer la scène simulée et ouvrir la fiche du cas demandé.
             if DemoShowcase.isActive {
@@ -146,8 +176,14 @@ struct LiveMapView: View {
                         }
                     case "arret", "horaires-arret", "horaires-course": selectedMergedStop = DemoShowcase.mergedStop()
                     case "bus-arret":              focusOnStop(DemoShowcase.stopLineFocus())
-                    case "alertes", "alertes-ligne", "alertes-options": networkTab = .traffic; showNetwork = true
-                    case "horaires", "horaires-ligne", "horaires-arrets": networkTab = .timetables; showNetwork = true
+                    case "alertes", "horaires": openLines(.hub)
+                    case "alertes-ligne", "alertes-options", "horaires-ligne": openLines(.line(DemoShowcase.line))
+                    case "horaires-arrets":
+                        openLines(.line(DemoShowcase.line))
+                        if let direction = try? await TimetableService.companion.shared.fetchIndex().line(name: DemoShowcase.line)?.directions.first {
+                            try? await Task.sleep(nanoseconds: DemoShowcase.pushDelayNanoseconds)
+                            linesPath.append(.stops(line: DemoShowcase.line, direction: direction))
+                        }
                     case "erreur401":              showDataSourceErrors = true
                     case "filtres":                showFilters = true
                     default: break
@@ -175,14 +211,15 @@ struct LiveMapView: View {
         }
         .onReceive(stopsViewModel.$mergedStops) { stops in resolvePendingStop(in: stops) }
         .onChange(of: stopLink) { _, _ in resolvePendingStop(in: stopsViewModel.mergedStops) }
-        .onChange(of: trafficLink) { _, wanted in
-            guard wanted else { return }
-            trafficLink = false
+        .onChange(of: linesLink) { _, link in
+            guard let link else { return }
+            linesLink = nil
             selectedMergedStop = nil
-            networkTab = .traffic
-            showNetwork = true
+            cutLine = nil
+            cutGroup = nil
+            openLines(link)
         }
-        // Le stream est arrêté uniquement sur scenePhase.background (ci-dessous).
+        // Le flux est aussi arrêté en arrière-plan (ci-dessous) ; au retour, il ne repart que si l'onglet est affiché.
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
             case .background:
@@ -190,7 +227,7 @@ struct LiveMapView: View {
             case .inactive:
                 break
             case .active:
-                viewModel.resumeFromForeground()
+                if isShown { viewModel.resumeFromForeground() }
             @unknown default:
                 break
             }
@@ -216,8 +253,13 @@ struct LiveMapView: View {
         #endif
         guard let id = wanted, let stop = stops.first(where: { $0.stops.contains { $0.id == id } }) else { return }
         stopLink = nil
-        mapRegion = MKCoordinateRegion(center: stop.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))
+        mapRegion = region(around: stop)
         selectedMergedStop = stop
+    }
+
+    /// Cadre d'un arrêt ouvert par un lien ou par la recherche : assez près pour distinguer ses quais.
+    private func region(around stop: MergedStop) -> MKCoordinateRegion {
+        MKCoordinateRegion(center: stop.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))
     }
 
     // MARK: - Filtre « bus de cet arrêt »
@@ -254,13 +296,43 @@ struct LiveMapView: View {
         withAnimation(.easeInOut(duration: 0.8)) { mapRegion = region }
     }
 
+    // MARK: - Lignes et horaires
+
+    /// Ouvre « Lignes et horaires », à son début ou sur la page d'une ligne.
+    private func openLines(_ link: LinesLink) {
+        switch link {
+        case .hub:
+            linesPath = []
+            linesDetent = .medium
+        case .line(let line):
+            linesPath = [.line(line)]
+            linesDetent = .large
+        }
+        showLines = true
+    }
+
+    /// Un arrêt trouvé par la recherche : la feuille se ferme, la carte le cadre et sa fiche s'ouvre.
+    private func openStopFromSearch(_ key: String) {
+        guard let stop = stopsViewModel.mergedStops.first(where: { $0.id == key }) else { return }
+        showLines = false
+        withAnimation(.easeInOut(duration: 0.8)) {
+            mapRegion = region(around: stop)
+        }
+        // La fiche de l'arrêt attend que la feuille ait fini de se fermer.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            selectedMergedStop = stop
+        }
+    }
+
     // MARK: - Aperçu d'une coupure annoncée
 
     /// « Voir sur la carte » d'une coupure annoncée : les feuilles se ferment, la carte cadre le tronçon,
     /// sans les véhicules, jusqu'à « Revenir au direct ».
     private func showCutPreview(_ cut: NetworkCut) {
-        showNetwork = false
+        showLines = false
         cutLine = nil
+        cutGroup = nil
         selectedMergedStop = nil
         withAnimation { cutPreview = cut }
         let points = cut.traces.flatMap(\.points)
@@ -396,8 +468,6 @@ struct LiveMapView: View {
                 
                 // Boutons en bas à droite, tous dans les deux mêmes couleurs
                 VStack(spacing: 10) {
-                    networkButton
-
                     MapGlassButton(systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
                         showFilters = true
                     }
@@ -419,43 +489,6 @@ struct LiveMapView: View {
                 .padding(.trailing, 24)
                 .padding(.bottom, 24)
             }
-        }
-    }
-    
-    // MARK: - Traffic Banner
-
-    /// Bouton « Trafic et horaires » : une horloge au repos ; plein, avec le nombre de lignes touchées,
-    /// dès qu'il y a des perturbations sur les lignes suivies.
-    private var networkButton: some View {
-        let state = TrafficBanner.shared.compute(
-            subscriptions: alertViewModel.subscriptionService.subscriptions,
-            alerts: alertViewModel.alerts.map(\.shared),
-            nowEpoch: Int64(Date().timeIntervalSince1970)
-        )
-        return MapGlassButton(systemImage: trafficIcon(state.tone), active: state.count > 0) {
-            networkTab = .traffic
-            showNetwork = true
-        }
-        .overlay(alignment: .topTrailing) {
-            if state.count > 0 {
-                Text("\(state.count)")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
-                    .frame(minWidth: 18, minHeight: 18)
-                    .background(Color.appAccent, in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white, lineWidth: 1.5))
-                    .offset(x: 3, y: -3)
-            }
-        }
-        .accessibilityLabel("Trafic et horaires")
-    }
-
-    private func trafficIcon(_ tone: TrafficBanner.Tone) -> String {
-        switch tone {
-        case .warning: "exclamationmark.triangle.fill"
-        case .major: "exclamationmark.octagon.fill"
-        default: "clock"
         }
     }
     
@@ -509,7 +542,8 @@ struct LiveMapView: View {
                 }
                 .buttonStyle(.plain)
             }
-            
+
+            LinesCapsule(nowEpoch: cutsNow) { openLines(.hub) }
         }
         .padding(.leading, 24)
         .padding(.bottom, 24)
@@ -941,49 +975,6 @@ struct VehicleDetailSheet: View {
     }
 }
 
-/// Onglets de la feuille « Trafic et horaires ».
-enum NetworkTab: String, CaseIterable, Identifiable {
-    case traffic = "Trafic"
-    case timetables = "Horaires"
-    var id: String { rawValue }
-}
-
-/// Les alertes trafic et les fiches horaires derrière un seul bouton, avec un sélecteur en haut.
-private struct NetworkSheet: View {
-    @Binding var tab: NetworkTab
-    @EnvironmentObject var alertViewModel: AlertViewModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker("", selection: $tab) {
-                ForEach(NetworkTab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-
-            switch tab {
-            case .traffic:
-                NavigationStack {
-                    NewAlertsView()
-                        .environmentObject(alertViewModel)
-                        .navigationTitle("Alertes trafic")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Fermer") { dismiss() }
-                            }
-                        }
-                }
-            case .timetables:
-                TimetableSearchSheet()
-            }
-        }
-    }
-}
-
 /// Filtres de la carte : la carte elle-même (satellite, tracés), les véhicules affichés, les lignes.
 struct FilterSheet: View {
     @ObservedObject var viewModel: LiveVehiclesViewModel
@@ -1366,5 +1357,5 @@ private extension View {
 // + `MarkerImageCache.swift`.
 
 #Preview {
-    LiveMapView(stopLink: .constant(nil), trafficLink: .constant(false))
+    LiveMapView(stopLink: .constant(nil), linesLink: .constant(nil))
 }

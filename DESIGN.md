@@ -18,7 +18,7 @@ l'objet `Tokens` (`ui/theme/Tokens.kt`) qui expose les mêmes noms à Compose.
 |---|---|---|---|
 | accent | `#1565C0` | `#0A84FF` | boutons principaux, liens, sélection, icônes actives |
 | success | `#2E7D32` | `#66BB6A` | service normal, position récente, parking libre, ouvert |
-| successSoft | `#9CC79F` | `#3E6B41` | vert atténué : palier « probable » sur la piste du curseur de prévision Vélo'v |
+| successSoft | `#9CC79F` | `#3E6B41` | vert atténué : palier « probable » sur la bande des chances de la prévision Vélo'v |
 | warning | `#EF6C00` | `#FFA726` | perturbation, position vieillissante, parking presque plein |
 | error | `#D32F2F` | `#EF5350` | perturbation majeure, position obsolète, parking complet, fermé |
 | favorite | `#F9A825` | `#FFD54F` | étoile des lignes favorites |
@@ -50,16 +50,20 @@ rien d'autre que la couleur de la ligne sur un véhicule. Le délai depuis la de
 lit que dans la fiche du véhicule. La grille de zoom est partagée (`MapStyle` : points sous 13,5,
 arrêts à 14,5, badges de lignes sur les arrêts à 16), convertie sur iPhone depuis la largeur visible.
 
-Sur la carte Transport, trois boutons ronds seulement : « Trafic et horaires » (une horloge au repos ;
-plein, avec le nombre de lignes touchées, dès qu'il y a des perturbations sur les lignes suivies ; il
-ouvre une feuille à deux onglets, Trafic et Horaires), les filtres et la position. La vue satellite se
-règle dans les filtres. Les boutons ronds des cartes (et ceux des cartes de l'onglet « Autour de moi »)
-n'ont que deux couleurs : l'accent sur verre au repos, disque d'accent
-plein avec pictogramme blanc quand le bouton est actif (satellite affiché, filtres en cours,
-perturbations sur les lignes suivies, avec leur nombre en badge). Il n'y a plus de capsule « LIVE » en
-bas à gauche : le rafraîchissement est automatique et silencieux ; seuls restent les messages d'état
-(flux vide, données figées, sources en erreur). L'état du trafic ouvre les alertes ; il n'y a plus de
-bandeau en haut de la carte.
+Ce qui bouge passe devant ce qui ne bouge pas. Du dessous vers le dessus : les tracés des lignes, les
+tracés des coupures, les arrêts (ceux du métro devant ceux du tram, devant ceux des bus), les marques
+des arrêts touchés par une coupure, les repères des coupures, les véhicules, et le véhicule touché tout
+en haut (`MapMarkerOrder` sur iPhone, ordre des couches sur Android). Un véhicule ne masque jamais un
+arrêt qu'il croise : l'arrêt reste dessous, visible dès que le véhicule repart. Toucher la carte ouvre
+le marqueur du dessus.
+
+Sur la carte Transport, deux boutons ronds seulement, les filtres et la position, et en bas à gauche la
+capsule « Lignes et horaires » (voir plus bas). La vue satellite se règle dans les filtres. Les boutons
+ronds des cartes (et ceux des cartes de l'onglet « Autour de moi ») n'ont que deux couleurs : l'accent
+sur verre au repos, disque d'accent plein avec pictogramme blanc quand le bouton est actif (satellite
+affiché, filtres en cours). Il n'y a plus de capsule « LIVE » en bas à gauche : le rafraîchissement est
+automatique et silencieux ; seuls restent les messages d'état (flux vide, données figées, sources en
+erreur), au-dessus de la capsule. Il n'y a pas de bandeau trafic en haut de la carte.
 
 Un véhicule dont TCL n'a pas retransmis la position depuis 90 s (règle partagée
 `Vehicle.HIDE_AFTER_SECONDS`, relue chaque seconde sur la carte) disparaît de la carte ; sa fiche,
@@ -130,41 +134,43 @@ La présentation est la même sur iOS (`TransitStopViews.swift`, `TimetableViews
 
 ## Autour de moi
 
-L'onglet « Autour de moi » (Transport, Autour de moi, Info : trois onglets) s'ouvre sur la carte de la
-ville, immobile et centrée sur la position, sous un voile qui s'épaissit vers le bas ; par-dessus, des
-tuiles de verre neutre, avec un pictogramme à l'accent sur un disque bleuté (une seule couleur pour
-tout l'accueil), une par entrée de `CityTile` (module partagé, dans l'ordre de l'énumération) :
-« Parkings voiture », « Stations Vélo'v », « Arceaux vélos », « Places deux-roues motorisés » sur deux
-colonnes, puis « Travaux » en pleine largeur. Chaque tuile porte son titre, une ligne descriptive
-(`CityTile.title` / `subtitle`, couleur `AppColors.cityTile`) et, quand la donnée est là, le chiffre du
-moment en couleur : places libres, vélos disponibles, chantiers en cours (`CityOverview.liveLine`,
-chargé par `CityOverviewService`, chaque source indépendante).
+L'onglet « Autour de moi » (Transport, Vélo'v, Autour de moi, Info : quatre onglets) s'ouvre sur la
+carte de la ville, immobile et centrée sur la position, sous un voile qui s'épaissit vers le bas ;
+par-dessus, des tuiles de verre neutre, avec un pictogramme à l'accent sur un disque bleuté (une seule
+couleur pour tout l'accueil), une par entrée de `CityTile` (module partagé, dans l'ordre de
+l'énumération) : « Parkings voiture », « Arceaux vélos » et « Places deux-roues motorisés », deux par
+rangée, une tuile seule sur sa rangée prenant toute la largeur, puis « Travaux » en pleine largeur. Les
+Vélo'v n'y sont plus : ils ont leur onglet (refonte du 1er décembre 2026, voir « Vélo'v »). Chaque tuile
+porte son titre, une ligne descriptive (`CityTile.title` / `subtitle`, couleur `AppColors.cityTile`) et,
+quand la donnée est là, le chiffre du moment en couleur : places libres, chantiers en cours
+(`CityOverview.liveLine`, chargé par `CityOverviewService`, chaque source indépendante).
 
 Une tuile ouvre la carte correspondante (parkings ou chantiers). Sur iOS elle est poussée dans une
 `NavigationStack` : bouton de retour système, geste de balayage, titre de la tuile en ligne, barre
 transparente. Sur Android, une capsule de verre en haut rappelle la tuile et ramène à l'accueil, et le
-geste retour du système fait de même ; elle est posée, avec la barre de filtres des Vélo'v, sur le
-dégradé de `mapChrome` vers le transparent (`MapTopBar`, `ui/components/MapTopBar.kt`, le même pour
-toutes les cartes de l'onglet).
+geste retour du système fait de même ; elle est posée sur le dégradé de `mapChrome` vers le transparent
+(`MapTopBar`, `ui/components/MapTopBar.kt`, le même pour toutes les cartes de l'onglet et pour celle des
+Vélo'v).
 
 Tout l'onglet est en verre : tuiles et capsule de retour Android reposent sur `glassSurface` (iOS :
 un voile de `appMapChrome` et un liseré `neutralBorder` sur Liquid Glass dès iOS 26, sur un matériau
-translucide avant ; le verre seul d'iOS 27 laissait trop passer la carte) ou `Modifier.glass` (Android,
-fond translucide et liseré en dégradé). Les boutons ronds des cartes sont, sur iOS 26, le style de
-bouton en verre plein du système (`.glassProminent`, teinté `appMapChrome` au repos, de l'accent
-actif), qui répond au toucher sans délai ; jamais un effet de verre posé par-dessus un bouton. Sur iOS,
-le haut de chaque carte (`MapTopBar` : retour, titre, barre de filtres Vélo'v) est posé sur un dégradé
-de `appMapChrome` vers le transparent, qui ne capte aucun toucher. Jamais de verre dans du verre : l'icône
-d'une tuile est sur un disque uni. L'accent de l'application est la teinte de toute l'interface
+translucide avant ; le verre seul d'iOS 27 laissait trop passer la carte, et un voile plus léger
+laissait le thème sombre à moitié clair sur les cartes claires) ou `Modifier.glass` (Android, fond
+translucide et liseré en dégradé). Les boutons ronds des cartes sont, sur iOS 26, le style de bouton en
+verre plein du système (`.glassProminent`, teinté `appMapChrome` au repos, de l'accent actif), qui
+répond au toucher sans délai ; jamais un effet de verre posé par-dessus un bouton. Sur iOS, le haut de
+chaque carte (`MapTopBar` : retour, titre, recherche et filtres des Vélo'v) est posé sur un dégradé de
+`appMapChrome` vers le transparent, et le bas, derrière la barre d'onglets, sur le même dégradé à
+l'envers (`MapBottomFade`) : la barre d'onglets se lit sur n'importe quel fond et garde la teinte du
+haut, en clair comme en sombre. Aucun des deux ne capte de toucher. Jamais de verre dans du verre :
+l'icône d'une tuile est sur un disque uni. L'accent de l'application est la teinte de toute l'interface
 (interrupteurs compris), pas la couleur « primaire » du système. La fiche d'un parking ne montre que ce
 que la donnée contient (plus de « type d'usagers » ni de « type d'ouvrage » inventés).
 
 Une nouveauté se signale par une pastille « Nouveau » (`NewBadges.LABEL`). Celle de la prévision Vélo'v
-est posée à la fois sur la tuile « Stations Vélo'v » et sur l'onglet « Autour de moi », d'après la même
-réponse (`NewBadges.showsVelovForecast`) : tant que la carte des Vélo'v n'a pas été ouverte (chaque
-plateforme le retient et le note à l'ouverture de cette carte), qu'une prévision peut s'y montrer, et
-jusqu'au 1er mars 2027 à minuit, heure de Lyon. Le haut des cartes de l'onglet, sous le titre et la
-barre de filtres, part du jeton `mapChrome` et s'en dégage vers le bas par un dégradé de transparence.
+est posée sur l'onglet Vélo'v (`NewBadges.showsVelovForecast`) : tant que la prévision n'y a pas été vue
+(chaque plateforme le retient et le note dès que la barre d'heure de la carte s'affiche), qu'une
+prévision peut s'y montrer, et jusqu'au 1er mars 2027 à minuit, heure de Lyon.
 
 ## Écran d'intro
 
@@ -206,7 +212,7 @@ phrases, jamais en slogans. Elles racontent une matinée de semaine et sont tout
 animation dessinée dans l'application, jamais par une capture : la démonstration `VelovForecastDemo`
 (module partagé, testée) donne une vraie `VelovForecastSheet` et les marqueurs de huit stations, et les
 illustrations les dessinent avec les briques de la fiche et de la carte (graphique, piste des chances,
-marqueurs, panneau du curseur). Ce que l'on voit dans l'intro est donc trait pour trait ce que l'on
+marqueurs, barre d'heure). Ce que l'on voit dans l'intro est donc trait pour trait ce que l'on
 trouve ensuite. Aucun texte dans les vues : tout vient du module partagé.
 
 Mise en scène commune :
@@ -220,15 +226,16 @@ Mise en scène commune :
 
 Les pages :
 1. **Carte** (`VELOV_FORECAST_MAP`) : un plan dessiné (sol `introMapLand`, rues `introMapStreet`, Saône
-   et Rhône `introMapWater`) avec les huit `pins` et leurs vrais marqueurs, et en bas le panneau du
-   curseur de la carte (`VelovForecastMapPanel`), dont un doigt fait glisser le pouce d'étape en étape de
-   `TOUR` ; les marqueurs changent de chiffre et de couleur sur son passage.
+   et Rhône `introMapWater`) avec les huit `pins` et leurs vrais marqueurs, et en bas la barre d'heure de
+   la carte (`VelovForecastMapPanel`), dont un doigt fait glisser le pouce d'étape en étape de `TOUR` ;
+   les marqueurs changent de chiffre et de couleur sur son passage.
 2. **Fourchette** (`VELOV_FORECAST_RANGE`) : le graphique de la fiche se dessine de gauche à droite, puis
-   le curseur le parcourt, une accolade marque la fourchette sous le curseur, et la lecture de la fiche
+   le repère de l'échéance le parcourt, une accolade marque la fourchette à côté de lui, et la lecture de la fiche
    au-dessus écrit la fourchette et « 8 fois sur 10 ».
 3. **Chances** (`VELOV_FORECAST_CHANCE`) : une jauge circulaire (pourcentage et palier, couleur
-   `velovChance`) au-dessus de la piste de couleur du curseur de la fiche, dont le pouce avance ; la
-   période à risque (`panel.risk`) apparaît quand il entre dans le rouge.
+   `velovChance`) au-dessus de la bande des chances de la fiche, sur laquelle un pouce avance (le seul
+   endroit où cette bande en porte un) ; la période à risque (`panel.risk`) apparaît quand il entre dans
+   le rouge.
 
 ## Onglet Info
 
@@ -258,19 +265,39 @@ passages (`TransitStop.isDisplayedLine`, module partagé, testé).
 
 ## Vélo'v
 
-Les stations Vélo'v (relais `/velov`, données ouvertes du Grand Lyon, rafraîchies toutes les minutes)
-sont une tuile de l'onglet « Autour de moi », à côté des parkings voiture, des arceaux vélos, des places
-deux-roues (décision du 19 septembre 2026 : la carte Transport ne montre que le réseau TCL). De loin, chaque
-station est un point à la couleur de disponibilité (vert dès 3 vélos, orange à 1 ou 2, rouge sans vélo,
-gris fermé, barème de `VelovStation.availabilityFor` sur les jetons des parkings) ; dès le zoom des arrêts
-(`MapStyle.ZOOM_STOPS`), un carré arrondi avec un vélo et le nombre de vélos disponibles. Le filtre
-« Seulement les vélos électriques », dans les filtres de l'onglet, ne compte que ceux-là, avec un éclair
-à la place du vélo. La capsule « LIVE » et son compte à rebours valent pour ce type comme pour les
-voitures. La fiche donne le nom lisible de la station, son état du moment dans une case compacte à trois
-comptes (classiques, électriques, places : chacun son nombre et son mot, dans l'ordre de
-`VelovFilter.detailed`, lus par `shownCount` et `VelovTexts.unit` ; « Station fermée » sinon), ce qui y
-est prévu (« Prévision Vélo'v ») et un itinéraire à pied ; ni adresse ni heure de mise à jour. Le rouge du type dans le sélecteur est le jeton
-`AppColors.velov`.
+Les Vélo'v ont leur onglet, le deuxième, entre Transport et Autour de moi (refonte du 1er décembre
+2026 ; iOS `VelovMapView`, Android `ui/velov/VelovScreen.kt`). La carte Transport ne montre toujours que
+le réseau TCL (décision du 19 septembre 2026). Les stations viennent du relais `/velov` (données
+ouvertes du Grand Lyon), relevées à l'ouverture, toutes les minutes et au retour dans l'application. La
+carte s'ouvre sur la position quand elle est connue.
+
+**La carte.** En haut, sur le dégradé de `MapTopBar`, la capsule de verre « Où allez-vous ? » (voir
+« Trajet Vélo'v ») et, dessous, les filtres en capsules (`VelovFilter` : Tous, Classiques, Électriques,
+Places, chacun avec son pictogramme), qui disent ce que compte chaque station ; le filtre est retenu
+(`FavoritesStore.velovFilter`, `UserDefaults` `parking.velovFilter`). De loin, chaque station est un point
+à la couleur de disponibilité (vert dès 3, orange à 1 ou 2, rouge à 0, gris fermée, barème de
+`VelovStation.availabilityFor` sur les jetons des parkings) ; dès le zoom des arrêts
+(`MapStyle.ZOOM_STOPS`), un carré arrondi avec le pictogramme du filtre et son nombre. En bas, au-dessus
+de la barre d'onglets, le bouton de position, puis une seule chose à la fois : la fiche d'un trajet, la
+fiche compacte d'une station ou la barre d'heure de la prévision (voir « Prévision Vélo'v »), absente
+sans prévision. Le geste retour d'Android ferme le trajet ou la fiche ouverte. Le rouge du type est le
+jeton `AppColors.velov`.
+
+**La fiche compacte.** Toucher une station pose sa fiche en bas de la carte, en verre, la carte restant
+visible au-dessus (`VelovStationCard`, module partagé) : le nom en gros, « 3 min à pied · 24 bornes »
+dessous (sans position, la taille seule), une croix pour fermer ; puis l'état du moment dans une case
+compacte à trois comptes (classiques, électriques, places : chacun son pictogramme, son nombre et son
+mot, dans l'ordre de `VelovFilter.detailed`, lus par `shownCount` et `VelovTexts.unit` ; « Station
+fermée » sinon), ou, quand la barre d'heure était ailleurs qu'à « Maintenant », ce qui est prévu à cette
+heure-là (`VelovForecastSheet.readout`) ; ensuite « Les prochaines 24 heures » en bande des chances et la
+période à risque ; enfin deux boutons, « À pied » (l'itinéraire dans l'application de cartes) et
+« Partir d'ici » (un trajet qui part de la station). « Détails », ou la fiche glissée vers le haut, ouvre
+la fiche complète ; glissée vers le bas, elle se ferme. Le geste qui commence sur la fiche ne fait pas
+bouger la carte. Ni adresse ni heure de mise à jour.
+
+**La fiche complète** s'ouvre à sa pleine hauteur : le nom et la marche, l'état du moment dans la même
+case, ce qui est prévu (voir « Prévision Vélo'v ») et l'itinéraire à pied. Elle garde le filtre de la
+carte, et le changer dans la fiche le change sur la carte.
 
 Les barèmes métier sont au même endroit : importance et avancement d'un chantier, progression d'un
 chantier (du rouge au vert en onze paliers), disponibilité et type d'un parking, nature d'un chantier
@@ -289,18 +316,18 @@ les mêmes titres et le même ordre ; la fiche s'ouvre sur le filtre de la carte
 propre courbe, sa fourchette, sa chance et ses voisines. Les mots (`VelovTexts`) : « vélos »,
 « classiques », « électriques », « places », au singulier jusqu'à 1 (« 0 vélo », « 1 place »).
 
-**Le temps.** Un seul curseur, le même sur la fiche et sur la carte : l'échéance 0 est « Maintenant »
+**Le temps.** Les mêmes échéances sur la fiche et sur la carte : l'échéance 0 est « Maintenant »
 (l'état réel, rien n'y est prévu), les 96 suivantes tombent tous les quarts d'heure à partir de l'heure
-où les stations ont été relevées, que la carte passe à la fiche avec l'échéance en cours. Une heure
+où les stations ont été relevées, et la carte passe à la fiche l'échéance de sa barre d'heure. Une heure
 s'écrit « 19 h 15 », « 9 h », arrondie à cinq minutes (une prévision n'est pas juste à la minute), à
-l'heure de Lyon ; « demain » commence à minuit. Les repères du curseur sont les heures rondes, toutes
-les 6 h sur la fiche et toutes les 3 h sur la carte.
+l'heure de Lyon ; « demain » commence à minuit. Les repères sont les heures rondes toutes les 6 h,
+écrites sous le graphique de la fiche, de simples traits sur la barre de la carte.
 
 **La chance** d'en trouver au moins un (`VelovChance`) : un pourcentage entier, jamais 0 ni 100 (de 1
 à 99), et quatre paliers lus sur ce pourcentage affiché. Le mot ne s'accorde pas, il vaut pour un vélo
 comme pour une place.
 
-| Palier | À partir de | Texte | Piste du curseur | Marqueur de carte |
+| Palier | À partir de | Texte | Bande des chances | Marqueur de carte |
 |---|---|---|---|---|
 | quasi sûr | 90 % | success | success | vert |
 | probable | 70 % | success | successSoft | vert |
@@ -323,42 +350,49 @@ comme pour une place.
   échelle de 0 à la capacité, seul nombre écrit sur l'axe. Les courbes sont lissées sur trois échéances
   pour le dessin ; la fourchette écrite, elle, ne l'est pas. Un trait pointillé marque minuit, avec le
   nom du jour qui commence ;
-- le curseur, sous le graphique et aligné sur lui, dont la piste prend la couleur du palier de chaque
-  échéance ;
+- la bande des chances, sous le graphique et alignée sur lui, qui prend la couleur du palier de chaque
+  échéance, puis les heures rondes. Ni pouce ni piste de curseur : le doigt glisse sur le graphique, la
+  bande ou les heures, et l'échéance choisie est marquée sur le graphique par un trait vertical et un
+  point sur la courbe (les lecteurs d'écran règlent l'ensemble comme un curseur, par quart d'heure) ;
 - la période à risque, s'il y en a une : la première suite d'échéances « peu probable », « Souvent vide
   demain de 7 h à 9 h 45 » (« Souvent sans classique », « Souvent sans électrique », « Souvent
   pleine » ; « vers 7 h » pour une seule échéance ; « à partir de 17 h » si elle court jusqu'à la
   dernière échéance, rien ne disant qu'elle s'arrête là ; « demain » seulement si elle commence le lendemain),
-  précédée d'un point rouge. Sans période à risque, pas de phrase ;
+  précédée d'un triangle d'avertissement, phrase et triangle à la couleur `warning`. Sans période à
+  risque, pas de phrase ;
 - « Plus sûr à côté », seulement quand la chance est « incertain » ou « peu probable » : les deux
   stations ouvertes les plus proches, à moins de 600 m à vol d'oiseau, où la chance est au moins
   « probable » à la même échéance et pour le même filtre. Chaque ligne : le nom, « 6 min à pied · 0 à
   9 vélos » (vol d'oiseau × 1,3 à 80 m par minute, une minute au moins) et la chance dans sa couleur.
   Toucher une voisine montre sa fiche à la même échéance, avec un retour vers la station d'où l'on vient.
 
-Avec une prévision, la fiche s'ouvre à sa pleine hauteur : à mi-hauteur le graphique serait coupé et le
-curseur caché. Rien ne bouge sous le doigt pendant que le curseur glisse : les lignes du chiffre gardent
-leur place même vides. Le curseur de la fiche part de l'échéance de la carte mais ne déplace pas celui
-de la carte. Quand les stations sont relevées de nouveau (chaque minute), l'échéance choisie est gardée
+La fiche complète s'ouvre à sa pleine hauteur : à mi-hauteur le graphique serait coupé. Rien ne bouge
+sous le doigt pendant que l'échéance change : les lignes du chiffre gardent leur place même vides.
+L'échéance de la fiche part de celle de la carte mais ne déplace pas la barre d'heure. La fiche compacte
+n'a que la bande des chances, les heures rondes et la période à risque, sans graphique ni réglage. Quand les stations sont relevées de nouveau (chaque minute), l'échéance choisie est gardée
 et la prévision repart du nouveau relevé.
 
-**La carte.** Un panneau en bas porte le curseur : titre « Maintenant », « Aujourd'hui à 19 h 45 » ou
-« Demain à 8 h 30 » ; « Glissez pour voir la prévision » à l'échéance 0 seulement ; ni bouton pour
-revenir à « Maintenant » (on y revient en glissant), ni légende. À l'échéance 0 les marqueurs sont ceux
-de l'état réel, inchangés. Au-delà, chaque marqueur porte la fourchette de ce que compte le filtre, la
-même que le chiffre de la fiche (déciles 10 et 90 arrondis, places déduites des vélos de la même
+**La carte.** Une barre de verre fine, en bas, sur une seule ligne (`VelovForecastMapPanel`) : à
+gauche l'heure que montrent les marqueurs, « Maintenant » ou « 19 h 45 » avec « aujourd'hui » ou
+« demain » dessous ; au milieu la piste, remplie à l'accent jusqu'au pouce et marquée d'un trait toutes
+les 6 h ; à droite une croix qui ramène à « Maintenant », effacée (mais à sa place, pour que rien ne
+bouge) quand on y est déjà. Ni titre, ni phrase d'aide, ni légende. Une station touchée remplace la barre
+par sa fiche compacte, et la barre revient quand la fiche se ferme. À l'échéance 0 les marqueurs sont
+ceux de l'état réel, inchangés. Au-delà, chaque marqueur porte la fourchette de ce que compte le filtre,
+la même que le chiffre de la fiche (déciles 10 et 90 arrondis, places déduites des vélos de la même
 façon) écrite court : « 3–8 » (tiret demi-cadratin, sans espace ni unité), « 5 » quand les deux bornes
 sont égales ; et la couleur de la chance d'en trouver au moins un (tableau ci-dessus), pour les quatre
-filtres. Une
-station fermée ou inconnue du modèle n'a pas de marqueur tant que le curseur n'est pas revenu à
-« Maintenant » : l'application ne montre pas une estimation qu'elle n'a pas, et un marqueur gris sans
+filtres. Une station fermée ou inconnue du modèle n'a pas de marqueur tant que la barre n'est pas revenue
+à « Maintenant » : l'application ne montre pas une estimation qu'elle n'a pas, et un marqueur gris sans
 nombre dirait « fermée », ce qu'elle ne sait pas davantage pour demain. Toucher une station ouvre sa
-fiche sur l'échéance du curseur.
+fiche compacte sur l'échéance de la barre.
 
-Pour que le curseur suive le doigt sans attendre, les marqueurs des 96 échéances sont calculés d'avance,
-en arrière-plan (`VelovForecastService.prepareMarkers`, appelé quand le panneau apparaît, après chaque
-relevé des stations et à chaque changement de filtre), en partant de celles qui entourent la dernière
-position du curseur. Une échéance prête s'affiche aussitôt ; une autre passe avant les autres, et une
+Pour que la barre suive le doigt sans attendre, les marqueurs des 96 échéances sont calculés d'avance,
+en arrière-plan (`VelovForecastService.prepareMarkers`, appelé dès que la barre quitte « Maintenant »,
+puis après chaque relevé des stations et à chaque changement de filtre tant qu'elle n'y est pas revenue),
+en partant de celles qui entourent la dernière position du pouce. À « Maintenant », rien n'est calculé :
+la carte montre l'état réel, et un retour sur l'onglet ou un relevé toutes les minutes ne coûte rien au
+téléphone. Une échéance prête s'affiche aussitôt ; une autre passe avant les autres, et une
 demande dépassée par une plus récente répond null (la carte garde alors ce qu'elle montre). Tout est
 recalculé quand le relevé, l'heure ou le filtre change. Un marqueur lit les mêmes six modèles que la
 fiche (les cinq déciles, reclassés, et la probabilité) : avec seulement les déciles 10 et 90, la
@@ -366,6 +400,66 @@ fourchette de la carte s'écarterait de celle de la fiche quand les déciles se 
 de novembre 2026 et 458 stations, mesuré sur la JVM d'un ordinateur : une échéance en 30 à 47 ms, les
 96 en 3 à 4,7 s selon le filtre, une échéance prête en moins de 0,1 ms, une échéance demandée pendant
 le calcul d'avance en 40 à 70 ms.
+
+## Trajet Vélo'v
+
+« Où allez-vous ? », en haut de l'onglet Vélo'v, propose un trajet : la station où prendre un vélo, celle
+où le rendre, et ce qu'on y trouvera, avec la prévision. Tout ce qui s'écrit et tout ce qui se choisit
+vient du module partagé (`VelovTripDraft` pour l'état de la recherche, `VelovTripViewModel` pour le
+trajet, `VelovTripPlanner` pour le choix des stations, `VelovTripTexts`, `VelovTripSearch`, testés par
+`VelovTripTest` et `VelovPlaceTest`) ; les vues (`VelovTripViews.swift`, `ui/velov/VelovTripViews.kt`) ne
+font que dessiner.
+
+**La recherche.** Une feuille avec le départ et l'arrivée l'un sous l'autre, un bouton pour les
+inverser. Le départ est « Ma position » quand elle est connue, et la recherche commence alors par
+l'arrivée ; sinon par le départ, avec « Votre position n'est pas connue : choisissez d'où vous
+partez. ». Dès trois lettres, la liste propose d'abord des « Lieux » (adresses, arrêts de transport,
+lieux nommés) puis des « Stations Vélo'v » (quatre au plus), chacun avec son pictogramme et ce qui le
+situe (« Lyon 3e · 2,7 km »). Les lieux viennent du service public de géocodage de l'IGN (Géoplateforme,
+qui reprend la Base Adresse Nationale ; `PlaceSearchService`) : seul le texte tapé part, jamais la
+position ni rien d'autre sur la personne, et les lieux à plus de 20 km de Lyon sont écartés. Si le
+service ne répond pas, les stations restent proposées. Choisir un lieu remplit le bout en cours, puis la
+recherche passe à celui qui manque ou se ferme. « Partir d'ici », sur la fiche compacte d'une station,
+ouvre la recherche avec cette station comme départ.
+
+**Le choix des stations.** Les stations possibles sont les stations ouvertes à moins de 600 m du départ
+et de l'arrivée (le rayon de « Plus sûr à côté »). Au départ, chacune est jugée sur la chance d'y trouver
+un vélo (du filtre de la carte, tous les vélos pour « Places ») à l'heure où l'on y arrive à pied ; à
+l'arrivée, sur la chance d'y trouver une place à l'heure où l'on y arrive à vélo. Est retenue la plus
+proche où cette chance est au moins « probable », sinon celle où elle est la meilleure. Sans prévision,
+le compte du moment décide : trois vélos ou trois places au moins. On marche à 80 m par minute et on
+roule à environ 15 km/h, à vol d'oiseau multiplié par 1,3 (`VelovDistances`). Quand l'arrivée est trop
+proche pour que le vélo fasse gagner du temps, ou qu'aucune station n'est ouverte près d'un des deux
+bouts, une phrase le dit à la place du trajet.
+
+**La fiche du trajet** (demande de Solal du 1er décembre 2026 : planifier un trajet, voir d'un seul coup
+d'œil le départ et l'arrivée), posée en bas de la carte comme la fiche compacte : l'arrivée en titre et
+« Depuis votre position » (les toucher rouvre la recherche) ; « Heure de départ » et la barre d'heure de
+la carte, posée à plat dans la fiche (`framed` faux : jamais de verre dans du verre), qui règle le départ
+sur n'importe quel quart d'heure des prochaines 24 h quand une prévision existe (sans prévision, la barre
+disparaît et le départ est immédiat) ; « Arrivée vers 10 h 05 · environ 12 min à vélo, 3,1 km » ; puis deux
+vues, « Départ » et « Arrivée » (`VelovTripZone`). Chacune commence par une phrase qui fait le bilan de la
+zone (« 3 des 5 stations à moins de 600 m de votre départ devraient avoir un vélo quand vous y arriverez à
+pied. » ; sans prévision, « … ont au moins 3 vélos en ce moment. »), puis liste sur un aplat la station
+retenue (« Prendre à … », « Rendre à … », cochée) et les deux plus proches, chacune avec son marqueur et
+« 4 min à pied · 6 vélos en ce moment · probable » (au départ, plus tard : « 4 à 9 vélos vers 20 h 50 ») ou
+« 5 min à pied de votre arrivée · 3 à 8 places vers 21 h · quasi sûr ». En toucher une la choisit. Quand
+des stations plus proches ont été écartées, une phrase dit pourquoi (« Bellecour, plus proche, risque
+d'être vide à votre arrivée. »). Pas de « Y aller à pied » ni de liste à part : on planifie, on ne se fait
+pas guider. La croix « Fermer le trajet », ou le geste retour d'Android, rend la carte des stations. Un
+nouveau relevé, un autre filtre ou une autre heure de départ recalculent le trajet en gardant les stations
+choisies à la main ; une nouvelle recherche repart de la vue « Départ ».
+
+**Sur la carte**, un trajet remplace les stations, la recherche et les filtres : un repère au départ
+(sauf pour la position, déjà marquée par le point bleu, et pour une station, qui a son marqueur) et une
+épingle à l'arrivée, la marche en pointillés, un trait droit entre les deux stations retenues (aucun
+itinéraire à vélo n'est dessiné : l'application ne sait pas par où passer). La zone de la vue choisie
+montre toutes ses stations avec leur marqueur à l'heure où l'on y sera (au départ, le compte du moment
+pour un départ immédiat, sinon la fourchette prévue ; à l'arrivée, la fourchette des places), qu'un
+toucher choisit ; la station retenue y est cerclée d'accent avec « Départ » ou « Arrivée » à côté. De
+l'autre zone, seule la station retenue reste. La carte se cadre sur la zone choisie (le lieu et toutes ses
+stations) dans ce que la fiche laisse visible, à chaque changement de vue, pas quand une station est
+choisie ni à chaque relevé.
 
 ## Widgets iOS
 
@@ -404,9 +498,9 @@ du badge et de la longueur du nom, puis suit la taille de texte choisie dans les
 téléphone (jusqu'au double sur iOS). Le numéro n'est jamais coupé, sur les deux plateformes : un nom
 long (C20EX, BRMB) ou une très grande taille de texte élargit le badge ; si la place manque vraiment
 (grille, pictogramme de taille fixe), le texte rapetisse juste assez pour tenir. Le badge passe avant
-le texte voisin, qui se raccourcit le premier. iOS : `AlertLineBadgeView` et la capsule `LineBadge`
+le texte voisin, qui se raccourcit le premier. iOS : `LineSquareBadge` et la capsule `LineBadge`
 (police commune `lineBadgeFont`) ; Android : `LineBadge` et `LineNumberText`
-(`ui/components/LineBadge.kt`). Les badges des widgets iOS gardent leur taille fixe.
+(`ui/components/LineBadge.kt`), et `LineSquareBadge` (`ui/lines/`) qui y pose le signe d'une ligne touchée. Les badges des widgets iOS gardent leur taille fixe.
 
 ## Feuilles
 
@@ -421,10 +515,10 @@ l'icône ou au libellé du mode, jamais de fond.
 
 ## Boutons et textes
 
-Un bouton dit ce qui va se passer : « S'abonner à cette ligne », « Enregistrer », « Se désabonner »,
+Un bouton dit ce qui va se passer : « Suivre », « Enregistrer », « Ne plus suivre »,
 « Voir ces bus sur la carte », « Tout afficher », « Réessayer ». Le bouton principal d'un écran est
-plein, à l'accent ; une action destructrice (se désabonner) est à la couleur d'erreur. Les titres
-nomment ce qu'on fait sur l'écran (« Horaires », « Options de notification »), pas ce qu'on va
+plein, à l'accent ; une action destructrice (ne plus suivre) est à la couleur d'erreur. Les titres
+nomment ce qu'on fait sur l'écran (« Horaires », « Notifications »), pas ce qu'on va
 ressentir. Le vocabulaire est celui du voyageur : ligne, arrêt, sens, passage, perturbation.
 
 ## États génériques
@@ -433,7 +527,7 @@ Chaque écran qui charge des données a trois états et un message pour chacun :
 
 - chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ;
 - vide : une icône, une phrase qui dit ce qui manque et, si possible, l'action pour y remédier
-  (« Suivez vos lignes » et « S'abonner à une ligne ») ;
+  (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page) ;
 - erreur : la phrase traduite du module partagé (`ApiError`), jamais un message technique brut,
   et un bouton « Réessayer ».
 
@@ -442,11 +536,10 @@ Chaque écran qui charge des données a trois états et un message pour chacun :
 Les trois types d'alertes portent partout les mêmes libellés et descriptions
 (`AlertSeverity.displayName` et `.description`) : « Perturbation majeure » (interruptions totales
 de service), « Perturbation » (retards et déviations importantes), « Information » (informations et
-travaux prévus). Le bandeau trafic de la carte est calculé par `TrafficBanner` : mêmes textes, même
-ton (normal, avertissement, majeur) sur les deux plateformes. Les abonnements
-(`LineSubscriptions`) sont distincts des lignes favorites : un favori sert aux filtres de la carte
-et à la liste des fiches horaires, un abonnement déclenche des notifications, avec le choix des types
-d'alertes dans la feuille « Options de notification ». Les dates des alertes s'écrivent par
+travaux prévus). Suivre une ligne (la cloche de sa page) est un abonnement (`LineSubscriptions`) :
+la ligne entre dans « Mes lignes » et ses alertes deviennent des notifications, avec le choix des types
+d'alertes dans la feuille « Notifications ». Les lignes favorites (l'étoile) ne servent qu'aux filtres
+de la carte. Toucher une notification ouvre la page de sa ligne. Les dates des alertes s'écrivent par
 `AlertDates` (« Il y a 12 min », « 14:30 », « 15 sept. », « Jusqu'au 16 sept. à 06:00 »).
 
 ## Coupures du réseau
@@ -459,29 +552,64 @@ fichier lu il y a plus de 6 heures ne montre rien : mieux vaut rien qu'une coupu
 
 La carte n'a que quatre signes, aucun ne repose sur la couleur seule. Coupé en ce moment : la ligne perd
 sa couleur sous un pointillé gris. Coupé plus tard le jour même (dès minuit) : tirets à la couleur de la
-ligne. Une pastille par coupure, au milieu du plus long tronçon : badge de la ligne et sens interdit
-(coupé) ou horloge (plus tard), avec la fin ou le début écrit dessous (« Jusqu'à 13 h », « Dès
-21 h 20 », « À certaines heures » quand TCL ne précise pas lesquelles) ; la toucher ouvre la fiche de la
-ligne. De près, un arrêt porte un petit sens interdit rouge si une de ses lignes n'y passe plus, et
-devient un cercle gris barré si plus aucune n'y passe. Métro, tram et trambus se voient de loin ; un bus
-seulement de près, ou quand ses tracés sont affichés ou sa ligne choisie dans les filtres. Les arrêts
-seuls fermés n'ont pas de pastille, seulement leur marque. Les déviations ne sont jamais dessinées
-(décision de Solal du 20 novembre 2026).
+ligne. Le long de chaque tronçon, des repères (demande de Solal du 30 novembre 2026, à la place de
+l'ancienne pastille unique) : le badge carré de la ligne, cerclé de blanc, et son signe en haut à
+droite, rond rouge barré quand elle ne circule pas, rond orange à l'horloge quand elle sera coupée plus
+tard dans la journée, rond orange « ! » quand TCL la dit perturbée sans dire où ou à quelles heures.
+Aucun texte sur la carte : le détail est dans ce qu'on ouvre en touchant. Un repère au milieu du
+tronçon, puis de part et d'autre tous les 130 à 260 points d'écran selon le zoom (`NetworkCuts.markers`,
+module partagé) : l'écart ne change qu'à chaque doublement de l'échelle et les repères déjà posés
+restent en place quand on zoome, d'autres venant s'intercaler. Les deux sens d'un même tronçon n'ont
+qu'une série de repères. Des repères qui se chevauchent à l'écran n'en font qu'un, une pastille blanche
+avec deux badges et « +N » au besoin, et le signe le plus grave. Toucher un repère ouvre la fiche de la
+ligne ; toucher un repère groupé ouvre « 3 lignes coupées ici », la cause quand elle est commune, puis
+ces lignes avec ce qui ne roule pas et jusqu'à quand, d'où l'on ouvre la page de chacune. De près, un arrêt porte un petit sens
+interdit rouge si une de ses lignes n'y passe plus, et devient un cercle gris barré si plus aucune n'y
+passe. Métro, tram et trambus se voient de loin ; un bus seulement de près, ou quand ses tracés sont
+affichés ou sa ligne choisie dans les filtres. Des arrêts seuls fermés ne grisent rien : ils gardent leur
+marque, et un seul repère orange « ! » se pose au premier qu'on voit. Les déviations ne sont jamais dessinées (décision de Solal du 20 novembre 2026).
 
-La fiche de ligne existante porte un bloc en haut : ce qui ne circule pas, jusqu'à quand, un petit schéma
-de la ligne (arrêts barrés et pointillé gris maintenant, tirets à sa couleur pour plus tard), et l'écart
-signalé quand le titre de TCL cite d'autres jours que ses dates officielles, qui font foi. Une coupure à
-venir y a « Voir sur la carte » : la carte la montre comme elle sera, sans les véhicules, sous un bandeau
-« Coupure annoncée par TCL » et « Revenir au direct ». Pendant une coupure, la pastille d'état de la
-fiche dit « Ne circule pas » ou « En partie coupé », plutôt que la gravité de TCL qui ne le dit presque
-jamais.
+La page d'une ligne porte un bloc par coupure : son état (« Ne circule pas », « En partie coupé »,
+« Perturbé » ou « Coupure annoncée », avec le signe de la carte, plutôt que la gravité de TCL qui ne le dit
+presque jamais), ce qui ne circule pas, jusqu'à quand, un petit schéma de la ligne (arrêts barrés et
+pointillé gris maintenant, tirets à sa couleur pour plus tard), l'écart signalé quand le titre de TCL cite
+d'autres jours que ses dates officielles, qui font foi, et le message de TCL replié sur trois lignes. Une
+coupure à venir y a « Voir sur la carte » : la carte la montre comme elle sera, sans les véhicules, sous un
+bandeau « Coupure annoncée par TCL » et « Revenir au direct ».
 
 À un arrêt, les horaires prévus pendant une coupure sont retirés : une course partie de son terminus
 avant le début de la coupure reste, ce qui fait du dernier horaire affiché le dernier vrai passage. La
-carte du sens touché le dit en une phrase. La feuille Trafic liste avant « Mes lignes » les « Coupures
-annoncées » pour les jours suivants, regroupées par jours ; ce qui est coupé maintenant n'y est pas,
-c'est sur la carte. Une alerte « ne circule pas » que la lecture n'a pas su placer garde une pastille
-sur sa ligne, sans rien griser.
+carte du sens touché le dit en une phrase. Ce que TCL a publié pour les jours suivants est dans
+« Coupures annoncées » (« Lignes et horaires ») ; ce qui est coupé maintenant n'y est pas, c'est sur la
+carte. Une alerte « ne circule pas » que la lecture n'a pas su placer garde ses repères
+(signe « ! ») sur le tracé de sa ligne, sans rien griser.
+
+## Lignes et horaires
+
+Le trafic, les horaires et les coupures annoncées n'ont qu'une entrée, sans onglets : la capsule « Lignes
+et horaires » en bas à gauche de la carte Transport, en verre, avec jusqu'à trois lignes suivies touchées
+(leur badge et le signe de la carte) puis « +N » ; le titre s'efface quand la place manque. Elle ouvre une
+feuille à mi-hauteur, qui se déploie dès qu'on cherche ou qu'on ouvre une page ; chaque page garde le
+retour et « Fermer ». Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
+iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
+
+- Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts (un par lieu, avec
+  toutes leurs lignes ; toucher un arrêt referme la feuille et ouvre sa fiche sur la carte), puis les
+  lignes dont le nom commence par la saisie ou dont un terminus la contient.
+- « Mes lignes » : les lignes suivies, les plus touchées d'abord, chacune avec une phrase qui dit comment
+  elle circule (« Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus. », « Circule normalement. Ce
+  soir, dès 21 h 20, ne circulera pas entre X et Y. », « D'après TCL : … » pour une alerte que la lecture
+  des coupures n'a pas su placer). « Modifier » permet d'en retirer. Vide, elle dit comment suivre une ligne.
+- « Coupures annoncées », quand TCL a publié quelque chose pour plus tard : une puce par jour (« Ce
+  soir », « Demain », « Jeudi 3 », un point quand une ligne suivie est touchée), puis des cartes qui
+  regroupent les lignes d'un même évènement (même cause, même heure), les lignes suivies d'abord.
+- « Toutes les lignes », par familles (métro et funiculaire, tram, trambus, lignes C, bus, navette), en
+  badges avec leur signe ; les lignes scolaires n'y sont pas.
+
+La page d'une ligne dit en haut comment elle circule maintenant, ou porte les blocs de ses coupures
+(« Coupures du réseau »), puis les alertes de TCL qui ne sont pas déjà dans un bloc, « Horaires » (un sens
+par rangée, qui ouvre la liste de ses arrêts, puis les passages de la journée) et « À venir ». La cloche,
+en haut à droite, suit la ligne ; suivie, elle propose de choisir les notifications ou de ne plus la suivre.
 
 ## Parcours de référence
 

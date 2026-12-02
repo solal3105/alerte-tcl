@@ -1,8 +1,8 @@
 import Foundation
 
 /// Alertes trafic depuis le relais `/alerts`, ramenées aux lignes en perturbation (même règle que
-/// `TrafficBanner.linesInError` du module partagé : en cours, hors simples informations, une entrée
-/// par ligne avec sa sévérité la plus forte).
+/// `LinesHub.state` du module partagé pour une ligne perturbée : alertes en cours, hors simples
+/// informations ; ici une entrée par ligne avec sa sévérité la plus forte).
 enum AlertsService {
     private struct Response: Decodable {
         let values: [Alert]

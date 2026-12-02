@@ -16,15 +16,15 @@ import Shared
 ///   fige          1er fetch OK puis pannes → capsule "Dernières données reçues il y a X"
 ///   arret         fiche arrêt avec passages estimés (pastille verte) et théoriques
 ///   bus-arret     carte filtrée sur les bus de la première ligne de l'arrêt de démo
-///   horaires      recherche d'une ligne dans les fiches horaires théoriques
-///   horaires-ligne  choix du sens d'une ligne à deux sens
-///   horaires-arrets liste des arrêts d'un sens de cette ligne
+///   horaires      feuille « Lignes et horaires »
+///   horaires-ligne  page de la ligne C12 (ses deux sens)
+///   horaires-arrets liste des arrêts du premier sens de cette ligne
 ///   horaires-arret  fiche arrêt puis fiche horaire de sa première ligne
 ///   horaires-course détail de la prochaine course depuis cette fiche horaire
 ///   parking       fiche du parc relais St-Genis (pas de disponibilité temps réel)
-///   alertes       écran des alertes avec deux abonnements et des perturbations simulées
-///   alertes-ligne fiche d'une ligne abonnée (C12) depuis cet écran
-///   alertes-options feuille « Options de notification » de cette ligne
+///   alertes       feuille « Lignes et horaires » avec deux lignes suivies et des perturbations simulées
+///   alertes-ligne page d'une ligne suivie (C12)
+///   alertes-options feuille « Notifications » de cette ligne
 ///   filtres       feuille des filtres de la carte (lignes aux couleurs officielles)
 ///   ville         accueil à tuiles de l'onglet « Autour de moi »
 ///   info          onglet Info
@@ -52,13 +52,16 @@ enum DemoShowcase {
     /// Délai avant d'enchaîner un écran sur un autre : la transition précédente doit être terminée.
     static let pushDelayNanoseconds: UInt64 = 900_000_000
 
+    /// La ligne de la scène démo (module partagé).
+    static let line = Shared.DemoShowcase.shared.LINE
+
     /// Place Bellecour — centre de la scène démo.
     static let center = CLLocationCoordinate2D(latitude: 45.7578, longitude: 4.8320)
 
     /// Compteur de fetchs pour le cas "fige" (1er OK, suivants en panne).
     static var vehicleFetchCount = 0
 
-    /// Cas « alertes », « alertes-ligne », « alertes-options » : écran des alertes avec abonnements.
+    /// Cas « alertes », « alertes-ligne », « alertes-options » : alertes simulées et lignes suivies.
     static var isAlertsCase: Bool { current?.hasPrefix("alertes") == true }
 
     /// Alertes factices, les mêmes que côté Kotlin (`DemoShowcase.alerts`).

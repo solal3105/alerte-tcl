@@ -82,7 +82,7 @@ Ne sont pas publiées : les déviations sans arrêt fermé, les arrêts reporté
 itinéraires de travaux déjà dans les horaires de la semaine, qui ne coupent rien.
 
 `nonPlacees` liste les alertes `NO_SERVICE` dont le texte n'a pas permis de placer la coupure : les
-applications leur gardent une pastille sur la ligne, sans rien griser.
+applications leur gardent des repères sur le tracé de la ligne, sans rien griser.
 
 ## Fraîcheur
 

@@ -1,6 +1,7 @@
 package com.alertetcl.shared.models
 
 import com.alertetcl.shared.design.MapStyle
+import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.geo.fastDistance2D
 import com.alertetcl.shared.util.parseIsoEpoch
@@ -12,18 +13,24 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.ceil
+import kotlin.math.log2
+import kotlin.math.pow
 
 /**
  * Ce que l'application montre des coupures du réseau ([NetworkCutsFile]), le même sur iOS et Android :
- * l'état de chaque coupure à un instant, le dessin de la carte, les arrêts touchés, le bloc de la fiche
- * de ligne et la liste « Coupures annoncées » de la feuille Trafic. Règles dans DESIGN.md (« Coupures
- * du réseau »). Les vues ne recalculent rien : elles dessinent ce que ces fonctions rendent.
+ * l'état de chaque coupure à un instant, le dessin de la carte, les arrêts touchés, les blocs de la page
+ * d'une ligne et la page « Coupures annoncées » de « Lignes et horaires » ([LinesHub]). Règles dans
+ * DESIGN.md (« Coupures du réseau »). Les vues ne recalculent rien : elles dessinent ce que ces fonctions rendent.
  */
 object NetworkCuts {
     const val TIME_ZONE = "Europe/Paris"
 
     /** Au-delà, la lecture des alertes ne tourne plus : mieux vaut ne rien montrer qu'une coupure peut-être levée. */
     const val MAX_AGE_SECONDS = 6 * 3600L
+
+    /** État d'une ligne arrêtée de bout en bout. */
+    const val WHOLE_LINE_STOPPED = "Ne circule pas"
 
     /** Un arrêt de la coupure et un arrêt de la carte sont le même lieu : même nom à cette distance, ou tout près. */
     private const val SAME_NAME_METERS = 400.0
@@ -76,30 +83,45 @@ object NetworkCuts {
         SOON
     }
 
+    /** Signe d'un repère sur la carte, du plus grave au moins grave (l'ordre sert au tri et aux groupes). */
+    enum class Sign {
+        /** Ne circule pas en ce moment : rond rouge barré. */
+        STOPPED,
+        /** Perturbé en ce moment sans qu'on sache où ou quand exactement : rond orange « ! ». */
+        DISRUPTED,
+        /** Coupé plus tard dans la journée : rond orange à l'horloge. */
+        LATER
+    }
+
     /**
-     * Une coupure telle que la carte la dessine. [anchor] : la pastille, null tant que la plateforme ne l'a pas placée sur le tracé de la ligne.
-     * [traces] vide : toute la ligne est grisée sur son propre tracé si [greysLine], sinon seule la pastille est posée (coupure non placée).
+     * Une coupure telle que la carte la dessine. [traces] vide : toute la ligne est grisée sur son propre
+     * tracé si [greysLine] ; des arrêts seuls fermés ([stopsOnly]) n'ont qu'un repère, à un de ces arrêts ;
+     * une alerte que la lecture n'a pas su placer a ses repères sur le tracé de la ligne, sans rien griser.
      */
     data class MapCut(
         val cut: NetworkCut,
         val style: MapStyleKind,
+        val sign: Sign,
         val traces: List<List<LatLng>>,
-        val anchor: LatLng?,
-        /** Texte sous la pastille : « Jusqu'à 13 h », « Dès 21 h 20 ». */
+        /** Fin ou début, pour la lecture d'écran : « Jusqu'à 13 h », « Dès 21 h 20 ». */
         val label: String,
         /** Métro, tram et trambus se voient de loin ; un bus seulement de près, ou si on le demande. */
         val isRail: Boolean
     ) {
-        /** Sans tracé publié, la ligne entière se grise ; une alerte que la lecture n'a pas su placer ne grise rien. */
-        val greysLine: Boolean get() = cut.placed
+        /** Ligne entière coupée : sans tracé publié, elle se grise sur son propre tracé. */
+        val greysLine: Boolean get() = cut.wholeLine
+        /** Seuls des arrêts sont fermés : rien ne se grise, la ligne garde sa couleur. */
+        val stopsOnly: Boolean get() = cut.placed && cut.traces.isEmpty() && !cut.wholeLine
+        /** La carte doit fournir le tracé de la ligne ([PlacedCut.lineTraces]) : ligne entière sans tracé, ou alerte non placée. */
+        val needsLineTraces: Boolean get() = traces.isEmpty() && !stopsOnly
         val line: String get() = cut.ligne
         val colorHex: String get() = cut.couleur
     }
 
     /**
      * Ce que la carte dessine maintenant : les coupures en cours et celles de plus tard dans la journée.
-     * Les arrêts seuls fermés n'ont pas de pastille : leur arrêt porte la marque ([stopMark]). Une alerte non
-     * placée n'a que sa pastille, sur le tracé de sa ligne.
+     * Des arrêts seuls fermés ne grisent rien : leurs arrêts portent la marque ([stopMark]) et un repère
+     * orange se pose au premier. Une alerte non placée n'a que ses repères, sur le tracé de sa ligne.
      */
     fun mapCuts(file: NetworkCutsFile?, nowEpoch: Long): List<MapCut> {
         if (file == null || !isFresh(file, nowEpoch)) return emptyList()
@@ -116,7 +138,6 @@ object NetworkCuts {
     }
 
     private fun mapCut(cut: NetworkCut, timing: Timing, nowEpoch: Long): MapCut? {
-        if (cut.placed && cut.traces.isEmpty() && !cut.wholeLine) return null
         val traces = cut.traces.map { it.points }.filter { it.size >= 2 }
         val partial = cut.partialTimes && timing.phase == Phase.NOW
         val style = if (timing.phase == Phase.NOW && !partial) MapStyleKind.CUT else MapStyleKind.SOON
@@ -125,32 +146,176 @@ object NetworkCuts {
             timing.phase == Phase.NOW -> capitalize(untilText(timing.window.end, nowEpoch))
             else -> "Dès ${hour(timing.window.start)}"
         }
-        return MapCut(cut, style, traces, traces.maxByOrNull { length(it) }?.let { midpoint(it) }, label, cut.mode != "bus")
+        return MapCut(cut, style, sign(cut, timing), traces, label, cut.mode != "bus")
+    }
+
+    /**
+     * Signe d'une coupure à son [timing] : coupé maintenant, perturbé (heures, lieu ou tronçon que la
+     * lecture ne sait pas dire, ou seulement des arrêts fermés), ou coupé plus tard dans la journée.
+     */
+    fun sign(cut: NetworkCut, timing: Timing): Sign = when {
+        timing.phase != Phase.NOW -> Sign.LATER
+        cut.partialTimes || !cut.placed || (cut.traces.isEmpty() && !cut.wholeLine) -> Sign.DISRUPTED
+        else -> Sign.STOPPED
+    }
+
+    /** Mot d'état d'une ligne coupée maintenant, selon son signe : « Ne circule pas », « En partie coupé », « Perturbé ». */
+    fun status(cut: NetworkCut, sign: Sign): String = when {
+        sign == Sign.STOPPED && cut.wholeLine -> WHOLE_LINE_STOPPED
+        sign == Sign.STOPPED -> "En partie coupé"
+        else -> "Perturbé"
     }
 
     /** Une coupure se voit à ce zoom ? Les bus de loin seulement si leurs tracés sont affichés ou leur ligne choisie dans les filtres. */
     fun isShown(cut: MapCut, zoom: Double, busTracesShown: Boolean, filteredLines: Set<String>): Boolean =
         cut.isRail || zoom >= MapStyle.ZOOM_STOPS || busTracesShown || filteredLines.any { it.equals(cut.line, ignoreCase = true) }
 
-    /** Point au milieu d'un tracé, en longueur : la place de la pastille. */
-    fun midpoint(points: List<LatLng>): LatLng? {
-        if (points.isEmpty()) return null
-        val half = length(points) / 2
-        var walked = 0.0
-        for (i in 1 until points.size) {
-            val step = fastDistance2D(points[i - 1], points[i])
-            if (walked + step >= half && step > 0) {
-                val f = (half - walked) / step
-                val a = points[i - 1]; val b = points[i]
-                return LatLng(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f)
-            }
-            walked += step
-        }
-        return points.last()
+    /**
+     * Une coupure posée sur la carte : ses tracés sont ceux du fichier, ou ceux de la ligne entière
+     * ([lineTraces], fournis par la carte) quand le fichier n'en a pas.
+     */
+    data class PlacedCut(val mapCut: MapCut, val lineTraces: List<List<LatLng>>) {
+        val traces: List<List<LatLng>> =
+            (if (mapCut.needsLineTraces) lineTraces else mapCut.traces).filter { it.size >= 2 }
+        /** Ce qui se grise : rien pour une alerte non placée, dont le tracé ne sert qu'à poser les repères. */
+        val drawnTraces: List<List<LatLng>> get() = if (mapCut.traces.isEmpty() && !mapCut.greysLine) emptyList() else traces
+        /** Arrêts fermés d'une coupure sans tronçon : le repère se pose au premier qu'on voit. */
+        val closedStops: List<LatLng> get() = if (mapCut.stopsOnly) mapCut.cut.stops.map { it.coordinate } else emptyList()
     }
 
-    private fun length(points: List<LatLng>): Double =
-        (1 until points.size).sumOf { fastDistance2D(points[it - 1], points[it]) }
+    // ── Repères le long des lignes ───────────────────────────────────────────
+
+    /** Écart entre deux repères d'une même ligne, en points d'écran : de 1 à 2 fois cette valeur selon le zoom. */
+    private const val MARKER_SPACING_POINTS = 130.0
+    /** Pas de repère plus près d'un bout du tronçon, en points d'écran (sauf celui du milieu). */
+    private const val MARKER_END_MARGIN_POINTS = 20.0
+    /** Deux repères plus proches que cela se chevauchent : ils n'en font qu'un, en points d'écran. */
+    private const val MARKER_GROUP_POINTS = 32.0
+    /** Badges montrés dans un repère groupé ; les autres lignes sont comptées (« +2 »). */
+    private const val MARKER_MAX_BADGES = 2
+
+    /**
+     * Un repère de la carte : une ligne (badge et signe en haut à droite), ou plusieurs lignes qui
+     * passent au même endroit, dans un seul repère (« C9 C12 +1 »). [cuts] : une coupure par ligne, de la
+     * plus grave à la moins grave.
+     */
+    data class CutMarker(val position: LatLng, val cuts: List<MapCut>) {
+        val sign: Sign get() = cuts.first().sign
+        val badges: List<String> get() = cuts.take(MARKER_MAX_BADGES).map { it.line }
+        /** Lignes en plus des badges montrés. */
+        val more: Int get() = cuts.size - badges.size
+        val isGroup: Boolean get() = cuts.size > 1
+        /** Même image pour les mêmes badges et le même signe. */
+        val imageKey: String get() = (listOf(sign.name) + badges + more.toString()).joinToString("_")
+        /** Identité du repère, pour ne redessiner que ce qui change. */
+        val key: String get() = "${cuts.joinToString(",") { it.cut.id }}|$imageKey|${(position.latitude * 1e5).toLong()}|${(position.longitude * 1e5).toLong()}"
+    }
+
+    /**
+     * Repères des coupures [placed] pour une carte à [metersPerPoint] mètres par point d'écran, limités à
+     * [visible] (une région un peu plus grande que l'écran, pour ne pas voir les bords se remplir).
+     *
+     * Sur chaque tracé, un repère au milieu, puis de part et d'autre tous les [MARKER_SPACING_POINTS] à
+     * [MARKER_SPACING_POINTS] × 2 points selon le zoom : l'écart en mètres ne change qu'à chaque doublement
+     * de l'échelle, et les repères d'un zoom restent tous au zoom suivant, où d'autres viennent s'intercaler.
+     * Les deux sens d'un même tronçon n'ont qu'une série de repères. Des arrêts seuls fermés n'ont qu'un repère,
+     * au premier de ces arrêts qu'on voit. Les repères qui se chevauchent à l'écran se regroupent.
+     */
+    fun markers(placed: List<PlacedCut>, metersPerPoint: Double, visible: GeoRegion?): List<CutMarker> {
+        if (metersPerPoint <= 0 || !metersPerPoint.isFinite()) return emptyList()
+        val step = 2.0.pow(ceil(log2(metersPerPoint)))
+        val spacing = MARKER_SPACING_POINTS * step
+        val margin = MARKER_END_MARGIN_POINTS * step
+        val sameLine = spacing * 0.55
+        val candidates = mutableListOf<Pair<LatLng, MapCut>>()
+        val byLine = mutableMapOf<String, MutableList<LatLng>>()
+        for (cut in placed.sortedWith(compareBy({ it.mapCut.sign }, { it.mapCut.line }, { it.mapCut.cut.id }))) {
+            val kept = byLine.getOrPut(cut.mapCut.line.uppercase()) { mutableListOf() }
+            val firstClosedStop = cut.closedStops.firstOrNull { visible == null || visible.contains(it) }
+            val points = cut.traces.flatMap { along(it, spacing, margin) } + listOfNotNull(firstClosedStop)
+            for (point in points) {
+                if (visible != null && !visible.contains(point)) continue
+                if (kept.any { fastDistance2D(it, point) < sameLine }) continue
+                kept += point
+                candidates += point to cut.mapCut
+            }
+        }
+        return group(candidates, MARKER_GROUP_POINTS * metersPerPoint)
+    }
+
+    /** Regroupe les repères à moins de [radius] mètres l'un de l'autre, au centre du groupe. */
+    private fun group(candidates: List<Pair<LatLng, MapCut>>, radius: Double): List<CutMarker> {
+        val groups = mutableListOf<MutableList<Pair<LatLng, MapCut>>>()
+        for (candidate in candidates) {
+            val near = groups.firstOrNull { g -> g.any { fastDistance2D(it.first, candidate.first) < radius } }
+            if (near != null) near += candidate else groups += mutableListOf(candidate)
+        }
+        return groups.map { members ->
+            val center = LatLng(members.sumOf { it.first.latitude } / members.size, members.sumOf { it.first.longitude } / members.size)
+            val cuts = members.map { it.second }
+                .sortedWith(compareBy({ it.sign }, { TransportMode.detectFromLine(it.line).sortOrder }, { it.line.length }, { it.line }))
+                .distinctBy { it.line.uppercase() }
+            CutMarker(center, cuts)
+        }
+    }
+
+    /** Points d'un tracé au milieu, puis tous les [spacing] mètres de part et d'autre, jamais à moins de [margin] des bouts. */
+    private fun along(points: List<LatLng>, spacing: Double, margin: Double): List<LatLng> {
+        val cumulative = DoubleArray(points.size)
+        for (i in 1 until points.size) cumulative[i] = cumulative[i - 1] + fastDistance2D(points[i - 1], points[i])
+        val total = cumulative.last()
+        if (total <= 0) return listOf(points.first())
+        val half = total / 2
+        val offsets = mutableListOf(half)
+        var k = 1
+        while (k * spacing <= half - margin) {
+            offsets += half - k * spacing
+            offsets += half + k * spacing
+            k++
+        }
+        return offsets.map { pointAt(points, cumulative, it) }
+    }
+
+    private fun pointAt(points: List<LatLng>, cumulative: DoubleArray, distance: Double): LatLng {
+        val i = (1 until points.size).firstOrNull { cumulative[it] >= distance } ?: return points.last()
+        val step = cumulative[i] - cumulative[i - 1]
+        if (step <= 0) return points[i]
+        val f = (distance - cumulative[i - 1]) / step
+        val a = points[i - 1]; val b = points[i]
+        return LatLng(a.latitude + (b.latitude - a.latitude) * f, a.longitude + (b.longitude - a.longitude) * f)
+    }
+
+    /** Une ligne d'un repère groupé, dans la feuille qui s'ouvre quand on le touche. */
+    data class MarkerRow(val cut: NetworkCut, val sign: Sign, val title: String, val text: String)
+
+    /** Titre de la feuille d'un repère groupé : « 3 lignes coupées ici », « 2 lignes perturbées ici ». */
+    fun markerTitle(marker: CutMarker): String =
+        "${marker.cuts.size} lignes ${if (marker.cuts.all { it.sign == Sign.STOPPED }) "coupées" else "perturbées"} ici"
+
+    /** Lignes d'un repère groupé : « Bus C9 », « Ne circule pas entre X et Y, jusqu'à 20 h. » */
+    fun markerRows(marker: CutMarker, nowEpoch: Long): List<MarkerRow> = marker.cuts.map { mapCut ->
+        MarkerRow(mapCut.cut, mapCut.sign, lineName(mapCut.line), cutSentence(mapCut.cut, nowEpoch))
+    }
+
+    /** Cause commune aux lignes d'un repère groupé, telle que TCL l'écrit ; null si elles n'en ont pas une seule. */
+    fun markerCause(marker: CutMarker): String? =
+        marker.cuts.map { cause(it.cut) }.distinctBy { it?.let(DirectionMatching::normalize) }.singleOrNull()
+
+    /**
+     * Ce que la coupure fait à sa ligne, sans nommer la ligne : « Ne circule pas de X à Y, jusqu'à 20 h. »,
+     * « Ce soir, dès 21 h 20, ne circulera pas de X à Y. ». Sert aux repères groupés et à « Mes lignes ».
+     */
+    fun cutSentence(cut: NetworkCut, nowEpoch: Long): String {
+        val shape = shape(cut)
+        val timing = timing(cut, nowEpoch)
+        val text = when {
+            timing == null -> capitalize(shape.short)
+            timing.phase != Phase.NOW -> "${capitalize(whenText(remainingWindows(cut, nowEpoch), timing, nowEpoch))}, ${shape.future}"
+            cut.partialTimes -> "${capitalize(shape.present)} à certaines heures, ${untilText(timing.window.end, nowEpoch)}"
+            else -> "${capitalize(shape.present)}, ${untilText(timing.window.end, nowEpoch)}"
+        }
+        return "$text."
+    }
 
     // ── Arrêts ───────────────────────────────────────────────────────────────
 
@@ -227,7 +392,9 @@ object NetworkCuts {
         val note: String?,
         /** Schéma de la ligne, vide quand seuls des arrêts sont fermés. */
         val diagram: List<DiagramStop>,
-        /** Pastille d'état de la fiche quand la coupure est en cours : « Ne circule pas », « En partie coupé ». */
+        /** Le même signe que sur la carte. */
+        val sign: Sign,
+        /** Titre du bloc quand la coupure est en cours : « Ne circule pas », « En partie coupé », « Perturbé ». */
         val status: String?
     )
 
@@ -243,6 +410,7 @@ object NetworkCuts {
     }
 
     private fun lineBlock(cut: NetworkCut, timing: Timing, nowEpoch: Long, runningNow: Boolean): LineBlock {
+        val sign = sign(cut, timing)
         val subject = subject(cut)
         val shape = shape(cut)
         val window = timing.window
@@ -263,7 +431,8 @@ object NetworkCuts {
             detail = detail,
             note = if (cut.conflictingDates) "Le titre de l'alerte de TCL cite d'autres jours que ses dates officielles, qui sont celles indiquées ici." else null,
             diagram = diagram(cut),
-            status = if (timing.phase == Phase.NOW && !cut.partialTimes && cut.placed) (if (cut.wholeLine) "Ne circule pas" else "En partie coupé") else null
+            sign = sign,
+            status = if (timing.phase == Phase.NOW) status(cut, sign) else null
         )
     }
 
@@ -276,58 +445,175 @@ object NetworkCuts {
     private fun whenTitle(cut: NetworkCut, timing: Timing, nowEpoch: Long): String =
         capitalize(whenText(remainingWindows(cut, nowEpoch), timing, nowEpoch))
 
-    // ── Feuille Trafic : coupures annoncées ──────────────────────────────────
-
-    data class UpcomingRow(val cut: NetworkCut, val title: String, val subtitle: String)
-    data class UpcomingGroup(val title: String, val rows: List<UpcomingRow>)
+    // ── Lignes et horaires : coupures annoncées ──────────────────────────────
 
     /**
-     * Ce que TCL a déjà publié pour plus tard, regroupé par jours. Ce qui est coupé en ce moment n'y est
-     * pas : c'est sur la carte. Une coupure de plusieurs jours n'est listée qu'une fois, à son premier jour.
+     * Une carte de la page « Coupures annoncées » : une ou plusieurs lignes coupées au même moment pour
+     * la même cause (une manifestation, des travaux), regroupées comme TCL les annonce.
      */
-    fun upcoming(file: NetworkCutsFile?, nowEpoch: Long): List<UpcomingGroup> {
+    data class UpcomingCard(
+        val cuts: List<NetworkCut>,
+        /** Lignes de la carte, sans doublon, dans l'ordre du réseau. */
+        val lines: List<String>,
+        /** Une des lignes suivies est touchée. */
+        val mine: Boolean,
+        /** « Dès 21 h 20 », « De 20 h à 6 h », « Toute la journée », « Du vendredi 4 au lundi 7 décembre inclus ». */
+        val time: String,
+        /** Ce qui ne roulera pas, quand la carte n'a qu'une ligne : « Le métro D ne circulera pas de X à Y. » */
+        val detail: String?,
+        /** La cause telle que TCL l'écrit : « Une manifestation aura lieu à Lyon 3eme et 7eme. » */
+        val cause: String?
+    )
+
+    data class UpcomingDay(
+        /** Puce du jour : « Ce soir », « Aujourd'hui », « Demain », « Jeudi 3 ». */
+        val label: String,
+        /** « Jeudi 3 décembre ». */
+        val title: String,
+        /** Une des lignes suivies est touchée ce jour-là. */
+        val mine: Boolean,
+        /** Les lignes suivies d'abord, puis par heure de début. */
+        val cards: List<UpcomingCard>
+    )
+
+    /** Jours couverts par la page « Coupures annoncées », aujourd'hui compris. */
+    private const val UPCOMING_DAYS = 21
+    private const val DAY_SECONDS = 86_400L
+
+    /**
+     * Ce que TCL a déjà publié pour plus tard, jour par jour. Ce qui est coupé en ce moment n'y est pas :
+     * c'est sur la carte. Une coupure de plusieurs jours paraît à chacun de ses jours ; une coupure de nuit
+     * (« de 20 h à 6 h ») au jour où elle commence. [followed] : les lignes suivies, mises en avant.
+     */
+    fun upcomingDays(file: NetworkCutsFile?, followed: List<String>, nowEpoch: Long): List<UpcomingDay> {
         if (file == null || !isFresh(file, nowEpoch)) return emptyList()
-        val rows = all(file).mapNotNull { cut ->
-            val timing = timing(cut, nowEpoch)?.takeIf { it.phase != Phase.NOW } ?: return@mapNotNull null
-            val windows = remainingWindows(cut, nowEpoch)
-            Triple(groupTitle(windows, nowEpoch), timing.window.start, UpcomingRow(cut, capitalize(shape(cut).short), rowSubtitle(windows, cut, nowEpoch)))
+        val today = serviceDate(nowEpoch)
+        val horizon = today.plus(UPCOMING_DAYS - 1, DateTimeUnit.DAY)
+        val mine = followed.map { it.uppercase() }.toSet()
+        data class Entry(val day: LocalDate, val cut: NetworkCut, val window: CutWindow, val time: String)
+        val entries = all(file).flatMap { cut ->
+            cut.epochWindows.filter { it.start > nowEpoch }.flatMap { window ->
+                val time = windowTime(cut, window, nowEpoch)
+                windowDays(window, horizon).map { Entry(it, cut, window, time) }
+            }
         }
-        return rows.groupBy { it.first }
-            .map { (title, entries) -> entries.minOf { it.second } to UpcomingGroup(title, entries.sortedWith(compareBy({ TransportMode.detectFromLine(it.third.cut.ligne).sortOrder }, { it.third.cut.ligne })).map { it.third }) }
-            .sortedBy { it.first }
-            .map { it.second }
+        return entries.groupBy { it.day }.toList().sortedBy { it.first }.map { (day, dayEntries) ->
+            val cards = dayEntries
+                .groupBy { "${cause(it.cut)?.let(DirectionMatching::normalize) ?: "ligne ${it.cut.ligne.uppercase()}"}|${it.time}" }
+                .values.map { group ->
+                    val cuts = group.map { it.cut }.distinctBy { it.id }
+                    val lines = LinesHub.sortLines(cuts.map { it.ligne }.distinctBy { it.uppercase() })
+                    val first = cuts.first()
+                    UpcomingCard(
+                        cuts = cuts,
+                        lines = lines,
+                        mine = lines.any { it.uppercase() in mine },
+                        time = group.first().time,
+                        detail = if (lines.size == 1) "${subject(first)} ${shape(first).future}." else null,
+                        cause = cause(first)
+                    ) to group.minOf { it.window.start }
+                }
+                .sortedWith(compareBy({ !it.first.mine }, { it.second }))
+                .map { it.first }
+            val evening = dayEntries.all { local(it.window.start).hour >= 18 || local(it.window.start).hour < SERVICE_END_HOUR }
+            val label = when (day) {
+                today -> if (evening) "Ce soir" else "Aujourd'hui"
+                today.plus(1, DateTimeUnit.DAY) -> "Demain"
+                else -> capitalize("${WEEKDAYS[day.dayOfWeek.isoDayNumber - 1]} ${dayNumber(day)}")
+            }
+            UpcomingDay(label, capitalize("${WEEKDAYS[day.dayOfWeek.isoDayNumber - 1]} ${dayMonth(day)}"), cards.any { it.mine }, cards)
+        }
     }
 
-    private fun groupTitle(windows: List<CutWindow>, nowEpoch: Long): String {
-        val first = windows.first()
-        if (spansDays(first)) return "À partir ${dayPhrase(serviceDate(first.start), nowEpoch, withDe = true)}"
-        return capitalize(dayList(windows.map { serviceDate(it.start) }.distinct(), nowEpoch))
+    /** Sous-titre de la rangée « Coupures annoncées » : « Ce soir et les jours suivants, dont 1 sur vos lignes ». */
+    fun upcomingSummary(days: List<UpcomingDay>): String? {
+        val first = days.firstOrNull() ?: return null
+        val start = if (days.size > 1) "${first.label} et les jours suivants" else first.label
+        val mine = days.flatMap { day -> day.cards.filter { it.mine }.flatMap { it.cuts } }.distinctBy { it.id }.size
+        return if (mine > 0) "$start, dont $mine sur vos lignes" else start
     }
 
-    private fun rowSubtitle(windows: List<CutWindow>, cut: NetworkCut, nowEpoch: Long): String {
-        val first = windows.first()
-        if (cut.partialTimes) return "À certaines heures, ${untilText(windows.last().end, nowEpoch)}"
-        val from = if (startsWithService(first.start)) "Toute la journée" else "Dès ${hour(first.start)}"
-        return when {
-            spansDays(first) -> "$from, ${untilText(first.end, nowEpoch)}"
-            first.end != null && !endsWithService(first.end) -> if (startsWithService(first.start)) "Jusqu'à ${hour(first.end)}" else "De ${hour(first.start)} à ${hour(first.end)}"
-            else -> from
+    /** Jours de service où la fenêtre s'applique, jusqu'à [horizon] : un seul pour une coupure de moins de 24 heures. */
+    private fun windowDays(window: CutWindow, horizon: LocalDate): List<LocalDate> {
+        val first = serviceDate(window.start)
+        val end = window.end
+        val last = if (end != null && end - window.start < DAY_SECONDS) first else end?.let { minOf(serviceDate(it - 1), horizon) } ?: horizon
+        val days = mutableListOf<LocalDate>()
+        var day = first
+        while (day <= last && day <= horizon) {
+            days += day
+            day = day.plus(1, DateTimeUnit.DAY)
         }
+        return days
+    }
+
+    /** Heure d'une fenêtre sur la page « Coupures annoncées ». */
+    private fun windowTime(cut: NetworkCut, window: CutWindow, nowEpoch: Long): String {
+        if (cut.partialTimes) return "À certaines heures"
+        val end = window.end
+        val fromService = startsWithService(window.start)
+        if (end != null && end - window.start < DAY_SECONDS) {
+            val toService = endsWithService(end)
+            return when {
+                fromService && toService -> "Toute la journée"
+                fromService -> "Jusqu'à ${hour(end)}"
+                toService -> "Dès ${hour(window.start)}"
+                else -> "De ${hour(window.start)} à ${hour(end)}"
+            }
+        }
+        val startDay = serviceDate(window.start)
+        val startHour = if (fromService) "" else " à ${hour(window.start)}"
+        if (end == null) return "À partir ${dayPhrase(startDay, nowEpoch, withDe = true, tomorrowByName = false)}$startHour, sans date de fin annoncée"
+        val endDay = serviceDate(end - 1)
+        val from = "Du ${dayPhrase(startDay, nowEpoch, withMonth = endDay.monthNumber != startDay.monthNumber, tomorrowByName = false)}$startHour"
+        return "$from au ${dayPhrase(endDay, nowEpoch, tomorrowByName = false)}${if (endsWithService(end)) " inclus" else " à ${hour(end)}"}"
+    }
+
+    // ── Cause ────────────────────────────────────────────────────────────────
+
+    /** Débuts des phrases où TCL dit pourquoi : la même phrase revient dans les alertes de toutes les lignes d'un évènement. */
+    private val CAUSE_STARTS = listOf(
+        "une manifestation", "un événement", "un évènement", "des travaux", "une panne", "un stationnement",
+        "un accident", "un incident", "une rue est fermée", "une intervention", "un marché", "une fête", "un spectacle"
+    )
+    private val BECAUSE = Regex("^en raison (?:de la |de l'|de l’|du |des |de |d'|d’)([^,.]+)", RegexOption.IGNORE_CASE)
+
+    /** La cause d'une coupure telle que TCL l'écrit (« Des travaux sont en cours rue Baraban. »), ou null. */
+    fun cause(cut: NetworkCut): String? {
+        val sentences = Regex("[^.!?]+[.!?]*").findAll(cut.message).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
+        sentences.firstOrNull { sentence -> CAUSE_STARTS.any { sentence.lowercase().startsWith(it) } }
+            ?.let { return it.trimEnd('.', ' ') + "." }
+        return sentences.firstNotNullOfOrNull { BECAUSE.find(it)?.groupValues?.get(1)?.trim() }?.let { "${capitalize(it)}." }
     }
 
     // ── Phrases ──────────────────────────────────────────────────────────────
 
     /** « Le métro B », « Le tram T3 », « Le bus 38 ». */
     fun subject(cut: NetworkCut): String {
-        val noun = when {
-            cut.ligne.equals("RX", ignoreCase = true) -> return "Le Rhônexpress"
-            cut.mode == "metro" && cut.ligne.uppercase().startsWith("F") -> "funiculaire"
-            cut.mode == "metro" -> "métro"
-            cut.mode == "tram" -> "tram"
-            cut.mode == "trambus" -> "trambus"
-            else -> "bus"
+        val name = lineName(cut.ligne)
+        return when {
+            cut.ligne.equals("RX", ignoreCase = true) -> "Le $name"
+            name.startsWith("Navette") -> "La ${name.replaceFirstChar { it.lowercase() }}"
+            else -> "Le ${name.replaceFirstChar { it.lowercase() }}"
         }
-        return "Le $noun ${cut.ligne}"
+    }
+
+    /** Nom d'une ligne pour un titre : « Métro C », « Tram T3 », « Trambus TB11 », « Bus C9 », « Rhônexpress ». */
+    fun lineName(line: String): String {
+        val upper = line.uppercase()
+        if (upper == "RX") return "Rhônexpress"
+        val noun = when {
+            upper.startsWith("TB") -> "Trambus"
+            upper.length >= 2 && upper[0] == 'T' && upper.drop(1).all { it.isDigit() } -> "Tram"
+            else -> when (TransportMode.detectFromLine(line)) {
+                TransportMode.METRO -> "Métro"
+                TransportMode.FUNICULAR -> "Funiculaire"
+                TransportMode.TRAMWAY -> "Tram"
+                TransportMode.NAVIGONE -> "Navette"
+                TransportMode.BUS_C, TransportMode.BUS -> "Bus"
+            }
+        }
+        return "$noun $line"
     }
 
     private data class Shape(val present: String, val future: String, val short: String)

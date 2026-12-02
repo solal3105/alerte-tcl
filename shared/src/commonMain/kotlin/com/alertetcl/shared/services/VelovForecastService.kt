@@ -9,7 +9,10 @@ import com.alertetcl.shared.models.VelovForecastMarkers
 import com.alertetcl.shared.models.VelovForecastModel
 import com.alertetcl.shared.models.VelovForecastReceipt
 import com.alertetcl.shared.models.VelovForecastSheet
+import com.alertetcl.shared.models.VelovPlace
 import com.alertetcl.shared.models.VelovStation
+import com.alertetcl.shared.models.VelovTripPlan
+import com.alertetcl.shared.models.VelovTripPlanner
 import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
@@ -115,6 +118,26 @@ class VelovForecastService {
     suspend fun markers(stations: List<VelovStation>, originEpochMs: Long, step: Int, filter: VelovFilter): List<VelovForecastMarker>? = withContext(Dispatchers.Default) {
         val markers = current().usableMarkers(originEpochMs) ?: return@withContext emptyList()
         markers.at(stations, originEpochMs, step, filter)
+    }
+
+    /**
+     * Le trajet de [from] à [to] ([VelovTripPlanner]) pour un départ à l'échéance [step] : les stations sont
+     * jugées sur la prévision quand il y en a une, sur le compte du moment sinon. [bikes] dit quels vélos
+     * chercher au départ ; [departureId] et [arrivalId], les stations choisies à la main dans la fiche du
+     * trajet ou sur la carte.
+     */
+    @Throws(Exception::class)
+    suspend fun trip(
+        from: VelovPlace,
+        to: VelovPlace,
+        stations: List<VelovStation>,
+        originEpochMs: Long,
+        step: Int,
+        bikes: VelovFilter,
+        departureId: Int?,
+        arrivalId: Int?
+    ): VelovTripPlan = withContext(Dispatchers.Default) {
+        VelovTripPlanner(current().usableModel(originEpochMs), stations, originEpochMs).plan(from, to, step, bikes, departureId, arrivalId)
     }
 
     /** Le modèle gardé, en demandant au passage sa mise à jour si c'est le moment. */
