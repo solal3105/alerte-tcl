@@ -249,27 +249,31 @@ trambus 49xx, des trolleybus et des bus articulés, à compléter quand TCL reç
 d'après l'index des fiches horaires ; `VehicleDrawing` porte l'échelle commune et les places. `VehicleType.TROLLEY`, reçu
 pour les lignes TB, désigne le trambus : les vrais trolleybus (C1, C2, C13, C14, C18) arrivent en `BUS`. Vues :
 `VehicleIllustration` et `VehicleProfile` sur les deux plateformes, règles dans `DESIGN.md` (« Dessins des
-véhicules »). Les images sont exportées des modèles 3D, qui ne sont pas dans ce dépôt : ne pas les retoucher à la main.
+véhicules »). Les images et les modèles sont exportés d'un atelier 3D qui n'est pas dans ce dépôt : ne pas les retoucher
+à la main.
 
-### Écran d'intro
+### Véhicules en 3D
 
-Les nouveautés sont présentées au premier lancement et une fois après chaque mise à jour qui change
-`Intro.REVISION` (module partagé : illustration, titre, texte et exemples de chaque page, libellé du
-bouton selon l'endroit d'où l'intro a été ouverte, règle d'affichage, testés). `IntroView.swift` sur iOS,
-`IntroScreen.kt` sur Android ; la page des widgets n'existe que sur iOS, où elle rend trois widgets
-réels avec les vues de l'extension. Les captures qui illustrent les pages sont celles du site
-(`website/assets/v13-*.jpg`), copiées dans les assets des deux applications, sauf les trois pages de la
-prévision Vélo'v (révision 2) : des animations dessinées par chaque plateforme avec les vraies briques de
-la fiche et de la carte, nourries par la démonstration `VelovForecastDemo` (module partagé, testée ;
-`IntroVelovForecastViews.swift`, `IntroVelovForecastViews.kt`), règles dans `DESIGN.md`. La révision vue est
-gardée par chaque plateforme : après une mise à jour, `Intro.pages(includeWidgets, seenRevision)` ne
-rend que les pages ajoutées depuis (chaque page porte sa révision), la première tenant lieu d'annonce ;
-les pages de la prévision attendent qu'un modèle soit sur le téléphone (`forecastAvailable`, lu au
-lancement, révision enregistrée `Intro.reachedRevision`), pour qu'une version publiée avant le premier
-modèle ne présente pas une fonction absente ; l'écran reste
-consultable en entier depuis l'onglet Info (`NEVER_SEEN`). Changer les textes
-d'une version se fait dans le module partagé, jamais dans les vues, et augmenter la révision suffit
-à faire reparaître l'intro.
+Le moteur est écrit dans le module partagé (`vehicle3d/`, testé), sans bibliothèque : `Model3D` lit un modèle
+(`modeles3d/<clé>.l3d`), `Actor` et `Gestures` le font bouger, `LiveVehicle` rend à chaque instant une `Frame` (les réglages
+de l'image) et `VehicleShader` donne aux deux plateformes le même programme de dessin, écrit une fois pour OpenGL ES 3 et
+Metal. Chaque plateforme ne fait que peindre : `VehicleRenderer` (Metal sur iOS, OpenGL ES sur Android) sur une file à elle
+(`VehicleStage`), dans une toile transparente (`VehicleCanvas`). Trois véhicules : `SheetVehicle` dans la fiche d'un véhicule
+(`LiveVehicleView`), `WelcomeVehicle` dans l'accueil, `MascotVehicle` dans les écrans vides (`Mascot` : recherche sans
+résultat, données absentes, nuit). La 3D reste rare (demande de Solal du 24 décembre 2026) : ne pas en ajouter ailleurs sans
+son accord.
+
+### Accueil
+
+Refait le 24 décembre 2026. Un nouveau venu choisit ses lignes et dit s'il donne sa position ; qui avait déjà l'application
+voit une seule page après une mise à jour qui change `Intro.REVISION`. Tout ce qui s'écrit est dans `Intro` (`IntroStep`),
+tout ce qui avance dans `IntroProgress`, tout ce qui bouge dans `WelcomeStage`, `WelcomeCast` et `IconBackdrop` (module partagé,
+testés) ; les vues (`IntroView.swift`, `IntroScene.swift`, `IntroCard.swift`, `ui/intro/`) ne font que dessiner, règles dans
+`DESIGN.md` (« Accueil »). Pour annoncer une nouvelle version : changer le texte de `IntroStep.NEWS` et augmenter la révision.
+Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les notifications ne sont demandées qu'à ce moment-là et
+sur la cloche d'une ligne, la position sur son écran et sur le bouton de recentrage. La carte et la prévision Vélo'v (un
+modèle de plusieurs Mo) se chargent sous le dernier écran (`onLastStep`), jamais avant : elles ralentiraient la scène. Seule la
+liste des lignes est demandée dès l'ouverture, pour être là quand on y arrive.
 
 ### Fiches horaires théoriques (GTFS)
 

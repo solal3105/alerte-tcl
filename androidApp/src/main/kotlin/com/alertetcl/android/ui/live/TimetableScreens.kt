@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import com.alertetcl.android.ui.vehicle3d.NothingFound
 import kotlinx.coroutines.delay
 import com.alertetcl.shared.services.TransitStopService
 import com.alertetcl.shared.models.TimetableLive
@@ -302,7 +303,7 @@ private fun StopsScreen(line: String, direction: TimetableDirectionSummary, onSe
                             Chevron()
                         }
                     }
-                    if (indexes.isEmpty()) item { EmptyText("Aucun arrêt ne correspond à cette recherche.") }
+                    if (indexes.isEmpty()) item { NothingFound("Aucun arrêt ne correspond à cette recherche.") }
                 }
             },
             onFailure = { UnavailableBox("Impossible de charger la fiche de la ligne $line pour le moment.") { attempt++ } }

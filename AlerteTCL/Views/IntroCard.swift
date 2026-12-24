@@ -71,9 +71,9 @@ struct IntroLines: View {
                 grid(network)
             } else if hasFailed {
                 VStack(spacing: 12) {
-                    Text("La liste des lignes n'a pas pu être chargée.")
+                    Text(Intro.shared.LINES_UNAVAILABLE)
                         .multilineTextAlignment(.center)
-                    Button("Réessayer") { attempt += 1 }
+                    Button(DataOutage.companion.RETRY) { attempt += 1 }
                         .fontWeight(.semibold)
                         .tint(Color.appAccent)
                 }

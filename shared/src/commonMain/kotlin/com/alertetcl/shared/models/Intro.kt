@@ -54,6 +54,9 @@ object Intro {
     /** Révision enregistrée tant que l'accueil n'a jamais été vu. */
     const val NEVER_SEEN = 0
 
+    /** À la place des lignes, sans réseau ; on peut réessayer ou choisir plus tard. */
+    const val LINES_UNAVAILABLE = "La liste des lignes n'a pas pu être chargée."
+
     /**
      * Les écrans à montrer au lancement, dans l'ordre ; aucun si [seenRevision] est la dernière. [asksPosition] est faux
      * quand la personne a déjà répondu au téléphone sur sa position.

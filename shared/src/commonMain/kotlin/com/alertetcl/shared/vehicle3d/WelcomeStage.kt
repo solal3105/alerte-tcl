@@ -107,7 +107,7 @@ class WelcomeStage(step: IntroStep, area: StageArea, startsInIcon: Boolean, inte
             val target = Vec3(0.0, 0.0, TALLEST / 2)
             fun camera(scale: Double, x: Double, y: Double) = when (step) {
                 IntroStep.WELCOME, IntroStep.NEWS -> Camera3D(-26.0, 7.0, 6.0, target, minOf(scale, 180.0), x, y)
-                IntroStep.LINES -> Camera3D(SheetVehicle.THREE_QUARTERS, 13.0, 26.0, target, minOf(scale, 110.0), x, y)
+                IntroStep.LINES -> Camera3D(LiveVehicle.THREE_QUARTERS, 13.0, 26.0, target, minOf(scale, 110.0), x, y)
                 IntroStep.POSITION -> Camera3D(-24.0, 8.0, 7.5, target, minOf(scale, 150.0), x, y)
             }
             val whole = camera(1.0, 0.0, 0.0)

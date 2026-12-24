@@ -7,12 +7,7 @@ import UIKit
 ///
 /// L'image se peint d'abord sur une toile à quatre points par pixel, puis se réduit et passe à l'écran, l'opacité comprise.
 final class VehicleRenderer {
-    private let device: MTLDevice
-    private let queue: MTLCommandQueue
-    private let layer: CAMetalLayer
-    /// Les réglages de chaque `DrawState`, dans leur ordre.
-    private let settings: [Settings]
-    private let finish: MTLRenderPipelineState
+    private let workshop: Workshop
     private let model: Geometry
     private let lids: Geometry
     private var mouth: Geometry
@@ -21,21 +16,9 @@ final class VehicleRenderer {
     private let images: [ModelImage: MTLTexture]
     private var canvas: Canvas?
 
-    init(model source: Model3D, mouthIndices: KotlinByteArray, layer: CAMetalLayer) throws {
-        guard let device = layer.device, let queue = device.makeCommandQueue() else { throw Failure.device }
-        self.device = device
-        self.queue = queue
-        self.layer = layer
-        let library = try device.makeLibrary(source: VehicleShader.shared.metal, options: nil)
-        let solid = try Self.pipeline(library, "vehicle", on: device)
-        let hidden = try Self.pipeline(library, "vehicle", on: device, writesColor: false)
-        let blended = try Self.pipeline(library, "vehicle", on: device, isBlended: true)
-        let shadow = try Self.pipeline(library, "shadow", on: device, isBlended: true)
-        settings = try DrawState.entries.map { state in
-            let pipeline = state == .shadow ? shadow : state.isBlended ? blended : state.writesColor ? solid : hidden
-            return try Settings(state: state, pipeline: pipeline, device: device)
-        }
-        finish = try Self.pipeline(library, "finish", on: device, isForScreen: true)
+    init(model source: Model3D, mouthIndices: KotlinByteArray) throws {
+        workshop = try Workshop.shared.get()
+        let (device, queue) = (workshop.device, workshop.queue)
         model = try Geometry(vertices: source.vertices, indices: source.indices, device: device)
         lids = try Geometry(vertices: LidMesh.shared.vertices, indices: LidMesh.shared.indices, device: device)
         mouth = try Geometry(vertices: nil, indices: mouthIndices, device: device)
@@ -48,11 +31,45 @@ final class VehicleRenderer {
         self.images = images
     }
 
-    /// Peint l'image et l'envoie à l'écran. Rend `false` si l'écran n'en prend pas ; sinon `onShown` est appelé, sur
+    /// Peint l'image et l'envoie à l'écran de `layer`. Rend `false` s'il n'en prend pas ; sinon `onShown` est appelé, sur
     /// l'interface, quand elle est prête.
-    func draw(_ frame: Frame, width: Int, height: Int, onShown: (() -> Void)?) throws -> Bool {
+    func draw(_ frame: Frame, width: Int, height: Int, on layer: CAMetalLayer, onShown: (() -> Void)?) throws -> Bool {
+        let (commands, canvas) = try paint(frame, width: width, height: height)
+        guard let drawable = layer.nextDrawable() else { return false }
+        try finish(canvas, into: drawable.texture, with: commands)
+        commands.present(drawable)
+        if let onShown { commands.addCompletedHandler { _ in DispatchQueue.main.async(execute: onShown) } }
+        commands.commit()
+        return true
+    }
+
+    /// Peint l'image pour la garder, comme une photo.
+    func picture(_ frame: Frame, side: Int) throws -> CGImage {
+        let (commands, canvas) = try paint(frame, width: side, height: side)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.screenFormat, width: side, height: side, mipmapped: false)
+        descriptor.usage = .renderTarget
+        guard let texture = workshop.device.makeTexture(descriptor: descriptor) else { throw Failure.memory }
+        try finish(canvas, into: texture, with: commands)
+        commands.commit()
+        commands.waitUntilCompleted()
+        guard commands.status == .completed else { throw Failure.device }
+        var pixels = Data(count: side * side * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let start = bytes.baseAddress else { return }
+            texture.getBytes(start, bytesPerRow: side * 4, from: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0)
+        }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let source = CGDataProvider(data: pixels as CFData), let picture = CGImage(
+            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            provider: source, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        ) else { throw Failure.image }
+        return picture
+    }
+
+    private func paint(_ frame: Frame, width: Int, height: Int) throws -> (MTLCommandBuffer, Canvas) {
         let canvas = try canvas(width: width, height: height)
-        guard let uniforms = device.makeBuffer(MetalData.shared.uniforms(frame: frame)), let commands = queue.makeCommandBuffer() else {
+        let device = workshop.device
+        guard let uniforms = device.makeBuffer(MetalData.shared.uniforms(frame: frame)), let commands = workshop.queue.makeCommandBuffer() else {
             throw Failure.memory
         }
         if frame.mouthVersion != mouthVersion {
@@ -67,20 +84,18 @@ final class VehicleRenderer {
         drawVehicle(frame, with: painting)
         drawShadow(frame, with: painting)
         painting.endEncoding()
+        return (commands, canvas)
+    }
 
-        guard let drawable = layer.nextDrawable() else { return false }
+    private func finish(_ canvas: Canvas, into texture: MTLTexture, with commands: MTLCommandBuffer) throws {
         let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .dontCare
         guard let finishing = commands.makeRenderCommandEncoder(descriptor: pass) else { throw Failure.memory }
-        finishing.setRenderPipelineState(finish)
+        finishing.setRenderPipelineState(workshop.finish)
         finishing.setFragmentTexture(canvas.image, index: 0)
         finishing.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         finishing.endEncoding()
-        commands.present(drawable)
-        if let onShown { commands.addCompletedHandler { _ in DispatchQueue.main.async(execute: onShown) } }
-        commands.commit()
-        return true
     }
 
     private func drawVehicle(_ frame: Frame, with encoder: MTLRenderCommandEncoder) {
@@ -90,7 +105,7 @@ final class VehicleRenderer {
         encoder.setFragmentTexture(images[.front], index: 2)
         for (rank, draw) in frame.draws.enumerated() {
             bindBlock(of: frame, rank: rank, with: encoder)
-            settings[Int(draw.state.ordinal)].apply(to: encoder)
+            workshop.settings[Int(draw.state.ordinal)].apply(to: encoder)
             encoder.setDepthBias(0, slopeScale: draw.depthOffset, clamp: 0)
             if let image = draw.image { encoder.setFragmentTexture(images[image], index: 2) }
             let geometry = draw.mesh == .model ? model : draw.mesh == .lids ? lids : mouth
@@ -104,7 +119,7 @@ final class VehicleRenderer {
 
     private func drawShadow(_ frame: Frame, with encoder: MTLRenderCommandEncoder) {
         bindBlock(of: frame, rank: frame.draws.count, with: encoder)
-        settings[Int(DrawState.shadow.ordinal)].apply(to: encoder)
+        workshop.settings[Int(DrawState.shadow.ordinal)].apply(to: encoder)
         encoder.setDepthBias(0, slopeScale: 0, clamp: 0)
         encoder.setFragmentTexture(images[.frontShadow], index: 0)
         encoder.setFragmentTexture(images[.rearShadow], index: 1)
@@ -119,7 +134,7 @@ final class VehicleRenderer {
 
     private func canvas(width: Int, height: Int) throws -> Canvas {
         if let canvas, canvas.image.width == width, canvas.image.height == height { return canvas }
-        let new = try Canvas(width: width, height: height, device: device)
+        let new = try Canvas(width: width, height: height, device: workshop.device)
         canvas = new
         return new
     }
@@ -128,10 +143,37 @@ final class VehicleRenderer {
 // MARK: - Ce que la carte graphique garde
 
 extension VehicleRenderer {
-    enum Failure: Error { case device, memory, image }
+    enum Failure: Error { case device, memory, image, model }
 
     private static let colorFormat = MTLPixelFormat.rgba8Unorm_srgb
     private static let depthFormat = MTLPixelFormat.depth32Float_stencil8
+    static let screenFormat = MTLPixelFormat.bgra8Unorm
+
+    /// Ce que la carte graphique prépare une fois pour tous les véhicules : ses programmes et leurs réglages.
+    private final class Workshop {
+        static let shared = Result { try Workshop() }
+        let device: MTLDevice
+        let queue: MTLCommandQueue
+        /// Les réglages de chaque `DrawState`, dans leur ordre.
+        let settings: [Settings]
+        let finish: MTLRenderPipelineState
+
+        private init() throws {
+            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw Failure.device }
+            self.device = device
+            self.queue = queue
+            let library = try device.makeLibrary(source: VehicleShader.shared.metal, options: nil)
+            let solid = try VehicleRenderer.pipeline(library, "vehicle", on: device)
+            let hidden = try VehicleRenderer.pipeline(library, "vehicle", on: device, writesColor: false)
+            let blended = try VehicleRenderer.pipeline(library, "vehicle", on: device, isBlended: true)
+            let shadow = try VehicleRenderer.pipeline(library, "shadow", on: device, isBlended: true)
+            settings = try DrawState.entries.map { state in
+                let pipeline = state == .shadow ? shadow : state.isBlended ? blended : state.writesColor ? solid : hidden
+                return try Settings(state: state, pipeline: pipeline, device: device)
+            }
+            finish = try VehicleRenderer.pipeline(library, "finish", on: device, isForScreen: true)
+        }
+    }
 
     /// La toile : ce qu'on y peint a quatre points par pixel, puis se réduit dans une image.
     private struct Canvas {
@@ -226,7 +268,7 @@ extension VehicleRenderer {
         descriptor.fragmentFunction = library.makeFunction(name: "\(name)Fragment")
         if name == "vehicle" { descriptor.vertexDescriptor = vertexLayout }
         guard let color = descriptor.colorAttachments[0] else { throw Failure.device }
-        color.pixelFormat = isForScreen ? .bgra8Unorm : colorFormat
+        color.pixelFormat = isForScreen ? screenFormat : colorFormat
         color.writeMask = writesColor ? .all : []
         color.isBlendingEnabled = isBlended
         color.destinationRGBBlendFactor = .oneMinusSourceAlpha

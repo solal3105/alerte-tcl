@@ -185,6 +185,9 @@ object LinesHub {
         val isEmpty: Boolean get() = stops.isEmpty() && lines.isEmpty()
     }
 
+    /** Ce qu'on lit quand la recherche ne trouve rien. Les guillemets restent collés à la saisie en fin de ligne. */
+    fun nothingFound(query: String): String = "Aucune ligne ni aucun arrêt ne correspond à «\u00A0${query.trim()}\u00A0»."
+
     /**
      * « Ligne, arrêt ou terminus » : les lignes dont le nom commence par la saisie ou dont un terminus la
      * contient, et les arrêts dont le nom la contient, sans tenir compte des accents ni de la ponctuation.

@@ -44,7 +44,7 @@ class FavoritesStore(private val context: Context) {
     val premiumActive: Flow<Boolean> =
         context.favStore.data.map { p -> p[KEY_PREMIUM] == "1" }
 
-    /** Révision de l'intro déjà vue (`Intro`, module partagé) : elle reparaît quand le contenu change. */
+    /** Révision de l'accueil déjà vue (`Intro`, module partagé) : il reparaît quand le contenu change. */
     val introSeenRevision: Flow<Int> =
         context.favStore.data.map { p -> p[KEY_INTRO_REVISION]?.toIntOrNull() ?: Intro.NEVER_SEEN }
 

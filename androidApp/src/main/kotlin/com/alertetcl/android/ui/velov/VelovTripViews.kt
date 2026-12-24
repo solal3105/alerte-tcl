@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.android.ui.vehicle3d.NothingFound
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.models.VelovFilter
@@ -135,6 +136,7 @@ fun VelovTripSearchSheet(trip: VelovTripViewModel, position: VelovPlace?, here: 
                     }
                 }
                 when {
+                    message == VelovTripSearch.NOTHING_FOUND -> item { NothingFound(message) }
                     message != null -> item {
                         Text(
                             message,

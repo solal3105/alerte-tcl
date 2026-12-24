@@ -115,8 +115,8 @@ private fun StagedVehicle(member: WelcomeCast.Member, stage: WelcomeStage, modif
         onGone()
     }
     LaunchedEffect(canvas) {
-        // Un téléphone qui ne sait pas dessiner la 3D passe quand même à la suite
-        withTimeoutOrNull(3_000) { snapshotFlow { canvas.isShown }.first { it } }
+        // L'icône attend un téléphone lent ; celui qui ne sait pas dessiner la 3D passe tout de suite à la suite
+        withTimeoutOrNull(8_000) { snapshotFlow { canvas.isShown || canvas.hasFailed }.first { it } }
         onReady()
     }
     Box(modifier.pointerInput(canvas) { detectTapGestures { canvas.act { it.touch() } } }) {

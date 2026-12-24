@@ -99,10 +99,10 @@ private struct StagedVehicle: View {
             .onChange(of: member.vehicle) { _, vehicle in
                 canvas.act { $0.follow(line: vehicle.line, destination: vehicle.destination) }
             }
-            .onChange(of: canvas.isShown) { _, _ in onReady() }
+            .onChange(of: canvas.isShown || canvas.hasFailed) { _, _ in onReady() }
             .task {
-                // Un téléphone qui ne sait pas dessiner la 3D passe quand même à la suite
-                try? await Task.sleep(for: .seconds(3))
+                // L'icône attend un téléphone lent ; celui qui ne sait pas dessiner la 3D passe tout de suite à la suite
+                try? await Task.sleep(for: .seconds(8))
                 if !Task.isCancelled { onReady() }
             }
             .task(id: member.isLeaving) {

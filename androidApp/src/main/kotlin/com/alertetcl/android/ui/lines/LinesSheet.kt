@@ -66,6 +66,7 @@ import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.cuts.CutMarkerPage
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.android.ui.vehicle3d.NothingFound
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCut
@@ -302,12 +303,7 @@ private fun LinesSearchResults(
     onStop: (String) -> Unit,
     onOpen: (LinesPage) -> Unit
 ) {
-    if (results.isEmpty) {
-        Text(
-            "Aucune ligne ni aucun arrêt ne correspond à « ${query.trim()} ».",
-            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)
-        )
-    }
+    if (results.isEmpty) NothingFound(LinesHub.nothingFound(query))
     if (results.stops.isNotEmpty()) {
         LinesSectionTitle("Arrêts")
         LinesGroup(results.stops) { stop ->

@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.lines.LineSquareBadge
 import com.alertetcl.android.ui.lines.linesFillColor
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.models.DataOutage
+import com.alertetcl.shared.models.Intro
 import com.alertetcl.shared.models.IntroStep
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.TimetableIndex
@@ -98,8 +100,8 @@ internal fun IntroLines(network: TimetableIndex?, hasFailed: Boolean, isFollowed
         if (network == null) item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (hasFailed) {
-                    Text("La liste des lignes n'a pas pu être chargée.", fontSize = 16.sp, textAlign = TextAlign.Center)
-                    TextButton(onRetry) { Text("Réessayer", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                    Text(Intro.LINES_UNAVAILABLE, fontSize = 16.sp, textAlign = TextAlign.Center)
+                    TextButton(onRetry) { Text(DataOutage.RETRY, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                 } else CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
             }
         }

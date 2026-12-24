@@ -18,9 +18,14 @@ import com.alertetcl.shared.vehicle3d.StageLight
  * La scène d'un véhicule en 3D : un fil à elle charge le modèle, l'anime et le peint au rythme de l'écran, sans jamais
  * faire attendre l'interface. Si le téléphone n'y arrive pas, rien ne s'affiche et le dessin fixe reste en place.
  *
- * @param open prépare le véhicule ; appelé sur le fil de la scène.
+ * @param open prépare le véhicule ; appelé sur le fil de la scène, comme [onFailure].
  */
-internal class VehicleStage<V : LiveVehicle>(private val surface: SurfaceTexture, private var light: StageLight, private val open: () -> Pair<Model3D, V>?) {
+internal class VehicleStage<V : LiveVehicle>(
+    private val surface: SurfaceTexture,
+    private var light: StageLight,
+    private val open: () -> Pair<Model3D, V>?,
+    private val onFailure: () -> Unit,
+) {
     private val thread = HandlerThread("vehicule-3d").apply { start() }
     private val handler = Handler(thread.looper)
     private var window: GlWindow? = null
@@ -44,7 +49,7 @@ internal class VehicleStage<V : LiveVehicle>(private val surface: SurfaceTexture
     init {
         handler.post {
             attempt {
-                val (model, live) = open() ?: return@attempt
+                val (model, live) = checkNotNull(open()) { "Son modèle manque" }
                 window = GlWindow(surface)
                 renderer = VehicleRenderer(model, live.mouthIndices)
                 vehicle = live
@@ -92,6 +97,7 @@ internal class VehicleStage<V : LiveVehicle>(private val surface: SurfaceTexture
         runCatching(action).onFailure { error ->
             Log.w("VehicleStage", "Le véhicule en 3D ne peut pas s'afficher", error)
             stop()
+            onFailure()
         }
     }
 

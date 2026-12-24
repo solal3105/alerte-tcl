@@ -3,6 +3,8 @@ package com.alertetcl.shared
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.vehicle3d.Frame
 import com.alertetcl.shared.vehicle3d.LiveVehicle
+import com.alertetcl.shared.vehicle3d.MascotMood
+import com.alertetcl.shared.vehicle3d.MascotVehicle
 import com.alertetcl.shared.vehicle3d.Mesh
 import com.alertetcl.shared.vehicle3d.Model3D
 import com.alertetcl.shared.vehicle3d.SheetVehicle
@@ -83,4 +85,17 @@ class LiveVehicleTest {
     }
 
     private fun Frame.numbers() = uniforms.copyOf(uniformCount)
+
+    @Test
+    fun theMascotOfAnEmptyScreenLoopsAndGoesBackToItsMood() {
+        for (mood in MascotMood.entries) {
+            val mascot = MascotVehicle(embeddedModel(VehicleModel.TRAM), mood, isStill = false)
+            mascot.play(0.0, 7.0)
+            assertEquals(mood.gesture, mascot.actor.gesture)
+            mascot.touch()
+            assertFalse(mood.gesture == mascot.actor.gesture)
+            mascot.play(7.0, 12.0)
+            assertEquals(mood.gesture, mascot.actor.gesture)
+        }
+    }
 }

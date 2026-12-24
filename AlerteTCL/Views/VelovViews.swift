@@ -305,7 +305,7 @@ struct VelovStationCardView: View {
                         Button(VelovStationCard.shared.DETAILS, action: onDetails)
                             .font(.subheadline.weight(.semibold))
                     }
-                    VelovForecastSliderFace(position: nil, trackLevels: panel.trackLevels, ticks: panel.ticks)
+                    VelovForecastSliderFace(trackLevels: panel.trackLevels, ticks: panel.ticks)
                     if let risk = panel.risk {
                         VelovForecastRiskLine(text: risk)
                             .padding(.top, 2)

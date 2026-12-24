@@ -143,6 +143,7 @@ class LinesHubTest {
         assertEquals(listOf("C13"), LinesHub.search("grange", index.lines, stops).lines.map { it.line })
         assertTrue(LinesHub.search("  ", index.lines, stops).isEmpty)
         assertTrue(LinesHub.search("jd1", index.lines, stops).lines.isEmpty())
+        assertEquals("Aucune ligne ni aucun arrêt ne correspond à «\u00A0Zanzibar\u00A0».", LinesHub.nothingFound(" Zanzibar "))
     }
 
     @Test

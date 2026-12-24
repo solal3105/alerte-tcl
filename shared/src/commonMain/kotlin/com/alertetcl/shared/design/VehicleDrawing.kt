@@ -23,7 +23,10 @@ object VehicleDrawing {
         SHEET(264, 166, 92),
         FILTER(54, 38, 17),
         LINE_FAMILY(60, 42, 20),
-        LINE_PAGE(124, 86, 48);
+        LINE_PAGE(124, 86, 48),
+
+        /** Celle de la mascotte, toujours en 3D, sur un écran qui n'a rien à montrer. */
+        EMPTY_SCREEN(172, 108, 60);
 
         /** Les deux grandes places prennent l'image détaillée. */
         val isLarge: Boolean get() = this == SHEET || this == LINE_PAGE

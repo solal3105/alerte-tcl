@@ -1,5 +1,8 @@
 package com.alertetcl.shared.vehicle3d
 
+import com.alertetcl.shared.design.VehicleDrawing
+import kotlin.math.cos
+
 /**
  * Un véhicule en 3D à l'écran : son jeu, sa girouette, et ses réactions quand on le touche. L'écran demande à chaque
  * instant l'image à peindre ([frame]).
@@ -56,13 +59,33 @@ abstract class LiveVehicle internal constructor(model: Model3D, line: String, de
 
     internal abstract fun camera(now: Double, width: Double, height: Double): Camera3D
 
-    internal abstract fun lighting(now: Double, light: StageLight): Lighting
+    /** La lumière des dessins, sur le fond de l'interface. */
+    internal open fun lighting(now: Double, light: StageLight) = when (light) {
+        StageLight.DAY -> Lighting(night = 0.0, shadow = 0.6, edge = 0.30, ground = Vec3(0.10, 0.105, 0.115))
+        StageLight.NIGHT -> Lighting(night = 0.66, shadow = 0.8, edge = 0.0, ground = Vec3.ZERO)
+    }
 
-    private companion object {
-        const val LONGEST_STEP = 0.1
+    /** L'image d'un dessin, haute de [VehicleDrawing.LIVE_HEIGHT] unités, le véhicule tourné de [turn] degrés. */
+    internal fun drawnCamera(turn: Double, width: Double, height: Double): Camera3D {
+        // De trois quarts, il est cadré comme sur son dessin ; plus on le tourne, plus c'est son milieu qu'on regarde
+        val asDrawn = (1 + cos(turn * RADIANS)) / 2
+        val (aim, slideX, slideY) = entry.drawing
+        val scale = height / VehicleDrawing.LIVE_HEIGHT
+        return Camera3D(
+            azimuth = THREE_QUARTERS + turn, elevation = 13.0, distance = 26.0,
+            target = Vec3(0.0, mix(entry.middle, aim, asDrawn), 0.70), scale = scale,
+            x = width / 2 + slideX * asDrawn * scale,
+            y = height - (VehicleDrawing.HEIGHT / 2 - slideY * asDrawn) * scale
+        )
+    }
+
+    internal companion object {
+        /** D'où l'on voit les véhicules sur leurs dessins, en degrés. */
+        const val THREE_QUARTERS = -38.0
+        private const val LONGEST_STEP = 0.1
 
         /** Au bout de ce temps sans rien, en secondes, il fait un clin d'œil. */
-        const val WINK_AFTER = 6.0
-        val REACTIONS = listOf(Gesture.LAUGH, Gesture.JOY, Gesture.WINK, Gesture.SURPRISE, Gesture.DANCE, Gesture.GREET)
+        private const val WINK_AFTER = 6.0
+        private val REACTIONS = listOf(Gesture.LAUGH, Gesture.JOY, Gesture.WINK, Gesture.SURPRISE, Gesture.DANCE, Gesture.GREET)
     }
 }

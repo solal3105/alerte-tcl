@@ -309,10 +309,7 @@ private struct LinesSearchResults: View {
 
     var body: some View {
         if results.isEmpty {
-            Text("Aucune ligne ni aucun arrêt ne correspond à « \(query.trimmingCharacters(in: .whitespaces)) ».")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(20)
+            NothingFound(text: LinesHub.shared.nothingFound(query: query))
         }
         if !results.stops.isEmpty {
             LinesSectionTitle(text: "Arrêts") { EmptyView() }

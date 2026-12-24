@@ -23,9 +23,8 @@ l'objet `Tokens` (`ui/theme/Tokens.kt`) qui expose les mêmes noms à Compose.
 | error | `#D32F2F` | `#EF5350` | perturbation majeure, position obsolète, parking complet, fermé |
 | favorite | `#F9A825` | `#FFD54F` | étoile des lignes favorites |
 | mapChrome | `#F2F2F7` | `#1C1C1E` | haut des cartes « Autour de moi », sous le titre et les filtres : la carte en sort par un dégradé de transparence posé par les vues |
-| introMapLand | `#EEF0F3` | `#22252B` | sol du plan dessiné des illustrations Vélo'v de l'intro |
-| introMapStreet | `#FFFFFF` | `#33373F` | rues de ce plan |
-| introMapWater | `#BBD7F2` | `#1E3A5A` | Rhône et Saône de ce plan |
+| iconGreen | `#5FF483` à `#36DA62` | `#11402F` | disque de l'icône de l'application, qui sert de décor à l'accueil |
+| iconBlue | `#0089FE` à `#14B4FD` | `#0E3260` | secteur bleu de ce disque |
 
 L'accent est fixe sur les deux plateformes : Android n'emprunte pas la couleur du fond d'écran
 (couleur dynamique Material désactivée) pour que l'interface soit la même que sur iOS.
@@ -172,70 +171,35 @@ est posée sur l'onglet Vélo'v (`NewBadges.showsVelovForecast`) : tant que la p
 (chaque plateforme le retient et le note dès que la barre d'heure de la carte s'affiche), qu'une
 prévision peut s'y montrer, et jusqu'au 1er mars 2027 à minuit, heure de Lyon.
 
-## Écran d'intro
+## Accueil
 
-À la première ouverture, et une fois après chaque mise à jour qui change la révision du contenu, les
-deux applications présentent les nouveautés de la version : une page par sujet, dans l'ordre fixé par
-`Intro` (module partagé, testé). La première page porte l'icône de l'application et annonce la version dans
-son titre ; les suivantes sont illustrées par une capture de l'écran concerné (assets
-`Intro…` sur iOS, `drawable-nodpi/intro_…` sur Android, les mêmes images sur les deux plateformes et
-sur le site), recadrée sur la partie qui montre la nouveauté, avec des coins arrondis, un liseré clair et une
-ombre portée. iOS ajoute une page où trois widgets réels sont rendus avec les vues de l'extension, et la
-dernière page liste des corrections avec une coche verte sur une carte de verre.
+À la première ouverture, l'accueil fait connaissance en trois écrans au plus, sans jamais couper le mouvement : l'icône
+de l'application s'ouvre et son tram en sort en 3D, puis on choisit les lignes qu'on prend, puis on dit si l'on donne sa
+position. Qui avait déjà l'application voit une seule page (`IntroStep.NEWS`), une fois par mise à jour qui change
+`Intro.REVISION`. Les textes et l'ordre viennent d'`Intro`, l'avancement d'`IntroProgress`, le décor et les véhicules de
+`WelcomeStage` et `WelcomeCast` (module partagé, testés) ; chaque plateforme retient la révision vue
+(`intro.seenRevision` dans les préférences iOS, `intro_seen_revision` dans le stockage Android). Vues : `IntroView.swift`,
+`IntroScene.swift` et `IntroCard.swift` sur iOS, `ui/intro/` sur Android.
 
-L'illustration glisse moins vite que la page pendant le balayage, le titre puis le texte arrivent en
-cascade, et deux halos à l'accent dérivent derrière le contenu en se replaçant à chaque page. En bas,
-des capsules d'avancement et le bouton principal plein à l'accent, dont le libellé vient du module
-partagé et dit où l'on arrive : « Suivant », puis « Voir la carte » sur la dernière page au
-lancement, « Fermer » quand l'intro a été rouverte depuis l'onglet Info. « Passer l'intro » reste offert en
-haut à droite jusqu'à l'avant-dernière page. L'intro passe avant les demandes de position et de
-notifications, et reste consultable en entier depuis l'onglet Info par « Revoir la présentation ». Chaque
-plateforme retient la révision vue (`intro.seenRevision` dans les préférences iOS,
-`intro_seen_revision` dans le stockage Android).
+L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : la 3D avec parcimonie, aucun détail inutile).
 
-Après une mise à jour, l'intro ne montre que les pages arrivées depuis la révision vue
-(`Intro.pages(includeWidgets, seenRevision, forecastAvailable)`) ; la première d'entre elles tient lieu
-d'annonce, son titre doit donc se comprendre seul. Une première
-utilisation voit toutes les pages, celles de la prévision juste après celle des stations Vélo'v.
-
-Les pages de la prévision (`IntroVisual.isVelovForecast`) attendent qu'une prévision soit disponible sur
-le téléphone : l'intro ne présente pas une fonction qu'on ne trouverait pas dans l'application. Chaque
-plateforme lit la prévision au lancement avant de décider d'ouvrir l'intro ; sans modèle, l'intro fait
-comme si ces pages n'existaient pas et enregistre la révision atteinte (`Intro.reachedRevision`), si
-bien qu'elles paraissent seules au premier lancement qui suit l'arrivée du modèle. Depuis l'onglet Info,
-même règle.
-
-### Pages de la prévision Vélo'v (révision 2)
-
-Trois pages, pas davantage (demande de Solal du 17 novembre 2026 : sept étaient trop), écrites en vraies
-phrases, jamais en slogans. Elles racontent une matinée de semaine et sont toutes illustrées par une
-animation dessinée dans l'application, jamais par une capture : la démonstration `VelovForecastDemo`
-(module partagé, testée) donne une vraie `VelovForecastSheet` et les marqueurs de huit stations, et les
-illustrations les dessinent avec les briques de la fiche et de la carte (graphique, piste des chances,
-marqueurs, barre d'heure). Ce que l'on voit dans l'intro est donc trait pour trait ce que l'on
-trouve ensuite. Aucun texte dans les vues : tout vient du module partagé.
-
-Mise en scène commune :
-- l'illustration occupe la scène du haut, posée sur une carte de verre arrondie (rayon 30) avec une
-  ombre douce ; derrière, les halos prennent la couleur Vélo'v au lieu de l'accent ;
-- titre en 30 gras arrondi, texte en 16 secondaire, qui arrivent en cascade après l'illustration ;
-- chaque animation repart de zéro quand sa page passe devant, et tourne en boucle tant qu'elle reste
-  devant ; les chiffres qui changent défilent, et les marqueurs s'élargissent en ressort quand une
-  fourchette remplace un nombre ;
-- avec « Réduire les animations », chaque page montre son image la plus parlante, sans boucle.
-
-Les pages :
-1. **Carte** (`VELOV_FORECAST_MAP`) : un plan dessiné (sol `introMapLand`, rues `introMapStreet`, Saône
-   et Rhône `introMapWater`) avec les huit `pins` et leurs vrais marqueurs, et en bas la barre d'heure de
-   la carte (`VelovForecastMapPanel`), dont un doigt fait glisser le pouce d'étape en étape de `TOUR` ;
-   les marqueurs changent de chiffre et de couleur sur son passage.
-2. **Fourchette** (`VELOV_FORECAST_RANGE`) : le graphique de la fiche se dessine de gauche à droite, puis
-   le repère de l'échéance le parcourt, une accolade marque la fourchette à côté de lui, et la lecture de la fiche
-   au-dessus écrit la fourchette et « 8 fois sur 10 ».
-3. **Chances** (`VELOV_FORECAST_CHANCE`) : une jauge circulaire (pourcentage et palier, couleur
-   `velovChance`) au-dessus de la bande des chances de la fiche, sur laquelle un pouce avance (le seul
-   endroit où cette bande en porte un) ; la période à risque (`panel.risk`) apparaît quand il entre dans
-   le rouge.
+- **Un seul véhicule à la fois** : le tram de l'icône, puis celui de la dernière ligne choisie, qui arrive en roulant
+  pendant que l'autre s'en va. Sa girouette porte le numéro et la destination.
+- **Le décor est l'icône elle-même**, agrandie jusqu'à remplir l'écran : disque `iconGreen`, secteur `iconBlue`, aux
+  teintes de nuit quand le téléphone est en sombre. Au départ, l'icône dessinée et le tram en 3D se superposent.
+- **Une carte en bas de l'écran** (coins de 34, fond du système) porte un titre en 28 gras, une phrase ou deux en 17, un
+  bouton plein à l'accent et au plus un bouton discret. Sa hauteur suit son contenu. Ni points d'avancement, ni
+  compteur, ni « Passer » : chaque question a son « plus tard ». Un bouton de verre ramène à l'écran d'avant.
+- **Les lignes** sont toutes là, par famille, dans leurs couleurs ; en toucher une la suit aussitôt (`LineSubscriptions`),
+  la cercle et la coche. « Choisir plus tard » devient « Continuer » dès qu'une ligne est suivie.
+- **Une question du téléphone ne vient qu'après un geste qui l'explique** : les notifications quand on continue avec des
+  lignes suivies, ou plus tard avec la cloche d'une ligne ; la position sur « Utiliser ma position ». Cet écran ne paraît
+  pas si la personne a déjà répondu.
+- **À la fin**, le véhicule s'en va et la vraie carte se découvre par un disque qui grandit, comme l'icône au début. Elle
+  s'est chargée dessous pendant le dernier écran.
+- Avec « Réduire les animations », tout est en place d'emblée. Quand le texte est très grand, il défile et les boutons
+  restent à l'écran. Sans réseau, la liste des lignes propose de réessayer et « Choisir plus tard » reste offert. Le
+  lecteur d'écran ne lit que la carte : la scène est un décor.
 
 ## Onglet Info
 
@@ -517,6 +481,31 @@ changent pas (« Couleurs »). iOS : `VehicleIllustration` et `VehicleProfile`
 (`Views/Components/VehicleIllustration.swift`, images dans `Assets.xcassets/Vehicules`) ; Android : les mêmes noms
 (`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable-nodpi` et `drawable-night-nodpi`).
 
+### En 3D
+
+Un véhicule ne bouge en 3D qu'à trois endroits, un seul à la fois : la fiche d'un véhicule, l'accueil et les écrans vides
+(« Mascotte »). La 3D reste rare (demande de Solal du 24 décembre 2026 : « avec parcimonie »). Dans la fiche, le
+dessin paraît d'abord, puis le même véhicule en 3D prend exactement sa place : il salue, tourne sous le doigt qui glisse sur
+le côté, revient de trois quarts quand on le lâche et réagit quand on le touche. Le doigt qui part vers le haut ou vers le
+bas fait défiler la fiche. Avec « Réduire les animations », il ne bouge que sous le doigt. Si le téléphone ne peut pas le
+dessiner, ou pas assez vite, le dessin reste.
+
+### Mascotte
+
+Le tram de l'icône est la mascotte de l'application. Il tient compagnie quand un écran n'a rien à montrer, et là seulement :
+
+| Écran | Ce qu'il fait |
+|---|---|
+| Une recherche qui ne donne rien (lignes et arrêts, adresses, arrêts d'une ligne) | il cherche, d'un côté puis de l'autre |
+| Une carte dont les données n'arrivent pas | l'antenne tombée, il essaie de la relever |
+| La même carte la nuit, quand Grand Lyon coupe ses serveurs | il dort |
+
+Il est au-dessus du texte, qui dit toujours ce qui se passe et quoi faire ; posé sur une carte, il s'efface devant les très
+grandes tailles de texte de l'iPhone. Jamais à côté d'une heure, d'un nombre de vélos
+ou d'une perturbation, jamais dans une liste, une tuile ou l'onglet Info, jamais deux dans un écran. Vues : `Mascot` et
+`NothingFound` sur les deux plateformes ; ce qu'il fait vient de `MascotMood`, ce qu'écrit une carte en panne de
+`DataOutage` (module partagé, testé).
+
 ## Badge de ligne
 
 Une seule forme : un carré aux coins arrondis à 20 % de sa taille, fond et texte de la palette
@@ -555,7 +544,8 @@ ressentir. Le vocabulaire est celui du voyageur : ligne, arrêt, sens, passage, 
 Chaque écran qui charge des données a trois états et un message pour chacun :
 
 - chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ;
-- vide : une icône, une phrase qui dit ce qui manque et, si possible, l'action pour y remédier
+- vide : une phrase qui dit ce qui manque et, si possible, l'action pour y remédier ; quand c'est une recherche qui ne
+  donne rien, la mascotte au-dessus (« Mascotte ») ; sinon une icône
   (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page) ;
 - erreur : la phrase traduite du module partagé (`ApiError`), jamais un message technique brut,
   et un bouton « Réessayer ».

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.FilterList
@@ -81,6 +80,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.shared.models.Travaux
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.map.MapCircleFab
+import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.rememberLocateUser
@@ -223,29 +223,8 @@ fun TravauxScreen(header: @Composable () -> Unit) {
                 }
             }
         }
-        // Error overlay
-        if (errorMsg != null && travaux.isEmpty() && !isLoading) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                shadowElevation = 8.dp,
-                modifier = Modifier.align(Alignment.Center).padding(24.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(Icons.Filled.CloudOff, null, tint = Tokens.warning, modifier = Modifier.size(40.dp))
-                    Text("Données temporairement indisponibles", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        errorMsg ?: "Erreur",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    TextButton(onClick = { vm.refresh(force = true) }) { Text("Réessayer") }
-                }
-            }
+        errorMsg?.takeIf { travaux.isEmpty() && !isLoading }?.let { error ->
+            MapDataErrorCard(error, onRetry = { vm.refresh(force = true) }, modifier = Modifier.align(Alignment.Center))
         }
 
         // Bottom-right FABs (3) — parité iOS

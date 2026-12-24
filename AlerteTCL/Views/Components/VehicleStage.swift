@@ -8,22 +8,30 @@ import Shared
 final class VehicleStage<Vehicle: LiveVehicle> {
     private let queue = DispatchQueue(label: "vehicule-3d", qos: .userInteractive, autoreleaseFrequency: .workItem)
     private let turn = DispatchSemaphore(value: 1)
+    private let layer: CAMetalLayer
     private var onShown: (() -> Void)?
+    private let onFailure: () -> Void
     private var renderer: VehicleRenderer?
     private var vehicle: Vehicle?
     private var light: StageLight
 
     /// - Parameters:
     ///   - prepare: fait le véhicule à partir de son modèle.
-    ///   - onShown: appelé une fois, quand la première image est à l'écran.
-    init(model: VehicleModel, light: StageLight, layer: CAMetalLayer, prepare: @escaping (Model3D) -> Vehicle, onShown: @escaping () -> Void) {
+    ///   - onShown: appelé une fois, sur l'interface, quand la première image est à l'écran.
+    ///   - onFailure: appelé sur l'interface si le téléphone ne sait pas dessiner la 3D.
+    init(
+        model: VehicleModel, light: StageLight, layer: CAMetalLayer, prepare: @escaping (Model3D) -> Vehicle,
+        onShown: @escaping () -> Void, onFailure: @escaping () -> Void
+    ) {
+        self.layer = layer
         self.light = light
         self.onShown = onShown
+        self.onFailure = onFailure
         queue.async { [self] in
-            guard let file = Model3D.companion.load(name: model.key) else { return }
-            let vehicle = prepare(file)
             do {
-                renderer = try VehicleRenderer(model: file, mouthIndices: vehicle.mouthIndices, layer: layer)
+                guard let file = Model3D.companion.load(name: model.key) else { throw VehicleRenderer.Failure.model }
+                let vehicle = prepare(file)
+                renderer = try VehicleRenderer(model: file, mouthIndices: vehicle.mouthIndices)
                 self.vehicle = vehicle
             } catch {
                 giveUp(error)
@@ -51,7 +59,7 @@ final class VehicleStage<Vehicle: LiveVehicle> {
             guard let renderer, let vehicle else { return }
             let frame = vehicle.frame(now: time, light: light, width: Int32(width), height: Int32(height))
             do {
-                if try renderer.draw(frame, width: width, height: height, onShown: onShown) { onShown = nil }
+                if try renderer.draw(frame, width: width, height: height, on: layer, onShown: onShown) { onShown = nil }
             } catch {
                 giveUp(error)
             }
@@ -61,5 +69,6 @@ final class VehicleStage<Vehicle: LiveVehicle> {
     private func giveUp(_ error: Error) {
         AppLogger.error("Le véhicule en 3D ne peut pas s'afficher : \(error)")
         renderer = nil
+        DispatchQueue.main.async(execute: onFailure)
     }
 }

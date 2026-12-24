@@ -30,11 +30,36 @@ struct VehicleCanvas<Vehicle: LiveVehicle>: UIViewRepresentable {
     }
 }
 
+/// Un véhicule en 3D posé à la place de son dessin, qui réagit quand on le touche. Sa toile prend toute la largeur et
+/// dépasse vers le haut, pour qu'il puisse sauter. Parité Android PlacedVehicle.
+struct PlacedVehicle<Vehicle: LiveVehicle, Drawing: View>: View {
+    let canvas: VehicleCanvasState<Vehicle>
+    let place: VehicleDrawing.Place
+    let onDrag: ((_ step: Double, _ speed: Double?) -> Void)?
+    @ViewBuilder let drawing: Drawing
+
+    var body: some View {
+        let scale = CGFloat(place.scale)
+        let ground = CGFloat(VehicleDrawing.shared.GROUND) * scale
+        Color.clear
+            .frame(height: CGFloat(place.height))
+            .overlay(alignment: .bottom) { drawing }
+            .overlay(alignment: .bottom) {
+                VehicleCanvas(state: canvas, touchableHeight: ground + CGFloat(place.height), onDrag: onDrag)
+                    .frame(height: CGFloat(VehicleDrawing.shared.LIVE_HEIGHT) * scale)
+                    .offset(y: ground)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
 /// Suit une toile : sa scène s'ouvre avec elle, et l'écran parle au véhicule par ici.
 @MainActor
 final class VehicleCanvasState<Vehicle: LiveVehicle>: ObservableObject {
     /// La 3D a peint sa première image.
     @Published private(set) var isShown = false
+    /// Ce téléphone ne sait pas dessiner la 3D.
+    @Published private(set) var hasFailed = false
     private let model: VehicleModel
     private let prepare: (Model3D) -> Vehicle
     private var stage: VehicleStage<Vehicle>?
@@ -50,7 +75,10 @@ final class VehicleCanvasState<Vehicle: LiveVehicle>: ObservableObject {
     }
 
     fileprivate func open(on layer: CAMetalLayer, light: StageLight) {
-        stage = VehicleStage(model: model, light: light, layer: layer, prepare: prepare) { [weak self] in self?.isShown = true }
+        stage = VehicleStage(
+            model: model, light: light, layer: layer, prepare: prepare,
+            onShown: { [weak self] in self?.isShown = true }, onFailure: { [weak self] in self?.hasFailed = true }
+        )
     }
 
     fileprivate func setLight(_ light: StageLight) {
@@ -77,7 +105,7 @@ final class VehicleCanvasView: UIView, UIGestureRecognizerDelegate {
         super.init(frame: frame)
         isOpaque = false
         metalLayer.device = MTLCreateSystemDefaultDevice()
-        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.pixelFormat = VehicleRenderer.screenFormat
         metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         metalLayer.isOpaque = false
         let pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
