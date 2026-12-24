@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -212,30 +213,7 @@ class ParkingViewModel(
         loadJob = scope.launch {
             _isLoading.value = true
             try {
-                val carsAsync = if (ParkingType.CAR in _selectedTypes.value && _showRealtimeParkings.value)
-                    async { parkingService.fetchParkings(ParkingType.CAR, forceRefresh) } else null
-                val bikesAsync = if (ParkingType.BIKE in _selectedTypes.value)
-                    async { parkingService.fetchParkingsInRegion(ParkingType.BIKE, region, forceRefresh) } else null
-                val motoAsync = if (ParkingType.MOTORIZED_2W in _selectedTypes.value)
-                    async { parkingService.fetchParkingsInRegion(ParkingType.MOTORIZED_2W, region, forceRefresh) } else null
-                val prAsync = if (ParkingType.CAR in _selectedTypes.value && _showParcRelais.value)
-                    async { parcRelaisService.fetchParcRelais(forceRefresh) } else null
-                val velovAsync = if (ParkingType.VELOV in _selectedTypes.value) {
-                    // Premier affichage des stations : le modèle de prévision se charge pendant que le
-                    // relais répond, pour que la première fiche ouverte ait déjà sa prévision.
-                    if (velovReading == null) velovForecastService.warmUp()
-                    async { velovService.fetchStations(forceRefresh) }
-                } else null
-
-                val all = listOfNotNull(
-                    carsAsync?.await(),
-                    bikesAsync?.await(),
-                    motoAsync?.await(),
-                    prAsync?.await()
-                ).flatten()
-
-                _parkings.value = all
-                showVelovReading(velovAsync?.await())
+                load(region, forceRefresh)
                 _errorMessage.value = null
             } catch (e: CancellationException) {
                 throw e // Annulation volontaire — ne pas la présenter comme une erreur
@@ -246,6 +224,35 @@ class ParkingViewModel(
                 _isLoading.value = false
             }
         }
+    }
+
+    /**
+     * Interroge ensemble les sources affichées. `coroutineScope` rend l'erreur de l'une d'elles à l'appelant ; lancées
+     * directement dans sa coroutine, elles l'auraient fait tomber, et l'application Android avec.
+     */
+    private suspend fun load(region: GeoRegion, forceRefresh: Boolean) = coroutineScope {
+        val carsAsync = if (ParkingType.CAR in _selectedTypes.value && _showRealtimeParkings.value)
+            async { parkingService.fetchParkings(ParkingType.CAR, forceRefresh) } else null
+        val bikesAsync = if (ParkingType.BIKE in _selectedTypes.value)
+            async { parkingService.fetchParkingsInRegion(ParkingType.BIKE, region, forceRefresh) } else null
+        val motoAsync = if (ParkingType.MOTORIZED_2W in _selectedTypes.value)
+            async { parkingService.fetchParkingsInRegion(ParkingType.MOTORIZED_2W, region, forceRefresh) } else null
+        val prAsync = if (ParkingType.CAR in _selectedTypes.value && _showParcRelais.value)
+            async { parcRelaisService.fetchParcRelais(forceRefresh) } else null
+        val velovAsync = if (ParkingType.VELOV in _selectedTypes.value) {
+            // Premier affichage des stations : le modèle de prévision se charge pendant que le
+            // relais répond, pour que la première fiche ouverte ait déjà sa prévision.
+            if (velovReading == null) velovForecastService.warmUp()
+            async { velovService.fetchStations(forceRefresh) }
+        } else null
+
+        _parkings.value = listOfNotNull(
+            carsAsync?.await(),
+            bikesAsync?.await(),
+            motoAsync?.await(),
+            prAsync?.await()
+        ).flatten()
+        showVelovReading(velovAsync?.await())
     }
 
     /**
