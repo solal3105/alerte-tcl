@@ -168,12 +168,11 @@ struct LiveMapView: View {
                 )
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    if let vehicle = DemoShowcase.touchedVehicle() {
+                        focusOnVehicle(vehicle)
+                        if DemoShowcase.current?.hasPrefix("fiche") == true { selectedVehicle = vehicle }
+                    }
                     switch DemoShowcase.current {
-                    case "fiche", "fiche-vieille":
-                        if let vehicle = DemoShowcase.vehicleForSheet() {
-                            focusOnVehicle(vehicle)
-                            selectedVehicle = vehicle
-                        }
                     case "arret", "horaires-arret", "horaires-course": selectedMergedStop = DemoShowcase.mergedStop()
                     case "bus-arret":              focusOnStop(DemoShowcase.stopLineFocus())
                     case "alertes", "horaires": openLines(.hub)
@@ -268,10 +267,7 @@ struct LiveMapView: View {
     /// sur l'arrêt et les véhicules concernés.
     /// Toucher un véhicule : la carte ne montre plus que sa ligne, et le bandeau décrit le véhicule.
     private func focusOnVehicle(_ vehicle: Vehicle) {
-        viewModel.focusOnStop(StopLineFocus(
-            line: vehicle.lineName, direction: nil, destination: vehicle.destination, stopName: "",
-            latitude: vehicle.coordinate.latitude, longitude: vehicle.coordinate.longitude, vehicleId: vehicle.id
-        ))
+        viewModel.focusOnStop(StopLineFocus.companion.forVehicle(vehicle: vehicle.shared))
     }
 
     private func focusOnStop(_ focus: StopLineFocus) {
@@ -698,6 +694,9 @@ struct VehicleDetailSheet: View {
 
     private var headerSection: some View {
         VStack(spacing: 0) {
+            VehicleIllustration(model: vehicle.model, place: .sheet)
+                .padding(.bottom, 10)
+
             HStack(spacing: 16) {
                 // Badge ligne
                 ZStack {
@@ -718,7 +717,7 @@ struct VehicleDetailSheet: View {
                 .shadow(color: accentColor.opacity(0.35), radius: 8, x: 0, y: 4)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(vehicle.vehicleType.rawValue)
+                    Text(vehicle.model.displayName)
                         .font(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(.secondary)
@@ -755,8 +754,8 @@ struct VehicleDetailSheet: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
         }
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        // Un fond, pas un découpage : les perches d'un trolleybus dépassent de la carte.
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.top, 16)
     }
@@ -1040,12 +1039,8 @@ struct FilterSheet: View {
                                 }
                             )) {
                                 HStack(spacing: 12) {
-                                    Image(systemName: type.icon)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(type.clusterColor)
-                                        .frame(width: 30, height: 30)
-                                        .background(type.clusterColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
-                                    Text(type.rawValue)
+                                    VehicleIllustration(model: type.model, place: .filter)
+                                    Text(type.model.displayName)
                                     Spacer()
                                     Text("\(count)")
                                         .foregroundStyle(.secondary)
@@ -1175,8 +1170,8 @@ struct FilterSheet: View {
 
 // MARK: - Bandeau du véhicule touché
 
-/// Remplace le bandeau trafic quand un véhicule a été touché : la ligne et sa destination, puis une
-/// phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
+/// Remplace le bandeau trafic quand un véhicule a été touché : son dessin, la ligne et sa destination, puis
+/// une phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
 /// s'affiche que lorsqu'elle date. « Voir plus » pour la fiche, une croix pour retirer le filtre.
 private struct VehicleFocusCard: View {
     let focus: StopLineFocus
@@ -1187,58 +1182,65 @@ private struct VehicleFocusCard: View {
     private var lineColor: Color { LineColorHelper.backgroundColor(for: focus.line) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 10) {
-                LineBadge(line: focus.line, size: 13)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(focus.bannerTitle)
-                        .font(.system(size: 15, weight: .bold))
-                    Text("→ \(vehicle?.destination ?? focus.destination)")
+        HStack(spacing: 12) {
+            VStack(spacing: 3) {
+                if let model = focus.vehicleModel {
+                    VehicleIllustration(model: model, place: .banner)
+                }
+                LineBadge(line: focus.line, size: 12)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(focus.bannerTitle)
+                            .font(.system(size: 15, weight: .bold))
+                        Text("→ \(vehicle?.destination ?? focus.destination)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if let vehicle {
+                        Button("Voir plus") { onMore(vehicle) }
+                            .font(.system(size: 12, weight: .semibold))
+                            .buttonStyle(.borderedProminent)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.small)
+                            .tint(lineColor)
+                            .foregroundStyle(LineColorHelper.textColor(for: focus.line))
+                    }
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .background(Color(.tertiarySystemFill), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Fermer")
+                }
+
+                if let vehicle {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
+                        let shared = vehicle.shared
+                        VehicleStatusLines(
+                            lead: shared.lastStopLine,
+                            vehicle: shared,
+                            nowMs: nowMs
+                        )
+                    }
+                } else {
+                    Text("Véhicule plus suivi pour l'instant")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                if let vehicle {
-                    Button("Voir plus") { onMore(vehicle) }
-                        .font(.system(size: 12, weight: .semibold))
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .tint(lineColor)
-                        .foregroundStyle(LineColorHelper.textColor(for: focus.line))
-                }
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                        .background(Color(.tertiarySystemFill), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Fermer")
-            }
-
-            if let vehicle {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
-                    let shared = vehicle.shared
-                    VehicleStatusLines(
-                        lead: shared.lastStopLine,
-                        vehicle: shared,
-                        nowMs: nowMs
-                    )
-                }
-            } else {
-                Text("Véhicule plus suivi pour l'instant")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        // Un fond, pas un découpage : les perches d'un trolleybus dépassent du bandeau.
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(lineColor.opacity(0.35), lineWidth: 1)

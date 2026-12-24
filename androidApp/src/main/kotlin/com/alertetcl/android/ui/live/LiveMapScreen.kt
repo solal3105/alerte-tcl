@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.alertetcl.shared.models.PositionFreshness
 import com.alertetcl.shared.util.DemoShowcase
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VehicleTexts
 import androidx.lifecycle.Lifecycle
@@ -137,6 +139,7 @@ import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.Passage
 import com.alertetcl.shared.design.MapStyle
+import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.StopMergingEngine
 import com.alertetcl.shared.models.TransitLine
@@ -153,6 +156,8 @@ import com.alertetcl.shared.design.AppColors
 import androidx.compose.runtime.mutableStateMapOf
 import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.LineNumberText
+import com.alertetcl.android.ui.components.VehicleIllustration
+import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.theme.compose
 import com.alertetcl.shared.services.BusLineService
@@ -391,11 +396,11 @@ fun LiveMapScreen(
     if (DemoShowcase.isActive) {
         LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(6_000)
+            DemoShowcase.touchedVehicle(DemoShowcase.current)?.let { v ->
+                vm.focusOnStop(StopLineFocus.forVehicle(v))
+                if (DemoShowcase.current?.startsWith("fiche") == true) selectedVehicle.value = v
+            }
             when (DemoShowcase.current) {
-                "fiche", "fiche-vieille" -> DemoShowcase.vehicleForSheet()?.let { v ->
-                    vm.focusOnStop(StopLineFocus.forVehicle(v))
-                    selectedVehicle.value = v
-                }
                 "arret"                  -> selectedStop.value = DemoShowcase.mergedStop()
                 "bus-arret"              -> DemoShowcase.stopLineFocus().let { focus ->
                     vm.focusOnStop(focus)
@@ -416,6 +421,7 @@ fun LiveMapScreen(
                     timetableStart = TimetableStart.ForStop(passage.ligne, passage.direction, stop.stops.map { it.id }.toSet(), stop.nom)
                 }
                 "erreur401"              -> showErrorsSheet = true
+                "filtres"                -> showFilterSheet = true
                 else                     -> Unit
             }
         }
@@ -1121,14 +1127,14 @@ private fun VehicleDetailSheet(v: Vehicle) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ── Header card ──
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shadowElevation = 3.dp,
+        val model = VehicleModel.of(v)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = if (model.hasPoles) 48.dp else 16.dp, bottom = 16.dp)
+                .openCard(RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainerLow, elevation = 3.dp)
         ) {
+            VehicleIllustration(model, VehicleDrawing.Place.SHEET, Modifier.padding(bottom = 10.dp))
             Row(
                 modifier = Modifier.padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1169,7 +1175,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = v.vehicleType.displayName.uppercase(),
+                        text = model.displayName.uppercase(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -1667,8 +1673,8 @@ private fun MergedStopDetailSheet(
 }
 
 /**
- * Remplace le bandeau trafic quand un véhicule a été touché : la ligne et sa destination, puis une
- * phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
+ * Remplace le bandeau trafic quand un véhicule a été touché : son dessin, la ligne et sa destination, puis
+ * une phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
  * s'affiche que lorsqu'elle date. « Voir plus » pour la fiche, une croix pour retirer le filtre
  * (parité iOS VehicleFocusCard).
  */
@@ -1678,14 +1684,24 @@ private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: 
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); nowMs = System.currentTimeMillis() } }
     val lineColor = colorFromHex(LineColors.backgroundHex(focus.line))
     val lineText = colorFromHex(LineColors.textHex(focus.line))
-    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, lineColor.copy(alpha = 0.35f)),
-        modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier = Modifier
+            .openCard(
+                RoundedCornerShape(18.dp), MaterialTheme.colorScheme.surfaceContainerHigh, elevation = 4.dp,
+                border = BorderStroke(1.dp, lineColor.copy(alpha = 0.35f))
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            focus.vehicleModel?.let { VehicleIllustration(it, VehicleDrawing.Place.BANNER) }
+            LineBadge(focus.line, size = 22.dp)
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LineBadge(focus.line, size = 30.dp)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(focus.bannerTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(focus.bannerTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text("→ ${vehicle?.destination ?: focus.destination}", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -1713,7 +1729,7 @@ private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: 
 @Composable
 private fun FiltersHideAllBanner(onClear: () -> Unit) {
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Tokens.warning.copy(alpha = 0.35f)), modifier = Modifier.fillMaxWidth()) {
+        border = BorderStroke(1.dp, Tokens.warning.copy(alpha = 0.35f)), modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1880,21 +1896,16 @@ private fun FilterSheet(
                     FilterSectionTitle("Véhicules affichés")
                     FilterCard {
                         presentTypes.forEachIndexed { index, type ->
-                            if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                            if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+                            val model = VehicleModel.of(type)
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable { onToggleType(type) }
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.size(30.dp)
-                                        .background(Tokens.vehicleType(type).copy(alpha = 0.18f), RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(vehicleTypeIcon(type), null, tint = Tokens.vehicleType(type), modifier = Modifier.size(16.dp))
-                                }
-                                Text(type.displayName, modifier = Modifier.weight(1f), fontSize = 15.sp)
+                                VehicleIllustration(model, VehicleDrawing.Place.FILTER)
+                                Text(model.displayName, modifier = Modifier.weight(1f), fontSize = 15.sp)
                                 Text("${countByType[type] ?: 0}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 Switch(checked = type in selectedTypes, onCheckedChange = { onToggleType(type) })
                             }

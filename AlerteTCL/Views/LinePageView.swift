@@ -30,12 +30,20 @@ struct LinePage: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(state: state, transportLine: transportLine)
                 if !blocks.contains(where: { $0.phase == .now }) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        LineStatusTitle(sign: state.sign, title: state.status)
-                        Text(LinesHub.shared.calmText(state: state))
-                            .font(.body)
-                            .foregroundStyle(state.sign == nil || state.sign == .later ? Color.secondary : Color.primary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    // Le véhicule de la ligne n'apparaît que lorsqu'elle circule : jamais à côté d'une perturbation.
+                    let isQuiet = state.sign == nil || state.sign == .later
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            LineStatusTitle(sign: state.sign, title: state.status)
+                            Text(LinesHub.shared.calmText(state: state))
+                                .font(.body)
+                                .foregroundStyle(isQuiet ? Color.secondary : Color.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if isQuiet {
+                            Spacer(minLength: 0)
+                            VehicleIllustration(model: VehicleModel.companion.ofLine(line: line), place: .linePage)
+                        }
                     }
                     .linesCard()
                 }

@@ -241,6 +241,16 @@ de « Y aller à pied » ni de feuille « Autres stations ». Aucun itinéraire 
 pointillés, trait droit entre les stations retenues. Vues : `VelovTripViews.swift`,
 `ui/velov/VelovTripViews.kt` et `VelovMapLayers.kt`. Règles dans `DESIGN.md` (« Trajet Vélo'v »).
 
+### Dessins des véhicules
+
+Un dessin en 3D par modèle de véhicule lyonnais, le même dans toute l'interface : `VehicleModel` (module
+partagé, `VehicleModelTest`) donne celui d'un véhicule suivi en direct d'après son numéro de parc (séries des
+trambus 49xx, des trolleybus et des bus articulés, à compléter quand TCL reçoit une nouvelle série ; sinon un bus) et celui d'une ligne
+d'après l'index des fiches horaires ; `VehicleDrawing` porte l'échelle commune et les places. `VehicleType.TROLLEY`, reçu
+pour les lignes TB, désigne le trambus : les vrais trolleybus (C1, C2, C13, C14, C18) arrivent en `BUS`. Vues :
+`VehicleIllustration` et `VehicleProfile` sur les deux plateformes, règles dans `DESIGN.md` (« Dessins des
+véhicules »). Les images sont exportées des modèles 3D, qui ne sont pas dans ce dépôt : ne pas les retoucher à la main.
+
 ### Écran d'intro
 
 Les nouveautés sont présentées au premier lancement et une fois après chaque mise à jour qui change

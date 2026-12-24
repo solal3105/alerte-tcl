@@ -6,7 +6,6 @@ import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.TravauxAvancement
 import com.alertetcl.shared.models.TravauxImportance
-import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VelovChanceLevel
 
 /** Une couleur en deux variantes selon le thème du téléphone, au format `#RRGGBB`. */
@@ -100,15 +99,6 @@ object AppColors {
         TransportMode.BUS_C -> "#AF52DE"
         TransportMode.BUS -> "#5856D6"
         TransportMode.NAVIGONE -> "#32ADE6"
-    }
-
-    fun vehicleType(type: VehicleType): String = when (type) {
-        VehicleType.METRO -> mode(TransportMode.METRO)
-        VehicleType.TRAM -> mode(TransportMode.TRAMWAY)
-        VehicleType.FUNICULAR -> mode(TransportMode.FUNICULAR)
-        VehicleType.TROLLEY -> "#DAA520"
-        VehicleType.NAVIGONE -> mode(TransportMode.NAVIGONE)
-        VehicleType.BUS -> mode(TransportMode.BUS)
     }
 
     // ── Parkings ────────────────────────────────────────────────────────────

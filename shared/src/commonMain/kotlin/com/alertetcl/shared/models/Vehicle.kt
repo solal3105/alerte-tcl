@@ -4,13 +4,14 @@ import com.alertetcl.shared.geo.LatLng
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class VehicleType(val displayName: String, val iconKey: String, val sortOrder: Int) {
-    METRO("Métro", "metro", 0),
-    FUNICULAR("Funiculaire", "funicular", 1),
-    TRAM("Tramway", "tram", 2),
-    TROLLEY("Trolleybus", "trolley", 3),
-    NAVIGONE("Navigo'ne", "navigone", 4),
-    BUS("Bus", "bus", 5);
+enum class VehicleType(val iconKey: String, val sortOrder: Int) {
+    METRO("metro", 0),
+    FUNICULAR("funicular", 1),
+    TRAM("tram", 2),
+    /** Les trambus TB11 et TB12 ; les autres trolleybus roulent sur des lignes C, de type [BUS]. */
+    TROLLEY("trolley", 3),
+    NAVIGONE("navigone", 4),
+    BUS("bus", 5);
 }
 
 @Serializable

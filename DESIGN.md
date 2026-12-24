@@ -10,7 +10,7 @@ textes, règles d'état) vivent dans le module partagé Kotlin et ne sont jamais
 Toutes les couleurs sémantiques viennent de `AppColors` (module partagé, `shared/.../design/AppColors.kt`).
 Une vue n'emploie jamais une couleur système nommée (`.blue`, `Color.Red`, `0xFF43A047`…). Côté
 iOS, les jetons se lisent par `Color.appAccent`, `.appSuccess`, `.appWarning`, `.appError`,
-`.appFavorite` et par les extensions `TransportMode.color`, `VehicleType.clusterColor`,
+`.appFavorite` et par les extensions `TransportMode.color`,
 `AlertSeverity.color`, `TravauxImportance.color`, `Parking.availabilityColor`. Côté Android, par
 l'objet `Tokens` (`ui/theme/Tokens.kt`) qui expose les mêmes noms à Compose.
 
@@ -104,8 +104,8 @@ titre, ou celui de la branche quand toutes les courses de l'arrêt y vont, liens
   « Dernier passage » le cas échéant ; un bus encore garé au départ de sa course n'est rattaché à
   aucun passage (il n'est pas parti : l'annonce TCL fait foi) ;
 - devant, la source : point vert qui pulse pour le direct, horloge grise pour l'horaire prévu ;
-- quand le véhicule est reconnu, une mini-ligne (les derniers arrêts avant le vôtre, le véhicule
-  dessus) et une phrase : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant · À l'heure », « Dernier
+- quand le véhicule est reconnu, une mini-ligne (les derniers arrêts avant le vôtre, le dessin de
+  profil du véhicule dessus) et une phrase : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant · À l'heure », « Dernier
   arrêt atteint : Choulans, encore 2 arrêts avant le vôtre ». L'âge de la position ne
   s'affiche que lorsqu'elle date (plus de 45 s), en gris, et le délai prend alors un « ~ ». Toucher
   cette zone cadre la carte sur le véhicule et l'arrêt ;
@@ -258,7 +258,7 @@ teinte, l'accent.
 Une feuille en quatre parties, dans cet ordre : « Bus d'un arrêt » quand une ligne est isolée ;
 « Carte » (vue satellite, tracés des bus, des trams, du métro et du funiculaire, chaque ligne avec son
 pictogramme sur carré teinté) ; « Véhicules affichés »
-(un interrupteur par type présent sur la carte, avec le nombre de véhicules) ; « Lignes » (recherche,
+(un interrupteur par type présent sur la carte, avec le dessin du véhicule et leur nombre) ; « Lignes » (recherche,
 favoris, toutes les lignes, dix d'abord). « Tout réafficher » dans la barre quand un filtre est actif.
 Les lignes scolaires « Junior Direct » (JD…) n'apparaissent ni sur les arrêts ni dans les prochains
 passages (`TransitStop.isDisplayedLine`, module partagé, testé).
@@ -488,6 +488,35 @@ widget rendu avec des données d'exemple, ses tailles, et la façon de le régle
 widget » d'une fiche d'arrêt permet de cocher plusieurs sens à la fois et se termine par « Voir les
 widgets ».
 
+## Dessins des véhicules
+
+Un véhicule est représenté partout par le même dessin en 3D, fait d'après celui qui roule à Lyon : métro
+de la ligne B, funiculaire de Fourvière, trambus et trolleybus Hess, bus Iveco, bus articulé, Navigône ;
+le tramway est la mascotte de l'application. `VehicleModel` (module partagé, testé) choisit le modèle : le
+numéro de parc d'un véhicule suivi en direct dit sa série, donc un C13 articulé et un C13 à perches n'ont pas
+le même dessin ; une ligne sans véhicule connu prend le modèle de son mode dans l'index des fiches horaires.
+
+Trois images par modèle, chacune en deux versions, de jour et avec les fenêtres allumées pour le thème
+sombre : petite, grande, et de profil. De trois quarts, les huit modèles sont à la même échelle et posés sur
+la même ligne de sol (`VehicleDrawing`, module partagé, qui fixe aussi la place réservée à chaque endroit).
+L'ombre et les perches débordent de cette place : la carte qui accueille le dessin ne les rogne pas.
+
+| Endroit | Dessin |
+|---|---|
+| Bandeau du véhicule touché | petit, à gauche, le badge de la ligne en dessous |
+| Fiche du véhicule | grand, en haut de la première carte, avec le nom du modèle |
+| Prochains passages d'un arrêt | de profil, sur la mini-ligne |
+| Filtres de la carte | petit, un par type présent |
+| « Toutes les lignes » | petit, devant le titre de chaque famille |
+| Page d'une ligne | grand, dans la carte « Circule normalement » seulement |
+
+Un dessin ne remplace jamais un mot : le nom du modèle, de la ligne ou de la famille est toujours écrit à côté,
+et le lecteur d'écran ne l'annonce pas. Il ne se colore pas, ne se retourne pas et ne se recadre pas. Jamais de
+véhicule souriant à côté d'une coupure, d'une perturbation ou d'une panne. Les marqueurs de la carte ne
+changent pas (« Couleurs »). iOS : `VehicleIllustration` et `VehicleProfile`
+(`Views/Components/VehicleIllustration.swift`, images dans `Assets.xcassets/Vehicules`) ; Android : les mêmes noms
+(`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable-nodpi` et `drawable-night-nodpi`).
+
 ## Badge de ligne
 
 Une seule forme : un carré aux coins arrondis à 20 % de sa taille, fond et texte de la palette
@@ -604,7 +633,8 @@ iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
   soir », « Demain », « Jeudi 3 », un point quand une ligne suivie est touchée), puis des cartes qui
   regroupent les lignes d'un même évènement (même cause, même heure), les lignes suivies d'abord.
 - « Toutes les lignes », par familles (métro et funiculaire, tram, trambus, lignes C, bus, navette), en
-  badges avec leur signe ; les lignes scolaires n'y sont pas.
+  badges avec leur signe, chaque titre avec le dessin du véhicule de la famille ; les lignes scolaires
+  n'y sont pas.
 
 La page d'une ligne dit en haut comment elle circule maintenant, ou porte les blocs de ses coupures
 (« Coupures du réseau »), puis les alertes de TCL qui ne sont pas déjà dans un bloc, « Horaires » (un sens

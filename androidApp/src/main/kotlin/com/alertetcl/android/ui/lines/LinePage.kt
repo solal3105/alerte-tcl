@@ -58,9 +58,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.components.VehicleIllustration
+import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.cuts.CutLineBlock
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.AlertDates
 import com.alertetcl.shared.models.AlertSeverity
 import com.alertetcl.shared.models.LineRegistry
@@ -71,6 +74,7 @@ import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.shared.models.TCLAlert
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.util.DemoShowcase
 
 // Page d'une ligne, ouverte de « Lignes et horaires », d'un repère de coupure sur la carte ou d'une
@@ -121,15 +125,21 @@ internal fun LinePage(
             )
         }
         if (blocks.none { it.phase == NetworkCuts.Phase.NOW }) {
-            LinesCard(shape = RoundedCornerShape(20.dp)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Le véhicule de la ligne n'apparaît que lorsqu'elle circule : jamais à côté d'une perturbation.
+            val quiet = state.sign == null || state.sign == NetworkCuts.Sign.LATER
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp).openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LineStatusTitle(state.sign, state.status)
-                    val quiet = state.sign == null || state.sign == NetworkCuts.Sign.LATER
                     Text(
                         LinesHub.calmText(state), fontSize = 16.sp,
                         color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                     )
                 }
+                if (quiet) VehicleIllustration(VehicleModel.ofLine(line), VehicleDrawing.Place.LINE_PAGE)
             }
         }
         blocks.forEach { block ->

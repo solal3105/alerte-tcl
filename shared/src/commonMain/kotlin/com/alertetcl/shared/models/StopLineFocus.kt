@@ -24,7 +24,9 @@ data class StopLineFocus(
     val latitude: Double,
     val longitude: Double,
     /** Identifiant du véhicule touché sur la carte, null quand le filtre vient d'un arrêt. */
-    val vehicleId: String? = null
+    val vehicleId: String? = null,
+    /** Modèle du véhicule touché : son dessin reste dans le bandeau même quand TCL ne le suit plus. */
+    val vehicleModel: VehicleModel? = null
 ) {
     /** Vrai pour le tracé de cette ligne : seul tracé affiché tant que le filtre est actif. */
     fun isLine(name: String): Boolean = name.equals(line, ignoreCase = true)
@@ -54,7 +56,8 @@ data class StopLineFocus(
         /** Filtre sur toute la ligne d'un véhicule touché sur la carte. */
         fun forVehicle(vehicle: Vehicle): StopLineFocus = StopLineFocus(
             line = vehicle.lineName, direction = null, destination = vehicle.destination,
-            stopName = "", latitude = vehicle.latitude, longitude = vehicle.longitude, vehicleId = vehicle.id
+            stopName = "", latitude = vehicle.latitude, longitude = vehicle.longitude,
+            vehicleId = vehicle.id, vehicleModel = VehicleModel.of(vehicle)
         )
     }
 }

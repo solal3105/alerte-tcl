@@ -77,13 +77,13 @@ extension VehicleType {
         }
     }
 
-    /// Couleur d'iconographie du type de véhicule (filtres, regroupements sur la carte).
-    var clusterColor: Color { Color(hex: AppColors.shared.vehicleType(type: shared)) }
+    /// Le véhicule qui représente ce type dans les filtres.
+    var model: VehicleModel { VehicleModel.companion.of(type: shared) }
+}
 
-    init?(shared: Shared.VehicleType) {
-        guard let match = VehicleType.allCases.first(where: { $0.shared == shared }) else { return nil }
-        self = match
-    }
+extension Vehicle {
+    /// Le véhicule lyonnais que dessine sa fiche, d'après son numéro de parc.
+    var model: VehicleModel { VehicleModel.companion.of(vehicle: shared) }
 }
 
 extension Vehicle.PositionFreshness {

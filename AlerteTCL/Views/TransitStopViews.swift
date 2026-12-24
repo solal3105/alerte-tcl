@@ -122,7 +122,7 @@ struct LineBoardCard: View {
                             MiniLine(
                                 line: line,
                                 stopsBefore: Int(approach.stopsBefore),
-                                vehicleIcon: (VehicleType(shared: approach.vehicle.vehicleType) ?? .bus).icon
+                                vehicle: VehicleModel.companion.of(vehicle: approach.vehicle)
                             )
                             VehicleStatusLines(lead: first.location, vehicle: approach.vehicle, nowMs: nowMs)
                         }
@@ -231,7 +231,8 @@ struct VehicleStatusLines: View {
             .fontWeight(vehicle.isOffSchedule ? .semibold : .regular)
             .foregroundStyle(vehicle.isOffSchedule ? Color.appWarning : Color.secondary)
         guard let lead else { return punctuality }
-        return Text("\(lead) · \(punctuality)")
+        // Une espace insécable : le point ne commence jamais une ligne
+        return Text("\(lead)\u{00A0}· \(punctuality)")
     }
 }
 
@@ -243,7 +244,7 @@ private struct MiniLine: View {
 
     let line: String
     let stopsBefore: Int
-    let vehicleIcon: String
+    let vehicle: VehicleModel
 
     private var color: Color { LineColorHelper.backgroundColor(for: line) }
 
@@ -254,7 +255,7 @@ private struct MiniLine: View {
                     .foregroundStyle(.tertiary)
                     .padding(.trailing, 4)
             }
-            vehicleMark
+            VehicleProfile(model: vehicle, width: 50, height: 32)
             ForEach(0..<min(stopsBefore, Self.maxStops), id: \.self) { _ in
                 segment
                 Circle()
@@ -266,7 +267,7 @@ private struct MiniLine: View {
                 .strokeBorder(color, lineWidth: 3.5)
                 .frame(width: 14, height: 14)
         }
-        .frame(height: 22)
+        .frame(height: 32)
         // La phrase qui suit dit la même chose.
         .accessibilityHidden(true)
     }
@@ -276,14 +277,6 @@ private struct MiniLine: View {
             .fill(color.opacity(0.45))
             .frame(maxWidth: .infinity)
             .frame(height: 3)
-    }
-
-    private var vehicleMark: some View {
-        Image(systemName: vehicleIcon)
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(LineColorHelper.textColor(for: line))
-            .frame(width: 22, height: 22)
-            .background(color, in: Circle())
     }
 }
 
@@ -488,7 +481,8 @@ struct MergedStopDetailSheet: View {
             stopName: mergedStop.nom,
             latitude: mergedStop.coordinate.latitude,
             longitude: mergedStop.coordinate.longitude,
-            vehicleId: nil
+            vehicleId: nil,
+            vehicleModel: nil
         )
     }
 

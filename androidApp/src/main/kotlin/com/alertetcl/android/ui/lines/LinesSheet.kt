@@ -62,9 +62,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.cuts.CutMarkerPage
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
@@ -206,10 +208,14 @@ private fun LinesHubPage(
             } else {
                 LinesSectionTitle("Toutes les lignes", Modifier.padding(top = 14.dp))
                 sections.forEach { section ->
-                    Text(
-                        section.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        VehicleIllustration(section.vehicle, VehicleDrawing.Place.LINE_FAMILY)
+                        Text(section.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
