@@ -1,6 +1,5 @@
 package com.alertetcl.android.ui.intro
 
-import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -54,7 +53,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.components.Rolling
 import com.alertetcl.android.ui.components.glass
+import com.alertetcl.android.ui.components.rememberReducedMotion
 import com.alertetcl.android.ui.velov.AxisInset
 import com.alertetcl.android.ui.velov.ChartFrame
 import com.alertetcl.android.ui.velov.VelovCard
@@ -146,13 +145,6 @@ private val RANGE_TOUR = TOUR.subList(1, TOUR.lastIndex)
 /** Ce qui décide si une illustration bouge : sa page est-elle devant, le téléphone réduit-il les animations. */
 @Immutable
 private data class Playback(val isCurrent: Boolean, val reduced: Boolean)
-
-/** « Réduire les animations » (ou les animations coupées dans les options pour les développeurs). */
-@Composable
-private fun rememberReducedMotion(): Boolean {
-    val resolver = LocalContext.current.contentResolver
-    return remember(resolver) { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
-}
 
 /**
  * Fait vivre une scène : sa page devant, [loop] tourne sans fin, chaque tour repartant de [rewind] ; hors

@@ -16,9 +16,6 @@ enum class VehicleModel(val key: String, val displayName: String) {
     ARTICULATED_BUS("articule", "Bus articulé"),
     NAVIGONE("navigone", "Navigône");
 
-    /** Perches sur le toit : le dessin dépasse alors de la place qui lui est réservée. */
-    val hasPoles: Boolean get() = this == TRAMBUS || this == TROLLEYBUS
-
     companion object {
         /** Hess lighTram des lignes TB11 et TB12, dans la livrée des trams. */
         private val trambusSeries = 4901..4999

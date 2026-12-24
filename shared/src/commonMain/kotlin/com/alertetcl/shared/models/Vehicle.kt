@@ -54,6 +54,9 @@ data class Vehicle(
     /** Numéro de parc extrait du VehicleRef SIRI (ex. "ActIV:Vehicle:Bus:1512:LOC" → "1512"). */
     val fleetNumber: String? get() = id.split(":").getOrNull(3)?.takeIf { it.isNotEmpty() }
 
+    /** La destination telle qu'on l'affiche ; nulle quand TCL n'envoie qu'un identifiant technique. */
+    val readableDestination: String? get() = destination.trim().takeIf { it.isNotEmpty() && ':' !in it && it.length < 60 }
+
     /** Ponctualité en une phrase (« 2 min de retard », « À l'heure »), cf. [VehicleTexts]. */
     val delayText: String get() = VehicleTexts.punctuality(delay)
 

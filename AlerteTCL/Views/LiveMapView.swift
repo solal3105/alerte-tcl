@@ -649,13 +649,6 @@ struct VehicleDetailSheet: View {
     private var accentColor: Color { LineColorHelper.backgroundColor(for: vehicle.lineName) }
     private var accentTextColor: Color { LineColorHelper.textColor(for: vehicle.lineName) }
 
-    // Destination propre (masquer les IDs techniques)
-    private var cleanDestination: String? {
-        let d = vehicle.destination
-        guard !d.isEmpty, !d.contains(":"), d.count < 60 else { return nil }
-        return d
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -694,7 +687,7 @@ struct VehicleDetailSheet: View {
 
     private var headerSection: some View {
         VStack(spacing: 0) {
-            VehicleIllustration(model: vehicle.model, place: .sheet)
+            LiveVehicleView(model: vehicle.model, line: vehicle.lineName, destination: vehicle.readableDestination)
                 .padding(.bottom, 10)
 
             HStack(spacing: 16) {
@@ -724,7 +717,7 @@ struct VehicleDetailSheet: View {
                         .textCase(.uppercase)
                         .tracking(0.5)
 
-                    if let dest = cleanDestination {
+                    if let dest = vehicle.readableDestination {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.right")
                                 .font(.caption.weight(.semibold))

@@ -11,6 +11,8 @@ object VehicleDrawing {
     const val HEIGHT = 2.8
     /** Hauteur de la ligne de sol au-dessus du bas de l'image. */
     const val GROUND = 0.425
+    /** Hauteur de la vue où le véhicule de la fiche s'anime en 3D, posée sur le bas du dessin : il lui faut de quoi sauter. */
+    const val LIVE_HEIGHT = 3.4
 
     /**
      * La place d'un dessin de trois quarts : [width] sur [height] points réservés au véhicule, posé sur le bas et

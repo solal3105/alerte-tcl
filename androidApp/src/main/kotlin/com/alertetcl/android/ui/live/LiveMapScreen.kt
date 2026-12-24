@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -158,6 +159,7 @@ import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.LineNumberText
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
+import com.alertetcl.android.ui.vehicle3d.LiveVehicleView
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.theme.compose
 import com.alertetcl.shared.services.BusLineService
@@ -1012,8 +1014,15 @@ fun LiveMapScreen(
         // La fiche suit les nouvelles positions tant que le véhicule est sur la carte.
         val v = filteredVehicles.find { it.id == selected.id } ?: selected
         LaunchedEffect(v) { selectedVehicle.value = v }
-        ModalBottomSheet(onDismissRequest = { selectedVehicle.value = null }, sheetState = rememberModalBottomSheetState(), contentWindowInsets = { WindowInsets.systemBars }) {
-            VehicleDetailSheet(v)
+        // La poignée est posée sur la fiche : le véhicule a toute la hauteur pour sauter.
+        ModalBottomSheet(
+            onDismissRequest = { selectedVehicle.value = null }, sheetState = rememberModalBottomSheetState(),
+            dragHandle = null, contentWindowInsets = { WindowInsets.systemBars }
+        ) {
+            Box {
+                VehicleDetailSheet(v)
+                BottomSheetDefaults.DragHandle(Modifier.align(Alignment.TopCenter))
+            }
         }
     }
     selectedStop.value?.let { stop ->
@@ -1131,10 +1140,10 @@ private fun VehicleDetailSheet(v: Vehicle) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .padding(start = 16.dp, end = 16.dp, top = if (model.hasPoles) 48.dp else 16.dp, bottom = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 16.dp)
                 .openCard(RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainerLow, elevation = 3.dp)
         ) {
-            VehicleIllustration(model, VehicleDrawing.Place.SHEET, Modifier.padding(bottom = 10.dp))
+            LiveVehicleView(model, v.lineName, v.readableDestination, Modifier.padding(bottom = 10.dp))
             Row(
                 modifier = Modifier.padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1181,14 +1190,13 @@ private fun VehicleDetailSheet(v: Vehicle) {
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.5.sp
                     )
-                    val cleanDest = v.destination.trim()
-                    if (cleanDest.isNotEmpty() && !cleanDest.contains(":") && cleanDest.length < 60) {
+                    v.readableDestination?.let { destination ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(Icons.Filled.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
-                            Text(cleanDest, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(destination, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                     // Pastille retard : orange seulement pour un écart (le vert est réservé au direct).
