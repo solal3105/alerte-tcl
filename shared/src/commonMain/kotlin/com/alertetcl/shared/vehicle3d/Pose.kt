@@ -46,23 +46,6 @@ internal data class BoneMove(val rotation: Vec3 = Vec3.ZERO, val translation: Ve
 /** Les paupières d'un phare : la hauteur de leur bord, la largeur de leur calotte et leur inclinaison, en degrés. */
 internal class Eyelids(val upper: Double, val lower: Double, val upperDome: Double, val lowerDome: Double, val slant: Double)
 
-/** Un accessoire posé dans la scène ou sur le toit. [stretch] remplace [scale] quand il s'écrase ou s'étire. */
-internal data class PropPose(
-    val prop: Prop,
-    val rotation: Vec3 = Vec3.ZERO,
-    val translation: Vec3 = Vec3.ZERO,
-    val scale: Double = 1.0,
-    val stretch: Vec3? = null,
-    /** Rotation de la pointe molle d'un bonnet. */
-    val tip: Vec3 = Vec3.ZERO,
-    /** Couleur du verre d'un lumignon, 0xRRGGBB. */
-    val glass: Int? = null,
-    /** Échelle de sa flamme. */
-    val flame: Vec3 = Vec3.ONE,
-) {
-    fun scaled(k: Double) = copy(scale = scale * k, stretch = stretch?.times(k))
-}
-
 /** Une image du personnage : tout ce qu'il faut pour le dessiner. */
 internal class Pose(
     val bones: MutableMap<Bone, BoneMove>,
@@ -78,6 +61,4 @@ internal class Pose(
     /** 1 : l'antenne du tram est couchée. */
     val fold: Double,
     val wheels: Double,
-    val hat: PropPose?,
-    val props: List<PropPose>,
 )

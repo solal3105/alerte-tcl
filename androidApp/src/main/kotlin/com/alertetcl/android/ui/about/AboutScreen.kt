@@ -19,9 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationCity
@@ -39,10 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,10 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.R
-import com.alertetcl.android.ui.intro.IntroDialog
 import com.alertetcl.android.ui.openUrl
 import com.alertetcl.android.ui.theme.Tokens
-import com.alertetcl.shared.models.Intro
 
 /**
  * Onglet Info : l'application d'abord (icône, nom, accroche, quatre promesses), puis qui est
@@ -67,7 +59,7 @@ import com.alertetcl.shared.models.Intro
  * d'interface (l'accent), le vert réservé à l'étiquette d'élu écologiste.
  */
 @Composable
-fun AboutScreen(velovForecastAvailable: Boolean) {
+fun AboutScreen() {
     val context = LocalContext.current
     val versionName = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0"
 
@@ -78,7 +70,6 @@ fun AboutScreen(velovForecastAvailable: Boolean) {
     ) {
         item { Hero() }
         item { Promises() }
-        item { NewInThisVersion(velovForecastAvailable) }
         item { Author() }
         item { Projects() }
         item { DataSources() }
@@ -126,30 +117,6 @@ private fun Promise(icon: ImageVector, title: String, modifier: Modifier) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
-}
-
-/** Rouvrir l'intro depuis l'onglet Info, une fois qu'elle a été vue au lancement. */
-@Composable
-private fun NewInThisVersion(velovForecastAvailable: Boolean) {
-    var showIntro by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("Ce qui est nouveau")
-        Card(Modifier.fillMaxWidth()) {
-            LinkRow(
-                icon = Icons.Filled.AutoAwesome,
-                title = "Revoir la présentation",
-                subtitle = "Les nouveautés de cette version, écran par écran.",
-                trailing = Icons.Filled.ChevronRight,
-                onClick = { showIntro = true }
-            )
-        }
-    }
-    if (showIntro) IntroDialog(
-        atLaunch = false,
-        seenRevision = Intro.NEVER_SEEN,
-        forecastAvailable = velovForecastAvailable,
-        onFinish = { showIntro = false }
-    )
 }
 
 @Composable
@@ -337,7 +304,6 @@ private fun LinkRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    trailing: ImageVector = Icons.Outlined.OpenInNew,
     onClick: () -> Unit
 ) {
     Row(
@@ -351,6 +317,6 @@ private fun LinkRow(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(4.dp))
-        Icon(trailing, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+        Icon(Icons.Outlined.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
     }
 }

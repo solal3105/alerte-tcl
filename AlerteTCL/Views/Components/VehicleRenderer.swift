@@ -158,6 +158,8 @@ extension VehicleRenderer {
             pass.colorAttachments[0].texture = try texture(VehicleRenderer.colorFormat, isPainted: true)
             pass.colorAttachments[0].resolveTexture = image
             pass.colorAttachments[0].loadAction = .clear
+            // Tout à zéro : transparente, alors que Metal part d'un noir opaque
+            pass.colorAttachments[0].clearColor = MTLClearColor()
             pass.colorAttachments[0].storeAction = .multisampleResolve
             let depth = try texture(VehicleRenderer.depthFormat, isPainted: true)
             pass.depthAttachment.texture = depth

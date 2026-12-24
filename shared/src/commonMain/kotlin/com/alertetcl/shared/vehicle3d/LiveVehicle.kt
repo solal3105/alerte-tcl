@@ -1,62 +1,45 @@
 package com.alertetcl.shared.vehicle3d
 
-import com.alertetcl.shared.design.VehicleDrawing
-import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.min
-
 /**
- * Le véhicule d'une fiche, en 3D : il prend la place exacte de son dessin, salue, puis tourne sous le doigt et réagit
- * quand on le touche. L'écran lui donne le temps qui passe et les gestes du doigt, et dessine ce que rend [frame].
+ * Un véhicule en 3D à l'écran : son jeu, sa girouette, et ses réactions quand on le touche. L'écran demande à chaque
+ * instant l'image à peindre ([frame]).
  *
- * @param line le numéro écrit sur sa girouette, suivi de la [destination].
+ * @param line le numéro écrit sur sa girouette, suivi de la destination.
  * @param isStill « Réduire les animations » : rien ne bouge sans le doigt.
  */
-class LiveVehicle(model: Model3D, line: String, destination: String?, private val isStill: Boolean) {
-    private val entry = model.vehicle
+abstract class LiveVehicle internal constructor(model: Model3D, line: String, destination: String?, internal val isStill: Boolean, internal val actor: Actor) {
+    internal val entry = model.vehicle
+    internal var sign = LedSign(line, destination)
     private val vehicle = Vehicle3D(model)
-    private val sign = LedSign(line, destination)
-    private val actor = Actor(floats = entry.floats)
+    private var last: Double? = null
     private var time = 0.0
     private var quiet = 0.0
     private var touches = 0
 
-    /** De combien on l'a tourné, en degrés, et sa vitesse quand le doigt l'a lancé. */
-    private var turn = 0.0
-    private var spin = 0.0
-
     /** Les triangles de sa bouche ; ses sommets sont dans [Frame.mouth]. */
     val mouthIndices: ByteArray get() = vehicle.mouthIndices
 
-    init {
-        if (!isStill) actor.play(Gesture.GREET, fade = 0.35)
-    }
-
     /** On le touche : il réagit, chaque fois autrement. */
     fun touch() {
-        if (isStill) return
+        if (isStill || !isFree) return
         actor.play(REACTIONS[touches++ % REACTIONS.size], fade = 0.2)
         quiet = 0.0
     }
 
-    /** Le doigt glisse sur le côté, de [share] fois la largeur de l'écran. */
-    fun drag(share: Double) {
-        turn -= share * DEGREES_PER_SCREEN
-        spin = 0.0
+    /** L'image de l'instant [now], en secondes, sur [width] × [height] points d'écran. */
+    fun frame(now: Double, light: StageLight, width: Int, height: Int): Frame {
+        // Après une pause, il reprend où il en était au lieu de sauter
+        val elapsed = minOf(now - (last ?: now), LONGEST_STEP)
+        last = now
+        if (!isStill) advance(elapsed)
+        vehicle.display = if (isStill) sign.whole else sign.at(time, vehicle.displayColumns)
+        return vehicle.frame(actor.pose(), camera(now, width.toDouble(), height.toDouble()), lighting(now, light), width, height)
     }
 
-    /** Le doigt le lâche ; il glissait à [speed] largeurs d'écran par seconde. */
-    fun letGo(speed: Double) {
-        if (!isStill) spin = -speed * DEGREES_PER_SCREEN
-    }
-
-    fun advance(dt: Double) {
-        if (isStill) return
+    internal open fun advance(dt: Double) {
         time += dt
-        turn += spin * dt
-        spin *= exp(-FRICTION * dt)
         actor.advance(dt)
-        if (actor.isOver) actor.play(Gesture.IDLE, fade = 0.22)
+        if (actor.isOver) next()?.let { actor.play(it, fade = 0.22) }
         if (actor.gesture != Gesture.IDLE) return
         quiet += dt
         if (quiet > WINK_AFTER) {
@@ -65,28 +48,18 @@ class LiveVehicle(model: Model3D, line: String, destination: String?, private va
         }
     }
 
-    /** L'image du moment, sur [width] × [height] points d'écran : une vue haute de [VehicleDrawing.LIVE_HEIGHT] unités. */
-    fun frame(light: StageLight, width: Int, height: Int): Frame {
-        vehicle.display = if (isStill) sign.whole else sign.at(time, vehicle.displayColumns)
-        // De trois quarts, il est cadré comme sur son dessin ; plus on le tourne, plus c'est son milieu qu'on regarde
-        val asDrawn = (1 + cos(turn * RADIANS)) / 2
-        val (aim, slideX, slideY) = entry.drawing
-        val unit = height / VehicleDrawing.LIVE_HEIGHT
-        val camera = Camera3D(
-            azimuth = THREE_QUARTERS + turn, elevation = 13.0, distance = DISTANCE,
-            target = Vec3(0.0, mix(entry.middle, aim, asDrawn), 0.70), focal = 36 * DISTANCE * unit / min(width, height),
-            slideX = slideX * asDrawn, slideY = slideY * asDrawn + (VehicleDrawing.LIVE_HEIGHT - VehicleDrawing.HEIGHT) / 2
-        )
-        return vehicle.frame(actor.pose(), camera, light, width, height)
-    }
+    /** Faux quand il fait quelque chose qu'on n'interrompt pas. */
+    internal open val isFree: Boolean get() = true
+
+    /** Ce qu'il fait après un geste fini ; nul : il en garde la dernière posture. */
+    internal open fun next(): Gesture? = Gesture.IDLE
+
+    internal abstract fun camera(now: Double, width: Double, height: Double): Camera3D
+
+    internal abstract fun lighting(now: Double, light: StageLight): Lighting
 
     private companion object {
-        const val THREE_QUARTERS = -38.0
-        const val DISTANCE = 26.0
-        const val DEGREES_PER_SCREEN = 220.0
-
-        /** Lancé, il perd les deux tiers de sa vitesse en un tiers de seconde. */
-        const val FRICTION = 3.2
+        const val LONGEST_STEP = 0.1
 
         /** Au bout de ce temps sans rien, en secondes, il fait un clin d'œil. */
         const val WINK_AFTER = 6.0

@@ -135,6 +135,7 @@ struct LinePage: View {
         } else {
             Button {
                 withAnimation { viewModel.follow(line: line) }
+                Task { await NotificationService.shared.requestPermission() }
             } label: {
                 followLabel(title: "Suivre", icon: "bell")
             }

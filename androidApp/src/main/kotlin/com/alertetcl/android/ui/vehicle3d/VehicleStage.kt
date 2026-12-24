@@ -20,12 +20,12 @@ import com.alertetcl.shared.vehicle3d.StageLight
  *
  * @param open prépare le véhicule ; appelé sur le fil de la scène.
  */
-internal class VehicleStage(private val surface: SurfaceTexture, private var light: StageLight, private val open: () -> Pair<Model3D, LiveVehicle>?) {
+internal class VehicleStage<V : LiveVehicle>(private val surface: SurfaceTexture, private var light: StageLight, private val open: () -> Pair<Model3D, V>?) {
     private val thread = HandlerThread("vehicule-3d").apply { start() }
     private val handler = Handler(thread.looper)
     private var window: GlWindow? = null
     private var renderer: VehicleRenderer? = null
-    private var vehicle: LiveVehicle? = null
+    private var vehicle: V? = null
     private var isRunning = false
     private var lastFrame = 0L
     private val pace = Pace()
@@ -36,9 +36,8 @@ internal class VehicleStage(private val surface: SurfaceTexture, private var lig
             Choreographer.getInstance().postFrameCallback(this)
             // Un écran à 120 images par seconde en reçoit une sur deux
             if (now - lastFrame < SHORTEST_FRAME) return
-            val elapsed = if (lastFrame == 0L) 0.0 else (now - lastFrame) / 1e9
+            attempt { draw(now / 1e9) }
             lastFrame = now
-            attempt { draw(minOf(elapsed, LONGEST_STEP)) }
         }
     }
 
@@ -53,11 +52,10 @@ internal class VehicleStage(private val surface: SurfaceTexture, private var lig
         }
     }
 
-    fun touch() = onStage { it.touch() }
-
-    fun drag(share: Double) = onStage { it.drag(share) }
-
-    fun letGo(speed: Double) = onStage { it.letGo(speed) }
+    /** Un geste du doigt, ou ce que l'écran demande au véhicule. */
+    fun act(action: (V) -> Unit) {
+        handler.post { vehicle?.let(action) }
+    }
 
     fun setLight(light: StageLight) {
         handler.post { this.light = light }
@@ -67,7 +65,7 @@ internal class VehicleStage(private val surface: SurfaceTexture, private var lig
         handler.post {
             if (isRunning == this.isRunning) return@post
             this.isRunning = isRunning
-            lastFrame = 0
+            pace.restart()
             if (isRunning) Choreographer.getInstance().postFrameCallback(tick)
         }
     }
@@ -82,17 +80,12 @@ internal class VehicleStage(private val surface: SurfaceTexture, private var lig
         }
     }
 
-    private fun onStage(action: (LiveVehicle) -> Unit) {
-        handler.post { vehicle?.let(action) }
-    }
-
-    private fun draw(elapsed: Double) {
+    private fun draw(now: Double) {
         val window = window ?: return
         val vehicle = vehicle ?: return
-        vehicle.advance(elapsed)
-        renderer?.draw(vehicle.frame(light, window.width, window.height), window.width, window.height)
+        renderer?.draw(vehicle.frame(now, light, window.width, window.height), window.width, window.height)
         window.show()
-        if (pace.isTooSlow(elapsed)) surface.setDefaultBufferSize(window.width * 7 / 10, window.height * 7 / 10)
+        if (pace.isTooSlow(now)) surface.setDefaultBufferSize(window.width * 7 / 10, window.height * 7 / 10)
     }
 
     private fun attempt(action: () -> Unit) {
@@ -111,9 +104,6 @@ internal class VehicleStage(private val surface: SurfaceTexture, private var lig
 
     private companion object {
         const val SHORTEST_FRAME = 10_000_000L
-
-        /** Après une pause, le véhicule reprend où il en était au lieu de sauter. */
-        const val LONGEST_STEP = 0.1
     }
 }
 
@@ -123,18 +113,22 @@ internal class VehicleStage(private val surface: SurfaceTexture, private var lig
  */
 private class Pace {
     private var images = 0
-    private var total = 0.0
+    private var since = 0.0
     private var reductions = 0
 
-    fun isTooSlow(elapsed: Double): Boolean {
-        if (reductions == 2 || ++images <= WARM_UP) return false
-        total += elapsed
+    fun isTooSlow(now: Double): Boolean {
+        if (reductions == 2) return false
+        if (++images == WARM_UP) since = now
         if (images < WARM_UP + MEASURED) return false
-        val isSlow = total / MEASURED > SLOW
-        images = 0
-        total = 0.0
+        val isSlow = (now - since) / MEASURED > SLOW
+        restart()
         if (isSlow) reductions++
         return isSlow
+    }
+
+    /** Une pause ne compte pas : la mesure repart de zéro. */
+    fun restart() {
+        images = 0
     }
 
     private companion object {

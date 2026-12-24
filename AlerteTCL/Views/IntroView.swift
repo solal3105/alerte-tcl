@@ -1,301 +1,180 @@
-import SwiftUI
-import WidgetKit
 import Shared
+import SwiftUI
 
-/// Écran d'intro : une page par nouveauté, illustrée par l'écran correspondant de l'application ou, pour
-/// la prévision Vélo'v, par une animation dessinée avec ses vraies briques, avec les textes du module
-/// partagé (`Intro`). Il s'ouvre à la première utilisation et après une mise à
-/// jour qui change la révision du contenu, et reste consultable depuis l'onglet Info.
+/// L'accueil (`Intro`, module partagé), posé par-dessus la carte : l'icône de l'application s'ouvre et son tram en sort en
+/// 3D ; dans une carte en bas de l'écran, on fait connaissance, on choisit les lignes à suivre, puis on donne sa position ou
+/// non. À la fin, tout le monde s'en va et la vraie carte apparaît (parité Android IntroOverlay.kt, règles dans DESIGN.md).
 struct IntroView: View {
-    /// Vrai quand l'intro s'ouvre au lancement : le dernier bouton mène alors à la carte.
-    let atLaunch: Bool
-    /// Appelé quand l'intro est terminée ou passée : l'appelant enregistre la révision vue.
+    /// La dernière étape est à l'écran, et rien n'y bouge plus : la carte peut se charger dessous.
+    let onLastStep: () -> Void
     let onFinish: () -> Void
 
-    @State private var position: Int?
-    /// Les pages, choisies une fois pour toutes à l'ouverture : enregistrer la révision vue en
-    /// refermant l'intro ne doit pas les changer pendant qu'elle disparaît.
-    @State private var pages: [IntroPage]
+    @State private var progress: IntroProgress
+    @State private var isOpen = false
+    @State private var isLeaving = false
+    @State private var cardHeight: CGFloat = 0
+    /// La carte se découvre par un disque qui grandit, comme l'icône au début.
+    @State private var hole = 0.0
+    @ObservedObject private var location = LocationService.shared
+    @EnvironmentObject private var viewModel: AlertViewModel
+    @Environment(\.accessibilityReduceMotion) private var isStill
 
-    /// `seenRevision` : la révision déjà vue, au lancement (le module partagé choisit les pages d'après
-    /// elle), ou `Intro.NEVER_SEEN` quand l'intro est rouverte depuis l'onglet Info. Sans prévision
-    /// Vélo'v (`forecastAvailable` faux), ses pages sont laissées de côté.
-    init(atLaunch: Bool, seenRevision: Int32, forecastAvailable: Bool, onFinish: @escaping () -> Void) {
-        self.atLaunch = atLaunch
+    init(steps: [IntroStep], onLastStep: @escaping () -> Void, onFinish: @escaping () -> Void) {
+        self.onLastStep = onLastStep
         self.onFinish = onFinish
-        _pages = State(initialValue: Intro.shared.pages(
-            includeWidgets: true, seenRevision: seenRevision, forecastAvailable: forecastAvailable
-        ))
+        _progress = State(initialValue: IntroProgress(steps: steps))
     }
 
-    private var index: Int { position ?? 0 }
-    private var isLast: Bool { index >= pages.count - 1 }
-
     var body: some View {
-        ZStack {
-            IntroBackground(page: index, tint: pages[index].visual.isVelovForecast ? ParkingType.velov.color : .appAccent)
-            VStack(spacing: 0) {
-                skipButton
-                pager
-                progress
-                nextButton
+        GeometryReader { geometry in
+            let insets = geometry.safeAreaInsets
+            let width = geometry.size.width + insets.leading + insets.trailing
+            let height = geometry.size.height + insets.top + insets.bottom
+            ZStack(alignment: .bottom) {
+                Color(.systemBackground)
+                if cardHeight > 0 {
+                    IntroScene(
+                        progress: progress, area: progress.area(width: width, height: height, statusBar: insets.top, card: cardHeight),
+                        isStill: isStill, onOpen: { isOpen = true }, onGone: { progress = progress.without(id: $0) }
+                    )
+                }
+                card(screen: height, homeBar: insets.bottom)
+                    .offset(y: isOpen && !isLeaving ? 0 : cardHeight + 40)
+                    .animation(.settling, value: isOpen && !isLeaving)
+                if progress.canGoBack && !isLeaving {
+                    MapGlassButton(systemImage: "chevron.left") { progress = progress.back() }
+                        .accessibilityLabel("Retour")
+                        .padding(.leading, 16)
+                        .padding(.top, insets.top + 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
             }
+            .frame(width: width, height: height)
+            .clipShape(ScreenWithHole(opening: hole), style: FillStyle(eoFill: true))
+            .ignoresSafeArea()
+        }
+        .task(id: isOpen && progress.isLast) {
+            guard isOpen, progress.isLast else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            if !Task.isCancelled { onLastStep() }
+        }
+        .onChange(of: location.authorizationStatus) { _, answer in
+            if answer != .notDetermined { finish(.position) }
         }
     }
 
-    // MARK: Les pages
+    // MARK: La carte du bas
 
-    private var pager: some View {
-        GeometryReader { geometry in
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(Array(pages.enumerated()), id: \.offset) { slot, page in
-                        IntroPageView(page: page, isCurrent: slot == index)
-                            .frame(width: geometry.size.width)
-                            .id(slot)
+    private func card(screen: CGFloat, homeBar: CGFloat) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous)
+        return ZStack(alignment: .bottom) {
+            shape
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.10), radius: 15, y: -6)
+                .frame(height: cardHeight)
+            // Chaque page est tout de suite à sa place ; la carte la découvre en changeant de hauteur
+            ZStack(alignment: .bottom) {
+                page(screen: screen, homeBar: homeBar)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                    .id(progress.index)
+                    .transition(.opacity)
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .mask(alignment: .bottom) { shape.frame(height: cardHeight) }
+        }
+        .animation(.settling, value: cardHeight)
+        .animation(.easeOut(duration: 0.22), value: progress.index)
+    }
+
+    private func page(screen: CGFloat, homeBar: CGFloat) -> some View {
+        let step = progress.step
+        let limits = IntroProgress.companion
+        return AtMost(height: step == .lines ? limits.linesCardHeight(screenHeight: screen) : limits.tallestCard(screenHeight: screen)) {
+            IntroCard(
+                step: step, followsLines: !viewModel.subscriptionService.subscriptions.isEmpty,
+                onMain: { answer(step) }, onSkip: { finish(step) }
+            ) {
+                if step == .lines {
+                    IntroLines { progress = progress.choosing(line: $0, isChosen: $1, network: $2) }
+                } else {
+                    // Très grande taille de texte : le texte défile et les boutons restent à l'écran
+                    ViewThatFits(in: .vertical) {
+                        IntroText(step: step)
+                        ScrollView { IntroText(step: step) }
                     }
                 }
-                .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $position)
-            .scrollIndicators(.hidden)
+            .padding(.bottom, max(homeBar, 16))
         }
     }
 
-    // MARK: Passer
+    // MARK: Avancer
 
-    private var skipButton: some View {
-        HStack {
-            Spacer()
-            Button("Passer l'intro") { onFinish() }
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.appAccent)
-                .opacity(isLast ? 0 : 1)
-                .animation(.easeInOut(duration: 0.2), value: isLast)
-                .accessibilityHidden(isLast)
+    private func answer(_ step: IntroStep) {
+        switch step {
+        case .lines:
+            Task {
+                await NotificationService.shared.requestPermission()
+                finish(step)
+            }
+        case .position:
+            // La réponse au téléphone fait avancer
+            location.requestPermission()
+        default:
+            finish(step)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 10)
     }
 
-    // MARK: Avancement
-
-    private var progress: some View {
-        HStack(spacing: 6) {
-            ForEach(pages.indices, id: \.self) { slot in
-                Capsule()
-                    .fill(Color.appAccent.opacity(slot == index ? 1 : 0.2))
-                    .frame(width: slot == index ? 22 : 6, height: 6)
-            }
+    /// Passe à la suite ; sans effet si cette étape n'est plus à l'écran, comme après deux touchers.
+    private func finish(_ step: IntroStep) {
+        guard step == progress.step, !isLeaving else { return }
+        guard progress.isLast else {
+            progress = progress.next()
+            return
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: index)
-        .padding(.bottom, 24)
-        .accessibilityLabel("Page \(index + 1) sur \(pages.count)")
-    }
-
-    // MARK: Bouton principal
-
-    private var nextButton: some View {
-        Button {
-            if isLast {
-                onFinish()
-            } else {
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { position = index + 1 }
-            }
-        } label: {
-            Text(Intro.shared.buttonTitle(pageIndex: Int32(index), pageCount: Int32(pages.count), atLaunch: atLaunch))
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background(Color.appAccent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(color: Color.appAccent.opacity(0.35), radius: 16, x: 0, y: 10)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 28)
-        .padding(.bottom, 34)
-        .frame(maxWidth: 460)
+        progress = progress.leaving()
+        isLeaving = true
+        onLastStep()
+        guard !isStill else { return onFinish() }
+        withAnimation(.easeInOut(duration: 0.5).delay(0.55)) { hole = 1 } completion: { onFinish() }
     }
 }
 
-// MARK: - Une page
+private extension Animation {
+    static let settling = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.55)
+}
 
-/// L'illustration en haut, le titre et le texte en dessous. L'illustration glisse moins vite que la
-/// page pendant le balayage, et tout le contenu arrive en cascade quand la page passe devant ; sur les
-/// pages de la prévision Vélo'v, le titre est plus grand et le texte attend que l'illustration soit là.
-private struct IntroPageView: View {
-    let page: IntroPage
-    let isCurrent: Bool
+/// Laisse à son contenu la hauteur dont il a besoin, sans dépasser `height`.
+private struct AtMost: Layout {
+    let height: CGFloat
 
-    private var isVelovForecast: Bool { page.visual.isVelovForecast }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(room(for: proposal.width)) ?? .zero
+    }
 
-    var body: some View {
-        VStack(spacing: 26) {
-            IntroVisualView(page: page, isCurrent: isCurrent)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .visualEffect { content, proxy in
-                    content.offset(x: proxy.frame(in: .scrollView(axis: .horizontal)).minX * 0.35)
-                }
-                // Seuls l'effacement et la taille de l'illustration suivent ce ressort, pas ce qu'elle anime.
-                .animation(.spring(response: 0.55, dampingFraction: 0.82)) { visual in
-                    visual
-                        .opacity(isCurrent ? 1 : 0.35)
-                        .scaleEffect(isCurrent || !isVelovForecast ? 1 : 0.94)
-                }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: room(for: bounds.width))
+    }
 
-            VStack(spacing: 12) {
-                Text(page.title)
-                    .font(.system(size: isVelovForecast ? 30 : 28, weight: .bold, design: .rounded))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .offset(y: isCurrent ? 0 : 16)
-                    .opacity(isCurrent ? 1 : 0)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.85).delay(isVelovForecast ? 0.18 : 0.05), value: isCurrent)
-                Text(page.body)
-                    .font(.system(size: 16))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .offset(y: isCurrent ? 0 : 20)
-                    .opacity(isCurrent ? 1 : 0)
-                    .animation(.spring(response: 0.55, dampingFraction: 0.85).delay(isVelovForecast ? 0.28 : 0.1), value: isCurrent)
-            }
-            .frame(maxWidth: 380)
-        }
-        .padding(.horizontal, 30)
-        .padding(.vertical, 18)
+    private func room(for width: CGFloat?) -> ProposedViewSize {
+        ProposedViewSize(width: width, height: height)
     }
 }
 
-// MARK: - Les illustrations
+/// Tout l'écran, moins le disque par où la vraie carte apparaît.
+private struct ScreenWithHole: Shape {
+    var opening: Double
 
-/// Selon la page : l'icône de l'application, une capture de l'écran concerné, une animation de la
-/// prévision Vélo'v (`IntroVelovForecastViews.swift`), les vrais widgets ou la liste des corrections.
-private struct IntroVisualView: View {
-    let page: IntroPage
-    /// Vrai quand la page est devant : les animations ne tournent qu'à ce moment-là.
-    let isCurrent: Bool
-
-    var body: some View {
-        switch page.visual {
-        case .app: appIcon
-        case .widgets: widgets
-        case .fixes: fixes
-        case .velovForecastMap: IntroVelovMap(isCurrent: isCurrent)
-        case .velovForecastRange: IntroVelovRange(isCurrent: isCurrent)
-        case .velovForecastChance: IntroVelovChance(isCurrent: isCurrent)
-        default: screenshot
-        }
+    var animatableData: Double {
+        get { opening }
+        set { opening = newValue }
     }
 
-    // L'icône de l'application, posée sur son halo.
-
-    private var appIcon: some View {
-        AppIconView(size: 148)
-            .shadow(color: Color.appAccent.opacity(0.35), radius: 34, x: 0, y: 18)
-            .frame(maxHeight: .infinity)
-    }
-
-    // La capture de l'écran concerné, recadrée sur la partie qui montre la nouveauté.
-
-    private var screenshot: some View {
-        Image(imageName)
-            .resizable()
-            .scaledToFit()
-            .frame(maxWidth: 330, maxHeight: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(.white.opacity(0.45), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.25), radius: 26, x: 0, y: 14)
-            .accessibilityHidden(true)
-    }
-
-    private var imageName: String {
-        switch page.visual {
-        case .stop: return "IntroArret"
-        case .timetable: return "IntroHoraires"
-        case .map: return "IntroCarte"
-        case .city: return "IntroAutour"
-        case .velov: return "IntroVelov"
-        default: return "IntroAlertes"
-        }
-    }
-
-    // Trois vrais widgets, rendus avec les vues de l'extension et ses exemples.
-
-    private var widgets: some View {
-        GeometryReader { geometry in
-            let scale = min(1, geometry.size.width / 338, geometry.size.height / 334)
-            VStack(spacing: 16) {
-                WidgetPreview(kind: .departures, family: .systemMedium)
-                HStack(spacing: 16) {
-                    WidgetPreview(kind: .traffic, family: .systemSmall)
-                    WidgetPreview(kind: .velov, family: .systemSmall)
-                }
-            }
-            .scaleEffect(scale)
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .shadow(color: .black.opacity(0.18), radius: 22, x: 0, y: 12)
-        }
-    }
-
-    // Les corrections : une coche par exemple, sur une carte de verre.
-
-    private var fixes: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(page.points, id: \.self) { point in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Color.appSuccess)
-                    Text(point)
-                        .font(.system(size: 15))
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(22)
-        .frame(maxWidth: 340)
-        .glassSurface(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .frame(maxHeight: .infinity)
-    }
-}
-
-// MARK: - Fond
-
-/// Deux halos qui dérivent lentement et se replacent à chaque page, à l'accent ou, sur les pages de la
-/// prévision Vélo'v, à la couleur Vélo'v.
-private struct IntroBackground: View {
-    let page: Int
-    let tint: Color
-    @State private var drift = false
-
-    var body: some View {
-        ZStack {
-            Color(.systemBackground)
-            halo(size: 360, opacity: 0.32)
-                .offset(x: drift ? 100 : -80, y: drift ? -260 : -190)
-                .offset(x: page.isMultiple(of: 2) ? -30 : 40)
-            halo(size: 300, opacity: 0.20)
-                .offset(x: drift ? -120 : 90, y: drift ? 260 : 190)
-                .offset(x: page.isMultiple(of: 2) ? 30 : -40)
-        }
-        .animation(.easeInOut(duration: 0.8), value: page)
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) { drift = true }
-        }
-    }
-
-    private func halo(size: CGFloat, opacity: Double) -> some View {
-        Circle()
-            .fill(tint.opacity(opacity))
-            .frame(width: size, height: size)
-            .blur(radius: 80)
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.minY + 0.44 * rect.height)
+        let radius = opening * hypot(rect.width / 2, rect.maxY - center.y)
+        var path = Path(rect)
+        path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
+        return path
     }
 }

@@ -7,7 +7,7 @@ import kotlin.reflect.KProperty
 internal enum class Channel(val rest: Double = 0.0, val isFace: Boolean = false, val isBlended: Boolean = true) {
     X, Y, Z, TURN, PITCH, LEAN, SQUASH, TOP_PITCH, TOP_LEAN, TOP_TURN, TRAILER_TURN, TRAILER_PITCH, TRAILER_LEAN,
     MAST_PITCH, MAST_LEAN, MAST_STRETCH(1.0), MAST_X, MAST_Z, MAST_TILT, FOLD, WIPER,
-    WHEELS(isBlended = false), NIGHTCAP(isBlended = false), HAT_LIFT, HAT_TILT,
+    WHEELS(isBlended = false),
     LOOK_X(isFace = true), LOOK_Y(isFace = true), LAMP(1.0, isFace = true),
     UPPER_LEFT(74.0, isFace = true), UPPER_RIGHT(74.0, isFace = true), LOWER_LEFT(-74.0, isFace = true), LOWER_RIGHT(-74.0, isFace = true),
     UPPER_DOME_LEFT(88.0, isFace = true), UPPER_DOME_RIGHT(88.0, isFace = true),
@@ -48,9 +48,6 @@ internal class Channels {
     var fold by Channel.FOLD
     var wiper by Channel.WIPER
     var wheels by Channel.WHEELS
-    var nightcap by Channel.NIGHTCAP
-    var hatLift by Channel.HAT_LIFT
-    var hatTilt by Channel.HAT_TILT
     var lookX by Channel.LOOK_X
     var lookY by Channel.LOOK_Y
     var lamp by Channel.LAMP
@@ -134,15 +131,6 @@ internal class Channels {
         topPitch -= 0.55 * amount * wave(t - 0.16, 1 / period)
     }
 
-    /** La posture où commence et finit chaque scène à deux : à côté de l'objet, un peu tourné vers lui. */
-    fun together(t: Double, period: Double) {
-        breathe(t, period)
-        lean += 3
-        turn += 3
-        topTurn += 1
-        mastLean -= 3
-    }
-
     // ---- Les mélanges
 
     /** Vient d'un geste qui finit : à 0 on y est encore, à 1 on l'a quitté. */
@@ -162,10 +150,5 @@ internal class Channels {
 
     private fun mixMouth(other: DoubleArray, k: Double) {
         mouth = DoubleArray(mouth.size) { i -> mix(mouth[i], other[i], k).takeIf { abs(it) > 1e-4 } ?: 0.0 }
-    }
-
-    companion object {
-        /** Le sourire ouvert où chaque scène à deux commence et finit. */
-        val OPEN_SMILE = Mouth(big = 0.55, smile = 0.45)
     }
 }

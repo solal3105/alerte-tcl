@@ -62,10 +62,12 @@ object AppColors {
      */
     val mapChrome = ThemedColor("#F2F2F7", "#1C1C1E")
 
-    /** Le plan dessiné des illustrations de l'intro (prévision Vélo'v) : le sol, les rues, les deux fleuves. */
-    val introMapLand = ThemedColor("#EEF0F3", "#22252B")
-    val introMapStreet = ThemedColor("#FFFFFF", "#33373F")
-    val introMapWater = ThemedColor("#BBD7F2", "#1E3A5A")
+    /**
+     * Le décor de l'icône en grand pendant l'accueil, de nuit dans le thème sombre : le vert du disque de haut en bas, et le
+     * bleu du secteur, de sa pointe à son bord.
+     */
+    val iconGreen = listOf("#5FF483", "#4BE86F", "#36DA62").map { ThemedColor(it, "#11402F") }
+    val iconBlue = listOf("#0089FE", "#14B4FD").map { ThemedColor(it, "#0E3260") }
 
     /** Marqueur d'un arrêt sur la carte (hors couleur de ligne). */
     val stopMarker = "#1976D2"

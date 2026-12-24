@@ -36,9 +36,6 @@ object Tokens {
     val neutralBorder: Color @Composable @ReadOnlyComposable get() = AppColors.neutralBorder.compose()
     /** Haut des cartes « Autour de moi », d'où part le dégradé sous le titre et les filtres. */
     val mapChrome: Color @Composable @ReadOnlyComposable get() = AppColors.mapChrome.compose()
-    val introMapLand: Color @Composable @ReadOnlyComposable get() = AppColors.introMapLand.compose()
-    val introMapStreet: Color @Composable @ReadOnlyComposable get() = AppColors.introMapStreet.compose()
-    val introMapWater: Color @Composable @ReadOnlyComposable get() = AppColors.introMapWater.compose()
     /** Coupures du réseau : pointillé d'un tronçon coupé. */
     val cutTrace: Color @Composable @ReadOnlyComposable get() = AppColors.cutTrace.compose()
     /** Texte sur fond clair (badge de sévérité ou de mode à fond vif). */

@@ -94,33 +94,6 @@ internal fun Channels.wink(t: Double, side: Side) {
     look(t, 0.0, 0.0, 0.0,  0.1, -4.0, 0.0,  0.24, 3.0, 2.0,  1.0, 0.0, 0.0)
 }
 
-/** Il remue le wagon comme un chien remue la queue. */
-internal fun Channels.wag(t: Double) {
-    val e = window(t, 0.04, 1.35, 0.10, 0.45)
-    trailerTurn += e * 13.0 * wave(t, 3.3)
-    trailerLean += e * 5.0 * wave(t, 3.3, 0.2)
-    turn += e * -2.4 * wave(t, 3.3, 0.06)
-    lean += e * 1.4 * wave(t, 3.3, 0.3)
-    squash += keys(t, 0.0, 0.0,  0.09, -0.05,  0.22, 0.03,  0.4, 0.0)
-    pitch += keys(t, 0.0, 0.0,  0.14, -4.0,  1.1, -2.5,  1.5, 0.0)
-    eyes(EyeShape.HAPPY, keys(t, 0.10, 0.0,  0.18, 1.0,  1.30, 1.0,  1.45, 0.0))
-    speak(t, 0.10, 0.0 to Mouth(smile = 1.0), 0.05 to Mouth(big = 1.05), 1.35 to Mouth(smile = 1.0))
-}
-
-/** On lui a attrapé l'antenne : il sursaute et lève les yeux. */
-internal fun Channels.mastTouched(t: Double) {
-    squash += keys(t, 0.0, 0.0,  0.08, -0.08,  0.19, 0.07,  0.34, 0.0,  1.5, 0.0)
-    z += hop(t, 0.10, 0.30, 0.05)
-    mastStretch += keys(t, 0.0, 0.0,  0.10, 0.20,  0.28, -0.05,  0.45, 0.03,  0.6, 0.0)
-    pitch += keys(t, 0.0, 0.0,  0.16, -5.0,  0.85, -4.0,  1.2, 0.0)
-    raiseLids(keys(t, 0.02, 0.0,  0.10, 8.0,  0.7, 8.0,  0.85, 0.0))
-    look(t, 0.0, 0.0, 0.0,  0.06, -3.0, 16.0,  0.85, 0.0, 0.0)
-    blink(t, 0.80)
-    blink(t, 1.02)
-    speak(t, 0.08, 0.0 to Mouth(smile = 1.0), 0.03 to Mouth(round = 0.9, small = 0.1), 0.80 to Mouth(big = 0.7, smile = 0.3),
-        1.3 to Mouth(smile = 1.0))
-}
-
 /** Il sort du logo : il cligne, regarde autour de lui, nous aperçoit et saute dehors. */
 internal fun Channels.wake(t: Double) {
     squash += keys(t, 1.50, 0.0,  1.76, -0.20,  1.83, -0.19,  1.92, 0.17,  2.12, 0.03,  2.42, 0.07,  2.485, 0.03,  2.56, -0.18,
@@ -189,7 +162,7 @@ internal fun Channels.dance(t: Double) {
     speak(t, 0.1, 0.0 to Mouth(big = 1.0), 1.0 to Mouth(big = 0.5, smile = 0.5), 1.92 to Mouth(big = 1.0))
 }
 
-/** Il arrive en roulant, freine, et plonge du nez. */
+/** Il arrive en roulant, freine, et plonge du nez. Il freine à l'instant 0,95, à 0,966 de sa place, lancé à 4,6 par seconde. */
 internal fun Channels.arrive(t: Double) {
     val braking = ((t - 0.95) / 0.42).coerceIn(0.0, 1.0)
     val distance = if (t < 0.95) 0.966 + 4.6 * (0.95 - t) else 0.966 * (1.0 - braking).pow(2)
@@ -209,25 +182,7 @@ internal fun Channels.arrive(t: Double) {
         2.4 to Mouth(smile = 1.0))
 }
 
-/** Il bâille, lutte un peu, puis s'endort. */
-internal fun Channels.fallAsleep(t: Double) {
-    squash += keys(t, 0.0, 0.0,  0.55, 0.055,  1.0, 0.045,  1.35, -0.03,  1.7, -0.01,  2.4, -0.035,  2.52, 0.012,  2.72, 0.0,
-        3.5, -0.03,  4.3, -0.022)
-    pitch += keys(t, 0.0, 0.0,  0.55, -6.0,  1.0, -5.0,  1.4, 1.5,  2.0, 2.0,  2.42, 5.5,  2.55, -1.5,  2.75, 0.0,  3.5, 5.0,
-        3.75, 4.2,  4.3, 4.5)
-    lean += keys(t, 1.4, 0.0,  2.42, 3.0,  2.6, 0.0,  3.5, 3.4,  4.3, 3.0)
-    topPitch += keys(t, 2.7, 0.0,  3.5, 3.0,  4.3, 3.0)
-    topLean += keys(t, 2.7, 0.0,  3.5, 4.0,  4.3, 4.0)
-    eyes(EyeShape.SQUINT, keys(t, 0.12, 0.0,  0.5, 0.9,  1.0, 0.9,  1.35, 0.0))
-    eyes(EyeShape.ASLEEP, keys(t, 1.45, 0.0,  1.75, 0.42,  2.0, 0.46,  2.38, 1.0,  2.46, 1.0,  2.55, 0.18,  2.75, 0.30,  3.30, 1.0,
-        4.3, 1.0))
-    speak(t, 0.28, 0.0 to Mouth(smile = 1.0), 0.12 to Mouth(round = 1.35, small = -0.35), 1.05 to Mouth(small = 1.0))
-    fold += keys(t, 2.75, 0.0,  3.0, 0.38,  3.12, 0.34,  3.42, 0.80,  3.54, 0.75,  3.80, 1.05,  3.92, 0.97,  4.1, 1.0)
-    nightcap += keys(t, 3.3, 0.0,  3.301, 0.001) + ((t - 3.301) / 0.80).coerceIn(0.0, 1.0)
-    look(t, 0.0, 0.0, 0.0,  0.2, 0.0, 8.0,  1.1, 0.0, -4.0,  2.5, 0.0, 3.0,  2.9, 0.0, -6.0)
-}
-
-/** Il dort, l'antenne couchée et le bonnet de nuit sur la tête. */
+/** Il dort, l'antenne couchée. */
 internal fun Channels.sleep(t: Double) {
     val k = keys(t, 0.0, 0.0,  1.55, 1.0,  1.95, 1.0,  3.9, 0.0,  4.4, 0.0)
     squash += -0.024 + 0.044 * k
@@ -237,35 +192,24 @@ internal fun Channels.sleep(t: Double) {
     topLean += 4.0
     eyes(EyeShape.ASLEEP, 1.0)
     fold += 1.0 - 0.035 * k
-    nightcap = 1.0
     val q = window(t, 1.9, 3.9, 0.35, 0.6)
     say(Mouth(small = 1.0), 1.0 - 0.45 * q)
     say(Mouth(round = 1.0), 0.45 * q)
     lookY -= 6.0
 }
 
-/** Réveil : l'antenne se redresse d'un coup, il s'étire et s'ébroue. */
-internal fun Channels.wakeUp(t: Double) {
-    val e = window(t, 1.12, 1.78, 0.10, 0.35)
-    fold += keys(t, 0.0, 1.0,  0.10, 1.06,  0.24, -0.06,  0.34, 0.02,  0.42, 0.0)
-    squash += keys(t, 0.0, -0.024,  0.12, -0.07,  0.26, 0.035,  0.45, 0.0,  0.62, -0.05,  0.86, 0.105,  1.02, 0.095,  1.18, -0.05,
-        1.8, -0.01,  2.0, 0.015,  2.2, 0.0)
-    pitch += keys(t, 0.0, 4.5,  0.12, 6.0,  0.28, -3.0,  0.55, 2.5,  0.86, -8.0,  1.02, -7.0,  1.2, 3.0,  1.8, 2.0,  2.05, 0.0)
-    lean += keys(t, 0.0, 3.0,  0.28, 0.0)
-    topPitch += keys(t, 0.0, 3.0,  0.28, 0.0)
-    topLean += keys(t, 0.0, 4.0,  0.28, 0.0)
-    turn += e * 8.5 * wave(t - 1.12, 4.2)
-    topTurn += e * 4.0 * wave(t - 1.16, 4.2)
-    lean += e * 3.0 * wave(t - 1.12, 4.2, 0.2)
-    eyes(EyeShape.ASLEEP, keys(t, 0.0, 1.0,  0.13, 1.0,  0.21, 0.1,  0.40, 0.2,  0.55, 0.0))
-    eyes(EyeShape.SQUINT, keys(t, 0.55, 0.0,  0.75, 1.0,  1.0, 1.0,  1.1, 0.0))
-    eyes(EyeShape.CLOSED, keys(t, 1.08, 0.0,  1.15, 1.0,  1.62, 1.0,  1.76, 0.0))
-    blink(t, 1.95)
-    blink(t, 2.2)
-    nightcap = 1.0 + ((t - 1.16) / 0.62).coerceIn(0.0, 1.0)
-    speak(t, 0.12, 0.0 to Mouth(small = 1.0), 0.12 to Mouth(round = 1.0), 0.38 to Mouth(small = 1.0), 0.62 to Mouth(round = 1.4,
-        small = -0.4), 1.08 to Mouth(flat = 1.0), 1.8 to Mouth(big = 0.7, smile = 0.3), 2.45 to Mouth(smile = 1.0))
-    look(t, 0.0, 0.0, -6.0,  0.18, 0.0, 6.0,  0.5, 0.0, 0.0)
+/** L'instant de [arrive], avant ou après son début, où il est encore à [distance] de sa place. */
+internal fun arrivalFrom(distance: Double): Double = 0.95 - (distance - 0.966) / 4.6
+
+/** Il s'en va : il se tasse, lève le nez et file. */
+internal fun Channels.depart(t: Double) {
+    val going = maxOf(0.0, t - 0.10)
+    y -= 7.0 * going * going
+    wheels += Skeleton.rolled(-7.0 * going * going)
+    squash += keys(t, 0.0, 0.0,  0.10, -0.06,  0.26, 0.025,  0.45, 0.0)
+    pitch += keys(t, 0.0, 0.0,  0.10, 2.0,  0.30, -5.5,  0.70, -3.5,  1.2, -3.0)
+    mastPitch += keys(t, 0.08, 0.0,  0.34, -20.0,  0.70, -14.0)
+    speak(t, 0.10, 0.0 to Mouth(smile = 1.0), 0.05 to Mouth(big = 1.0))
 }
 
 /** Il cherche, d'un côté puis de l'autre. */

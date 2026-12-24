@@ -1,9 +1,7 @@
 package com.alertetcl.shared.vehicle3d
 
 import kotlin.math.PI
-import kotlin.math.exp
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** Départ et arrivée très doux : ni vitesse ni accélération aux deux bouts. */
 internal fun smooth(x: Double): Double {
@@ -45,26 +43,12 @@ internal fun hop(t: Double, from: Double, to: Double, height: Double): Double {
     return if (u <= 0 || u >= 1) 0.0 else 4 * height * u * (1 - u)
 }
 
-/** Un bond suivi d'un petit rebond. */
-internal fun bounce(t: Double, from: Double, height: Double, duration: Double) =
-    hop(t, from, from + duration, height) + hop(t, from + duration, from + duration * 1.55, height * 0.28)
-
 /** De 0 à 1 puis de 1 à 0, avec des bords doux. */
 internal fun window(t: Double, from: Double, to: Double, rise: Double = 0.15, fall: Double = rise) =
     smooth((t - from) / rise) * smooth((to - t) / fall)
 
 /** Un balancement régulier, [frequency] fois par seconde. */
 internal fun wave(t: Double, frequency: Double, phase: Double = 0.0) = sin(2 * PI * (t * frequency + phase))
-
-/** Un balancement qui part d'un coup à [from], se calme à la vitesse [damping] et s'éteint pour de bon à [end]. */
-internal fun sway(t: Double, from: Double, frequency: Double, damping: Double, end: Double) =
-    if (t < from) 0.0 else exp(-(t - from) * damping) * sin(2 * PI * frequency * (t - from)) * (1 - smooth((t - end + 0.9) / 0.9))
-
-/** Un objet mou étiré ([amount] positif) ou écrasé, sans changer de volume. */
-internal fun stretched(amount: Double): Vec3 {
-    val side = 1 / sqrt(1 + amount)
-    return Vec3(side, side, 1 + amount)
-}
 
 /** Un ressort : il rejoint sa cible en oscillant [frequency] fois par seconde, et se calme d'autant plus vite que [damping] est grand. */
 internal class Spring(frequency: Double, private val damping: Double) {

@@ -189,11 +189,10 @@ struct LiveMapView: View {
                     }
                 }
             }
-            // Mode démo : pas de demande de position, la scène est fixée place Bellecour.
+            // Mode démo : la scène est fixée place Bellecour.
             if DemoShowcase.isActive { startBackgroundLoadingIfNeeded(); return }
             #endif
-            // Localisation (non bloquant)
-            locationService.requestPermission()
+            // Rien n'est demandé ici : l'accueil l'a proposé, et le bouton de recentrage le redemande
             locationService.startUpdatingLocation()
             
             if !hasSetInitialLocation, let userLocation = locationService.currentLocation, !isSimulator {

@@ -4,40 +4,61 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * L'appareil photo, tourné vers [target] : de face à 0°, il fait le tour du véhicule avec [azimuth] et monte avec
- * [elevation]. [focal] se compte en millimètres, comme sur un appareil dont l'image fait 36 mm. [slideX] et [slideY]
- * font glisser l'image vers la droite et vers le bas, dans la mesure du décor autour de [target].
+ * L'appareil photo. De face à 0°, il fait le tour du véhicule avec [azimuth], monte avec [elevation] et se penche de
+ * [roll]. Il est à [distance] de [target], qui tombe au point ([x], [y]) de l'image, compté depuis son coin en haut à
+ * gauche ; à cette distance, une unité du décor mesure [scale] points de l'image.
+ *
+ * @param fromAzimuth d'où il voit [target] quand il ne regarde pas droit vers elle, avec [fromElevation].
  */
 internal class Camera3D(
-    azimuth: Double,
-    elevation: Double,
-    private val distance: Double,
-    target: Vec3,
-    private val focal: Double,
-    private val slideX: Double = 0.0,
-    private val slideY: Double = 0.0,
+    val azimuth: Double,
+    val elevation: Double,
+    val distance: Double,
+    val target: Vec3,
+    val scale: Double,
+    val x: Double,
+    val y: Double,
+    val roll: Double = 0.0,
+    val fromAzimuth: Double = azimuth,
+    val fromElevation: Double = elevation,
 ) {
-    private val forward = Vec3(
-        -sin(azimuth * RADIANS) * cos(elevation * RADIANS),
-        cos(azimuth * RADIANS) * cos(elevation * RADIANS),
-        -sin(elevation * RADIANS)
-    )
-    private val right = forward.cross(Vec3(0.0, 0.0, 1.0)).normalized()
-    private val up = right.cross(forward)
+    private val forward = toward(azimuth, elevation)
+    private val right: Vec3
+    private val up: Vec3
+    private val focal = scale * distance
 
-    val position: Vec3 = target - forward * distance
+    val position: Vec3 = target - toward(fromAzimuth, fromElevation) * distance
 
-    /** Du décor à l'écran ; le plus petit côté de l'image montre toujours la même chose. */
+    /** Où tomberait [target] si elle n'était pas ramenée en ([x], [y]). */
+    private val aimX: Double
+    private val aimY: Double
+
+    init {
+        val level = forward.cross(Vec3(0.0, 0.0, 1.0)).normalized()
+        val above = level.cross(forward)
+        right = level * cos(roll * RADIANS) + above * sin(roll * RADIANS)
+        up = above * cos(roll * RADIANS) - level * sin(roll * RADIANS)
+        val aim = target - position
+        aimX = right.dot(aim) / forward.dot(aim)
+        aimY = up.dot(aim) / forward.dot(aim)
+    }
+
+    /** Où tombe un point du décor, à droite et en dessous de [target], en points de l'image. */
+    fun offset(point: Vec3): Pair<Double, Double> {
+        val seen = point - position
+        val depth = forward.dot(seen)
+        return focal * (right.dot(seen) / depth - aimX) to -focal * (up.dot(seen) / depth - aimY)
+    }
+
+    /** Du décor à une image de [width] sur [height] points. */
     fun view(width: Double, height: Double): Matrix4 {
-        val zoom = focal / 18
-        val across = zoom * minOf(1.0, height / width)
-        val upward = zoom * minOf(1.0, width / height)
-        val depth = -(FAR + NEAR) / (FAR - NEAR)
+        val across = 2 * focal / width
+        val upward = 2 * focal / height
         return Matrix4(
             doubleArrayOf(
-                across, 0.0, -across * slideX / distance, 0.0,
-                0.0, upward, upward * slideY / distance, 0.0,
-                0.0, 0.0, depth, -2 * FAR * NEAR / (FAR - NEAR),
+                across, 0.0, across * aimX - (2 * x / width - 1), 0.0,
+                0.0, upward, upward * aimY - (1 - 2 * y / height), 0.0,
+                0.0, 0.0, -(FAR + NEAR) / (FAR - NEAR), -2 * FAR * NEAR / (FAR - NEAR),
                 0.0, 0.0, -1.0, 0.0
             )
         ) * Matrix4(
@@ -53,5 +74,11 @@ internal class Camera3D(
     private companion object {
         const val NEAR = 0.3
         const val FAR = 40.0
+
+        fun toward(azimuth: Double, elevation: Double) = Vec3(
+            -sin(azimuth * RADIANS) * cos(elevation * RADIANS),
+            cos(azimuth * RADIANS) * cos(elevation * RADIANS),
+            -sin(elevation * RADIANS)
+        )
     }
 }

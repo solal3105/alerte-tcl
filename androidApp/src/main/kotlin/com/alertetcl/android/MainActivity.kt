@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -16,6 +17,8 @@ import com.alertetcl.android.ui.theme.AlerteTCLTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Sous les barres du téléphone, comme Android 15 l'impose déjà
+        enableEdgeToEdge()
         if (BuildConfig.DEBUG) {
             // Mode démo (adb shell am start ... --es demo <cas>) : états simulés
             // pour capture d'écran, cf. DemoShowcase (parité iOS -demo).

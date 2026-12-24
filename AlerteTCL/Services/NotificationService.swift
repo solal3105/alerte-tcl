@@ -13,13 +13,10 @@ final class NotificationService: NSObject, ObservableObject {
     /// portaient l'ancien numéro de rang, il faut donc réapprendre le silence une fois.
     private let baselineDoneKey = "notifBaselineDone.v2"
     
-    @Published var isAuthorized = false
-    
     private override init() {
         super.init()
         center.delegate = self
         registerNotificationCategories()
-        checkAuthorizationStatus()
     }
 
     private func registerNotificationCategories() {
@@ -34,27 +31,17 @@ final class NotificationService: NSObject, ObservableObject {
     
     // MARK: - Permission Management
     
-    func requestPermission() async -> Bool {
+    /// Demande au téléphone le droit d'envoyer des notifications, au moment où l'on suit une ligne ; sans question si la
+    /// personne a déjà répondu.
+    func requestPermission() async {
         do {
-            let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge, .provisional])
-            isAuthorized = granted
+            let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
             AppLogger.debug("✅ Notifications: Permission \(granted ? "accordée" : "refusée")")
-            return granted
         } catch {
             AppLogger.error("Notifications: Erreur permission - \(error)", category: .notifications)
-            return false
         }
     }
 
-    func checkAuthorizationStatus() {
-        Task {
-            let settings = await center.notificationSettings()
-            let authorized = settings.authorizationStatus == .authorized
-                || settings.authorizationStatus == .provisional
-            isAuthorized = authorized
-        }
-    }
-    
     // MARK: - Alert Notifications
 
     /// Applique la règle commune (`AlertNotifications`) : premier passage silencieux, puis une

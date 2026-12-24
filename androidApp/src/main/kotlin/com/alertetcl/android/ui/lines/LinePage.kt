@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alertetcl.android.notifications.rememberNotificationRequest
 import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
@@ -99,6 +100,7 @@ internal fun LinePage(
     val lineAlerts = remember(alerts, blocks, line, nowEpoch) { LinesHub.lineAlerts(alerts, line, blocks.map { it.cut.id }.toSet(), nowEpoch) }
     val transportLine = LineRegistry.line(line)
     val summary = rememberTimetableIndex()?.line(line)
+    val askNotifications = rememberNotificationRequest()
     var showOptions by remember { mutableStateOf(false) }
     if (DemoShowcase.current == "alertes-options") LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); showOptions = true }
 
@@ -119,7 +121,7 @@ internal fun LinePage(
             }
             FollowButton(
                 followed = LineSubscriptions.isSubscribed(subscriptions, transportLine),
-                onFollow = { following.follow(line) },
+                onFollow = { following.follow(line); askNotifications() },
                 onChoose = { showOptions = true },
                 onUnfollow = { following.unfollow(line) }
             )

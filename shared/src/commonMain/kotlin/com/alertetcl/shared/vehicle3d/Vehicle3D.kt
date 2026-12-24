@@ -7,19 +7,6 @@ import kotlin.math.min
 import kotlin.math.sin
 import com.alertetcl.shared.vehicle3d.ShaderLayout as At
 
-/** La lumière de la scène, le jour ou la nuit. */
-enum class StageLight(
-    internal val night: Double,
-    internal val shadow: Double,
-    /** Combien le contour de la carrosserie s'assombrit, pour se détacher d'un fond clair. */
-    internal val edge: Double,
-    /** Ce que le sol renvoie dessous. */
-    internal val ground: Vec3,
-) {
-    DAY(0.0, 0.6, 0.30, Vec3(0.10, 0.105, 0.115)),
-    NIGHT(0.66, 0.8, 0.0, Vec3.ZERO)
-}
-
 /** Dessine un véhicule dans une pose : la liste de ses pièces, dans l'ordre, et les données de chacune. */
 internal class Vehicle3D(private val model: Model3D) {
     private val header = model.header
@@ -46,7 +33,7 @@ internal class Vehicle3D(private val model: Model3D) {
     /** Les colonnes allumées sur la girouette ([LedSign]). */
     var display: List<Int> = emptyList()
 
-    fun frame(pose: Pose, camera: Camera3D, light: StageLight, width: Int, height: Int): Frame {
+    fun frame(pose: Pose, camera: Camera3D, light: Lighting, width: Int, height: Int): Frame {
         val placed = skeleton.lookAt(camera.position, pose, skeleton.place(pose))
         val jump = max(0.0, placed.getValue(Bone.CHASSIS)[11] - CHASSIS_HEIGHT + sizes.ground)
         writer.begin()
@@ -65,7 +52,7 @@ internal class Vehicle3D(private val model: Model3D) {
         return writer.frame(mouth)
     }
 
-    private fun writeFrame(pose: Pose, camera: Camera3D, light: StageLight, width: Int, height: Int, placed: Map<Bone, Matrix4>) {
+    private fun writeFrame(pose: Pose, camera: Camera3D, light: Lighting, width: Int, height: Int, placed: Map<Bone, Matrix4>) {
         writer.set(At.VIEW, camera.view(width.toDouble(), height.toDouble()), count = 4)
         writer.set(At.EYE_NIGHT, camera.position, light.night)
         writer.set(At.BOX, header.low, header.extent)
@@ -187,7 +174,7 @@ internal class Vehicle3D(private val model: Model3D) {
     }
 
     /** L'ombre de chaque voiture la suit au sol et tourne avec elle ; la nuit, les phares éclairent devant. */
-    private fun writeShadow(pose: Pose, light: StageLight, placed: Map<Bone, Matrix4>, jump: Double) {
+    private fun writeShadow(pose: Pose, light: Lighting, placed: Map<Bone, Matrix4>, jump: Double) {
         val turns = DoubleArray(4)
         listOf(Bone.BODY to ModelImage.FRONT_SHADOW, Bone.TRAILER to ModelImage.REAR_SHADOW).forEachIndexed { i, (bone, image) ->
             if (model.image(image) == null) return@forEachIndexed
