@@ -24,7 +24,7 @@ extension MergedStop {
     func networkCuts(in file: NetworkCutsFile?, nowEpoch: Int64) -> [NetworkCuts.StopCut] {
         guard let file else { return [] }
         return NetworkCuts.shared.stopCuts(
-            file: file, name: nom, position: LatLng(latitude: coordinate.latitude, longitude: coordinate.longitude),
+            file: file, name: nom, position: coordinate.latLng,
             lines: allLines, nowEpoch: nowEpoch
         )
     }

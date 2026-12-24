@@ -1,5 +1,6 @@
 package com.alertetcl.shared.viewmodels
 
+import com.alertetcl.shared.geo.StreetRoutes
 import com.alertetcl.shared.models.AnimatedVehicle
 import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.Vehicle
@@ -54,6 +55,7 @@ class LiveVehiclesViewModel(
 
     /** Index des véhicules animés par id (pour interpolation côté UI). */
     private val animatedVehicles = mutableMapOf<String, AnimatedVehicle>()
+    private var streets: (Vehicle) -> StreetRoutes? = { null }
 
     private var pollingJob: Job? = null
     private var consecutiveErrors = 0
@@ -63,6 +65,9 @@ class LiveVehiclesViewModel(
     fun focusOnStop(focus: StopLineFocus) { _stopFocus.value = focus }
 
     fun clearStopFocus() { _stopFocus.value = null }
+
+    /** [streets] dit quelles rues un véhicule suit d'une position à la suivante, si la carte les montre ; sinon il glisse tout droit. */
+    fun followStreets(streets: (Vehicle) -> StreetRoutes?) { this.streets = streets }
 
     fun toggleType(type: VehicleType) {
         val cur = _selectedTypes.value.toMutableSet()
@@ -120,12 +125,12 @@ class LiveVehiclesViewModel(
         // Mettre à jour ou créer les AnimatedVehicle pour les données fraîches.
         for (v in newList) {
             val existing = animatedVehicles[v.id]
-            if (existing == null) animatedVehicles[v.id] = AnimatedVehicle(v)
-            else existing.updateWith(v)
+            if (existing == null) animatedVehicles[v.id] = AnimatedVehicle(v, nowSec)
+            else existing.updateWith(v, streets(v), nowSec)
         }
 
         // Supprimer uniquement les véhicules dont la grace period est expirée.
-        // Les absents récents (< gracePeriodSeconds) sont conservés pour éviter
+        // Les absents récents sont conservés pour éviter
         // le clignotement au terminus (changement de trip ID).
         animatedVehicles.entries.removeAll { (id, animated) ->
             id !in newIds && animated.isStale(nowSec)
@@ -141,10 +146,6 @@ class LiveVehiclesViewModel(
     }
 
     fun animatedVehicleFor(id: String): AnimatedVehicle? = animatedVehicles[id]
-
-    /** True si au moins un véhicule a une transition d'animation encore active. */
-    fun hasAnyActiveTransition(nowSec: Double): Boolean =
-        animatedVehicles.values.any { it.hasActiveTransition(nowSec) }
 
     fun dispose() {
         stopPolling()

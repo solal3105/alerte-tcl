@@ -8,9 +8,6 @@ extension VelovStation: Identifiable {
 extension VelovFilter: Identifiable {
     public var id: String { name }
 }
-extension LatLng {
-    var clCoordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
-}
 
 /// Ouvre Plans sur l'itinéraire à pied jusqu'à une station.
 @MainActor
@@ -203,7 +200,7 @@ private struct VelovStationTitle: View {
     @ObservedObject private var locationService = LocationService.shared
 
     var body: some View {
-        let here = locationService.currentLocation.map { LatLng(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        let here = locationService.currentLocation.map { $0.coordinate.latLng }
         let subtitle = VelovStationCard.shared.subtitle(station: station, from: here)
         VStack(alignment: .leading, spacing: 2) {
             Text(station.displayName)

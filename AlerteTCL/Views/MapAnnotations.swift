@@ -12,7 +12,12 @@ final class VehicleAnnotation: NSObject, MKAnnotation {
     @objc dynamic var coordinate: CLLocationCoordinate2D
     let id: String
     var vehicle: Vehicle
+    /// Son modèle, d'après son numéro : il ne change pas de carrosserie en route.
+    private(set) lazy var model = VehicleModel.companion.of(vehicle: vehicle.shared)
+    /// Son cap en degrés depuis le nord, 0 si on ne le sait pas.
     var bearing: Double
+    /// La miniature qu'il montre dans les rues, et la direction de cette image.
+    var miniature: (picture: CGImage, direction: Int32)?
     /// Cache direct de la vue UIKit associée — élimine le lookup `mapView.view(for:)`
     /// dans la boucle d'animation (10 Hz × N véhicules). `weak` pour ne pas
     /// bloquer le recyclage des vues par MapKit.
@@ -62,13 +67,30 @@ enum MapMarkerOrder {
 
 // MARK: - Annotation views
 
-/// Vue d'annotation véhicule.
-///
-/// **Mode simplifié** (sous `MapStyle.ZOOM_VEHICLE_BODY`) : disque plat 14 pt portant le sens
-/// de marche en blanc (pointe tournée selon le cap, absente si le cap est inconnu).
-///
-/// **Mode complet** : disque 32 pt portant le pictogramme du type + flèche orbitale 10×7 pt
-/// et capsule du numéro de ligne, dans un frame 76×76 pt.
+/// Ce qu'un véhicule montre selon le zoom (`MapStyle`) : de loin un point, puis son marqueur, et sa miniature dans les rues.
+enum VehicleLook {
+    case dot
+    case marker
+    /// - Parameters:
+    ///   - side: le côté de l'image à l'écran.
+    ///   - foot: où s'arrêtent les pieds du véhicule, en part de ce côté depuis le haut (`MapMiniature`).
+    case miniature(CGImage, side: CGFloat, foot: CGFloat)
+
+    fileprivate enum Kind { case dot, marker, miniature }
+
+    fileprivate var kind: Kind {
+        switch self {
+        case .dot: .dot
+        case .marker: .marker
+        case .miniature: .miniature
+        }
+    }
+}
+
+/// Vue d'annotation véhicule (`VehicleLook`) :
+/// - un disque plat 14 pt portant le sens de marche en blanc (pointe tournée selon le cap, absente si le cap est inconnu) ;
+/// - un disque 32 pt portant le pictogramme du type, avec une flèche orbitale 10×7 pt et la capsule du numéro de ligne ;
+/// - la miniature du véhicule, la capsule à ses pieds.
 ///
 /// Aucune UIHostingView, aucune View SwiftUI.
 final class VehicleAnnotationView: MKAnnotationView {
@@ -80,17 +102,19 @@ final class VehicleAnnotationView: MKAnnotationView {
         static let arrowH:   CGFloat = 7
         static let orbit:    CGFloat = 19
         static let side:     CGFloat = 76
-        static let dotSize:  CGFloat = 14   // mode simplifié
+        static let dotSize:  CGFloat = 14
         static let dotDirectionSize: CGFloat = 8
         static let labelGap: CGFloat = 7    // sous le disque, au-delà de la course de la flèche
         static let labelHeight: CGFloat = 14
+        static let labelRing: CGFloat = 1.5 // autour du numéro d'une miniature, pour le détacher de la carte
     }
 
+    /// Le disque, ou la miniature.
     private let bodyLayer  = CALayer()
     private let arrowLayer = CALayer()
-    /// Sens de marche en blanc sur le disque du mode simplifié.
+    /// Sens de marche en blanc sur le point.
     private let dotDirectionLayer = CALayer()
-    /// Numéro de ligne dans une capsule, juste sous le disque.
+    /// Numéro de ligne dans une capsule, juste sous le véhicule.
     private let labelLayer = CALayer()
     /// Halo à la couleur de la ligne autour du véhicule sélectionné sur la carte.
     private let haloLayer  = CAShapeLayer()
@@ -99,9 +123,10 @@ final class VehicleAnnotationView: MKAnnotationView {
     var isFocusedVehicle = false {
         didSet { if isFocusedVehicle != oldValue { updateHalo() } }
     }
-    private var currentLineName:  String?
-    private var currentVehicleType: VehicleType?
-    private var currentSimplified: Bool = false
+    private var shownKind: VehicleLook.Kind?
+    private var shownLine: String?
+    private var shownType: VehicleType?
+    private var haloSize = CGSize.zero
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -118,50 +143,111 @@ final class VehicleAnnotationView: MKAnnotationView {
         collisionMode = .none
         zPriority = MapMarkerOrder.vehicle
 
-        bounds = CGRect(origin: .zero, size: CGSize(width: Layout.side, height: Layout.side))
-
         haloLayer.isHidden = true
-        layer.addSublayer(haloLayer)
-        layer.addSublayer(bodyLayer)
-        layer.addSublayer(arrowLayer)
-        layer.addSublayer(labelLayer)
-        layer.addSublayer(dotDirectionLayer)
-        labelLayer.contentsGravity = .resizeAspect
-        labelLayer.isHidden = true
+        for sublayer in [haloLayer, bodyLayer, arrowLayer, labelLayer, dotDirectionLayer] { layer.addSublayer(sublayer) }
+        for imageLayer in [bodyLayer, arrowLayer, dotDirectionLayer] { imageLayer.contentsGravity = .resizeAspect }
+        labelLayer.contentsGravity = .center
 
-        bodyLayer.bounds   = CGRect(origin: .zero, size: CGSize(width: Layout.bodySize, height: Layout.bodySize))
-        bodyLayer.position = CGPoint(x: Layout.side / 2, y: Layout.side / 2)
-        bodyLayer.contentsGravity = .resizeAspect
-
-        arrowLayer.bounds          = CGRect(origin: .zero, size: CGSize(width: Layout.arrowW, height: Layout.arrowH))
-        arrowLayer.position        = CGPoint(x: Layout.side / 2, y: Layout.side / 2 - Layout.orbit)
-        arrowLayer.contentsGravity = .resizeAspect
-        arrowLayer.isHidden        = true
-
-        dotDirectionLayer.bounds   = CGRect(origin: .zero, size: CGSize(width: Layout.dotDirectionSize, height: Layout.dotDirectionSize))
-        dotDirectionLayer.position = CGPoint(x: Layout.dotSize / 2, y: Layout.dotSize / 2)
+        arrowLayer.bounds = CGRect(x: 0, y: 0, width: Layout.arrowW, height: Layout.arrowH)
+        dotDirectionLayer.bounds = CGRect(x: 0, y: 0, width: Layout.dotDirectionSize, height: Layout.dotDirectionSize)
         dotDirectionLayer.contents = MarkerImageCache.vehicleDotDirection.cgImage
-        dotDirectionLayer.contentsGravity = .resizeAspect
-        dotDirectionLayer.isHidden = true
-
         centerOffset = .zero
     }
 
     // MARK: - API
 
-    /// Halo autour du corps : diamètre 46 pt en mode complet, 24 pt autour du point en mode simplifié.
+    /// Oublie la ligne rendue : le prochain `apply` régénère le corps (changement de palette de couleurs).
+    func invalidateLineColors() {
+        shownLine = nil
+    }
+
+    /// - Parameter heading: vers où il va sur l'écran, en degrés depuis le haut ; `nil` si on ne le sait pas.
+    func apply(vehicle: Vehicle, heading: Double?, look: VehicleLook) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if look.kind != shownKind || vehicle.lineName != shownLine || vehicle.vehicleType != shownType {
+            if shownKind == .marker && look.kind == .miniature || shownKind == .miniature && look.kind == .marker { fade() }
+            draw(vehicle, as: look.kind)
+        }
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let angle = CGFloat((heading ?? 0) * .pi / 180)
+        switch look {
+        case .dot:
+            dotDirectionLayer.isHidden = heading == nil
+            dotDirectionLayer.setAffineTransform(CGAffineTransform(rotationAngle: angle))
+        case .marker:
+            arrowLayer.isHidden = heading == nil
+            arrowLayer.position = CGPoint(x: center.x + Layout.orbit * sin(angle), y: center.y - Layout.orbit * cos(angle))
+            arrowLayer.setAffineTransform(CGAffineTransform(rotationAngle: angle))
+        case .miniature(let picture, let side, let foot):
+            let ground = CGFloat(MapMiniature.shared.GROUND)
+            bodyLayer.contents = picture
+            bodyLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+            bodyLayer.position = CGPoint(x: center.x, y: center.y + (0.5 - ground) * side)
+            labelLayer.position = CGPoint(
+                x: center.x, y: center.y + (foot - ground) * side + CGFloat(MapMiniature.shared.LABEL_GAP) + Layout.labelHeight / 2
+            )
+            labelLayer.backgroundColor = UIColor(Color.appMapChrome).resolvedColor(with: traitCollection).cgColor
+            // Un cercle posé sur la chaussée, vu d'aussi haut que le véhicule
+            haloSize = CGSize(width: 0.8 * side, height: 0.57 * side)
+        }
+        updateHalo()
+        CATransaction.commit()
+    }
+
+    /// Ce qui ne change qu'avec la ligne et le zoom : la taille du marqueur, son disque et son numéro.
+    private func draw(_ vehicle: Vehicle, as kind: VehicleLook.Kind) {
+        let isDot = kind == .dot
+        let side = isDot ? Layout.dotSize : Layout.side
+        bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let center = CGPoint(x: side / 2, y: side / 2)
+        arrowLayer.isHidden = true
+        dotDirectionLayer.isHidden = true
+        dotDirectionLayer.position = center
+        labelLayer.isHidden = isDot
+        if kind != .miniature {
+            let body = isDot ? MarkerImageCache.vehicleDot(lineName: vehicle.lineName)
+                             : MarkerImageCache.vehicleBody(lineName: vehicle.lineName, type: vehicle.vehicleType)
+            let bodySide = isDot ? Layout.dotSize : Layout.bodySize
+            bodyLayer.contents = body.cgImage
+            bodyLayer.bounds = CGRect(x: 0, y: 0, width: bodySide, height: bodySide)
+            bodyLayer.position = center
+            haloSize = isDot ? CGSize(width: 24, height: 24) : CGSize(width: 46, height: 46)
+        }
+        if !isDot {
+            arrowLayer.contents = MarkerImageCache.vehicleBearingArrow(lineName: vehicle.lineName).cgImage
+            let label = MarkerImageCache.vehicleLabel(lineName: vehicle.lineName)
+            let ring = kind == .miniature ? Layout.labelRing : 0
+            labelLayer.contents = label.cgImage
+            labelLayer.contentsScale = label.scale
+            labelLayer.bounds = CGRect(origin: .zero, size: label.size).insetBy(dx: -ring, dy: -ring)
+            labelLayer.cornerRadius = labelLayer.bounds.height / 2
+            labelLayer.backgroundColor = nil
+            labelLayer.position = CGPoint(x: center.x, y: center.y + Layout.bodySize / 2 + Layout.labelGap + Layout.labelHeight / 2)
+        }
+        shownKind = kind
+        shownLine = vehicle.lineName
+        shownType = vehicle.vehicleType
+    }
+
+    /// Du marqueur à la miniature, un fondu.
+    private func fade() {
+        let fade = CATransition()
+        fade.duration = 0.25
+        layer.add(fade, forKey: "fondu")
+    }
+
+    /// Halo autour du corps du véhicule sélectionné.
     private func updateHalo() {
-        guard isFocusedVehicle, let lineName = currentLineName else {
+        guard isFocusedVehicle, let shownLine else {
             haloLayer.isHidden = true
             if zPriority != MapMarkerOrder.vehicle { zPriority = MapMarkerOrder.vehicle }
             return
         }
-        let center = currentSimplified ? CGPoint(x: Layout.dotSize / 2, y: Layout.dotSize / 2)
-                                       : CGPoint(x: Layout.side / 2, y: Layout.side / 2)
-        let diameter: CGFloat = currentSimplified ? 24 : 46
-        let rect = CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter)
-        let color = UIColor(LineColorHelper.backgroundColor(for: lineName))
-        haloLayer.path        = UIBezierPath(ovalIn: rect).cgPath
+        let color = UIColor(LineColorHelper.backgroundColor(for: shownLine))
+        haloLayer.path = UIBezierPath(ovalIn: CGRect(
+            x: bounds.midX - haloSize.width / 2, y: bounds.midY - haloSize.height / 2, width: haloSize.width, height: haloSize.height
+        )).cgPath
         haloLayer.fillColor   = color.withAlphaComponent(0.22).cgColor
         haloLayer.strokeColor = color.cgColor
         haloLayer.lineWidth   = 2
@@ -169,85 +255,10 @@ final class VehicleAnnotationView: MKAnnotationView {
         if zPriority != MapMarkerOrder.focusedVehicle { zPriority = MapMarkerOrder.focusedVehicle }
     }
 
-    /// Oublie la ligne rendue : le prochain `apply` régénère le corps (changement de palette de couleurs).
-    func invalidateLineColors() {
-        currentLineName = nil
-    }
-
-    func apply(vehicle: Vehicle, bearing: Double, simplified: Bool) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-
-        if simplified {
-            // ── Mode dot : frame 14×14, sens de marche en blanc ─────────────
-            if !currentSimplified || currentLineName != vehicle.lineName {
-                let d = Layout.dotSize
-                bounds = CGRect(origin: .zero, size: CGSize(width: d, height: d))
-                bodyLayer.bounds   = CGRect(origin: .zero, size: CGSize(width: d, height: d))
-                bodyLayer.position = CGPoint(x: d / 2, y: d / 2)
-                bodyLayer.contents = MarkerImageCache.vehicleDot(lineName: vehicle.lineName).cgImage
-                centerOffset = .zero
-                currentLineName = vehicle.lineName
-            }
-            arrowLayer.isHidden = true
-            labelLayer.isHidden = true
-            dotDirectionLayer.isHidden = bearing == 0
-            dotDirectionLayer.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(bearing * .pi / 180)))
-            currentSimplified = true
-
-        } else {
-            // ── Mode complet : frame 56×56, corps + flèche ─────────────────
-            if currentSimplified {
-                // Restaurer la géométrie pleine taille
-                bounds = CGRect(origin: .zero, size: CGSize(width: Layout.side, height: Layout.side))
-                bodyLayer.bounds   = CGRect(origin: .zero, size: CGSize(width: Layout.bodySize, height: Layout.bodySize))
-                bodyLayer.position = CGPoint(x: Layout.side / 2, y: Layout.side / 2)
-                centerOffset = .zero
-                currentLineName = nil  // forcer re-rendu du corps
-            }
-            dotDirectionLayer.isHidden = true
-
-            if currentLineName != vehicle.lineName || currentVehicleType != vehicle.vehicleType {
-                bodyLayer.contents = MarkerImageCache.vehicleBody(lineName: vehicle.lineName, type: vehicle.vehicleType).cgImage
-                let label = MarkerImageCache.vehicleLabel(lineName: vehicle.lineName)
-                labelLayer.contents = label.cgImage
-                labelLayer.bounds   = CGRect(origin: .zero, size: label.size)
-                labelLayer.position = CGPoint(x: Layout.side / 2,
-                                              y: Layout.side / 2 + Layout.bodySize / 2 + Layout.labelGap + Layout.labelHeight / 2)
-                currentLineName = vehicle.lineName
-                currentVehicleType = vehicle.vehicleType
-            }
-            labelLayer.isHidden = false
-
-            if bearing != 0 {
-                arrowLayer.contents = MarkerImageCache.vehicleBearingArrow(lineName: vehicle.lineName).cgImage
-                arrowLayer.isHidden = false
-                let θ = CGFloat(bearing * .pi / 180)
-                arrowLayer.position = CGPoint(
-                    x: Layout.side / 2 + Layout.orbit * sin(θ),
-                    y: Layout.side / 2 - Layout.orbit * cos(θ)
-                )
-                arrowLayer.setAffineTransform(CGAffineTransform(rotationAngle: θ))
-            } else {
-                arrowLayer.isHidden = true
-            }
-
-            currentSimplified = false
-        }
-
-        updateHalo()
-
-        CATransaction.commit()
-    }
-
     override func prepareForReuse() {
         super.prepareForReuse()
-        currentLineName   = nil
-        currentVehicleType = nil
-        currentSimplified = false
-        arrowLayer.isHidden = true
-        labelLayer.isHidden = true
-        dotDirectionLayer.isHidden = true
+        shownKind = nil
+        layer.removeAnimation(forKey: "fondu")
     }
 }
 

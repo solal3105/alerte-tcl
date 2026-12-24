@@ -83,7 +83,7 @@ struct LiveMapView: View {
                         cutLine = CutLineSelection(line: line)
                     }
                 },
-                isShown: isShown
+                isShown: isShown && scenePhase != .background
             )
             .ignoresSafeArea()
             .frame(maxWidth: .infinity, maxHeight: .infinity)

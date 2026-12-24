@@ -9,12 +9,16 @@ import Shared
 final class LiveVehiclesViewModel: ObservableObject {
     @Published var vehicles: [Vehicle] = []
     /// Non-@Published: mis à jour à chaque fetch (30 s) mais relu à chaque tick
-    /// de l'`AnimationClock` (~15 fps) depuis `LiveMapView.mapContent`, donc
+    /// de l'`AnimationClock` (~10 fps) par la carte, donc
     /// pas besoin de déclencher `objectWillChange` pour faire rafraîchir la vue.
     /// Eviter de publier ce dict (~1000 entrées) économise des invalidations SwiftUI.
     var animatedVehicles: [String: AnimatedVehicle] = [:]
-    @Published var busLines: [BusLine] = []
-    @Published var transitLines: [TransitLine] = []
+    @Published var busLines: [BusLine] = [] {
+        didSet { streetRoutes = [:] }
+    }
+    @Published var transitLines: [TransitLine] = [] {
+        didSet { streetRoutes = [:] }
+    }
     @Published var isLoading = false
     @Published var error: String?
     @Published var lastUpdate: Date?
@@ -46,12 +50,17 @@ final class LiveVehiclesViewModel: ObservableObject {
     @Published var showMetroTraces = true {
         didSet { UserDefaults.standard.set(showMetroTraces, forKey: PersistenceKey.showMetroTraces) }
     }
-    /// Non-@Published : lu par les moteurs de clustering/viewport mais pas par
-    /// les Views SwiftUI (la carte est en UIKit). Publier ces deux propriétés
+    /// Non-@Published : lu par le filtre de l'écran mais pas par
+    /// les Views SwiftUI (la carte est en UIKit). Publier cette propriété
     /// invaliderait le body de `LiveMapView` à chaque mouvement de caméra
     /// (~60 Hz en glissement) et relancerait `updateUIView`.
-    var currentZoomLevel: Double = 0.15
     var visibleRegion: MKCoordinateRegion?
+    /// La carte montre les rues : ses véhicules les suivent d'une position à la suivante, au lieu de glisser tout droit.
+    var showsStreets = false {
+        didSet { if showsStreets != oldValue { prepareStreets() } }
+    }
+    /// Les rues de chaque ligne affichée, préparées une fois.
+    private var streetRoutes: [String: StreetRoutes] = [:]
     @Published var isInitialLoadComplete = false
     @Published var isLive = false
     /// Incrémenté quand la palette officielle des couleurs de lignes change : la carte
@@ -153,6 +162,31 @@ final class LiveVehiclesViewModel: ObservableObject {
         result = result.visibleIn(region: visibleRegion, buffer: .standard, coordinateProvider: { $0.coordinate })
         
         filteredVehicles = result
+        prepareStreets()
+    }
+
+    /// Prépare, hors du fil de l'interface, les rues des lignes affichées : elles servent dès la position suivante.
+    private func prepareStreets() {
+        guard showsStreets else { return }
+        let (bus, transit) = (busLines, transitLines)
+        for line in Set(filteredVehicles.map(\.lineName)) where streetRoutes[line] == nil {
+            let straight = StreetRoutes(traces: [])
+            streetRoutes[line] = straight
+            Task {
+                let ready = await Task.detached(priority: .utility) {
+                    StreetRoutes(traces: Self.traces(of: line, busLines: bus, transitLines: transit))
+                }.value
+                // D'autres tracés sont peut-être arrivés entre-temps
+                if streetRoutes[line] === straight { streetRoutes[line] = ready }
+            }
+        }
+    }
+
+    /// Les tracés de la ligne `line`, dans l'ordre du fichier.
+    nonisolated static func traces(of line: String, busLines: [BusLine], transitLines: [TransitLine]) -> [[LatLng]] {
+        let coordinates = transitLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
+            + busLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
+        return coordinates.map { $0.map(\.latLng) }
     }
     
     /// Relu à chaque synchronisation de la carte : un véhicule peut franchir le délai
@@ -276,12 +310,14 @@ final class LiveVehiclesViewModel: ObservableObject {
         let now = CACurrentMediaTime()
         // Lu une fois par cycle (évite N appels cross-process à UIAccessibility).
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let inTheStreets = showsStreets ? Set(filteredVehicles.map(\.id)) : []
         var updated: [String: AnimatedVehicle] = [:]
         updated.reserveCapacity(newVehicles.count)
         
         for vehicle in newVehicles {
             if let existing = animatedVehicles[vehicle.id] {
-                existing.updateTarget(vehicle: vehicle, duration: 5.0, currentTime: now, reduceMotion: reduceMotion)
+                let streets = inTheStreets.contains(vehicle.id) ? streetRoutes[vehicle.lineName] : nil
+                existing.updateTarget(vehicle: vehicle, streets: streets, duration: 5.0, currentTime: now, reduceMotion: reduceMotion)
                 existing.lastSeenAt = Date()
                 existing.isActive = true
                 updated[vehicle.id] = existing
@@ -385,10 +421,6 @@ final class LiveVehiclesViewModel: ObservableObject {
             }
             AppLogger.debug("⚠️ Stream fetch error (\(consecutiveErrors)): \(error.localizedDescription)")
         }
-    }
-    
-    func updateZoomLevel(_ span: MKCoordinateSpan) {
-        currentZoomLevel = span.latitudeDelta
     }
     
     /// Seuil de changement de région pour déclencher une mise à jour (évite micro-mouvements)

@@ -1,6 +1,8 @@
 package com.alertetcl.android.ui.vehicle3d
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.opengl.GLES11Ext
 import android.opengl.GLES30.*
 import android.opengl.GLUtils
@@ -24,10 +26,7 @@ import java.nio.ByteOrder
  *
  * L'image se peint d'abord sur une toile à quatre points par pixel, puis se réduit et passe à l'écran, l'opacité comprise.
  */
-internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray) {
-    private val vehicle = program(VehicleShader.glslVertex, VehicleShader.glslFragment, VehicleShader.textures)
-    private val shadow = program(VehicleShader.glslShadowVertex, VehicleShader.glslShadowFragment, VehicleShader.shadowTextures)
-    private val finish = program(VehicleShader.glslFinishVertex, VehicleShader.glslFinishFragment, listOf("uImage"))
+internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private val programs: Programs = Programs()) {
     private val meshes = mapOf(
         Mesh.MODEL to GpuMesh(model.vertices, model.indices),
         Mesh.LIDS to GpuMesh(LidMesh.vertices, LidMesh.indices),
@@ -41,7 +40,34 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray) {
     private var mouthVersion = -1
     private var canvas: Canvas? = null
 
+    /** Peint l'image et l'envoie à l'écran. */
     fun draw(frame: Frame, width: Int, height: Int) {
+        val canvas = paint(frame, width, height)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+        drawCorners(programs.finish, canvas.image)
+        glBindVertexArray(0)
+    }
+
+    /** Peint l'image pour la garder, comme une photo de [side] points de côté. */
+    fun picture(frame: Frame, side: Int): Bitmap {
+        val canvas = paint(frame, side, side)
+        val photo = generate(::glGenRenderbuffers)
+        val target = generate(::glGenFramebuffers)
+        glBindFramebuffer(GL_FRAMEBUFFER, target)
+        glBindRenderbuffer(GL_RENDERBUFFER, photo)
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, side, side)
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, photo)
+        drawCorners(programs.finish, canvas.image)
+        glBindVertexArray(0)
+        val pixels = buffer(side * side * 4)
+        glReadPixels(0, 0, side, side, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+        glDeleteFramebuffers(1, intArrayOf(target), 0)
+        glDeleteRenderbuffers(1, intArrayOf(photo), 0)
+        val upsideDown = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
+        return Bitmap.createBitmap(upsideDown, 0, 0, side, side, Matrix().apply { setScale(1f, -1f) }, false)
+    }
+
+    private fun paint(frame: Frame, width: Int, height: Int): Canvas {
         val canvas = canvas?.takeIf { it.width == width && it.height == height } ?: Canvas(width, height).also {
             canvas?.release()
             canvas = it
@@ -56,9 +82,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray) {
         drawVehicle(frame)
         drawShadow(frame)
         canvas.reduce()
-        glBindFramebuffer(GL_FRAMEBUFFER, 0)
-        drawCorners(finish, canvas.image)
-        glBindVertexArray(0)
+        return canvas
     }
 
     private fun upload(frame: Frame) {
@@ -80,7 +104,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray) {
     )
 
     private fun drawVehicle(frame: Frame) {
-        glUseProgram(vehicle)
+        glUseProgram(programs.vehicle)
         glEnable(GL_DEPTH_TEST)
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
         bind(0, lightMap)
@@ -113,7 +137,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray) {
         apply(DrawState.SHADOW)
         glDisable(GL_POLYGON_OFFSET_FILL)
         bindBlock(frame, frame.draws.size)
-        drawCorners(shadow, images.getValue(ModelImage.FRONT_SHADOW), images.getValue(ModelImage.REAR_SHADOW))
+        drawCorners(programs.shadow, images.getValue(ModelImage.FRONT_SHADOW), images.getValue(ModelImage.REAR_SHADOW))
     }
 
     private fun drawCorners(program: Int, vararg textures: Int) {
@@ -121,6 +145,13 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray) {
         textures.forEachIndexed(::bind)
         glBindVertexArray(corners)
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    /** Les programmes du module partagé, compilés une fois pour tous les véhicules d'un même contexte OpenGL. */
+    class Programs {
+        val vehicle = program(VehicleShader.glslVertex, VehicleShader.glslFragment, VehicleShader.textures)
+        val shadow = program(VehicleShader.glslShadowVertex, VehicleShader.glslShadowFragment, VehicleShader.shadowTextures)
+        val finish = program(VehicleShader.glslFinishVertex, VehicleShader.glslFinishFragment, listOf("uImage"))
     }
 
     /** La toile : ce qu'on y peint a quatre points par pixel, puis se réduit dans une image. */

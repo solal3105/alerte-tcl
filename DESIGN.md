@@ -47,7 +47,8 @@ Chaque véhicule est un disque à la couleur de sa ligne portant le pictogramme 
 trolley, navigone…), son numéro de ligne dans une capsule juste en dessous, et sa flèche de cap :
 rien d'autre que la couleur de la ligne sur un véhicule. Le délai depuis la dernière position ne se
 lit que dans la fiche du véhicule. La grille de zoom est partagée (`MapStyle` : points sous 13,5,
-arrêts à 14,5, badges de lignes sur les arrêts à 16), convertie sur iPhone depuis la largeur visible.
+arrêts à 14,5, badges de lignes sur les arrêts et miniatures des véhicules à 16), convertie sur iPhone
+depuis la largeur visible.
 
 Ce qui bouge passe devant ce qui ne bouge pas. Du dessous vers le dessus : les tracés des lignes, les
 tracés des coupures, les arrêts (ceux du métro devant ceux du tram, devant ceux des bus), les marques
@@ -476,8 +477,7 @@ L'ombre et les perches débordent de cette place : la carte qui accueille le des
 
 Un dessin ne remplace jamais un mot : le nom du modèle, de la ligne ou de la famille est toujours écrit à côté,
 et le lecteur d'écran ne l'annonce pas. Il ne se colore pas, ne se retourne pas et ne se recadre pas. Jamais de
-véhicule souriant à côté d'une coupure, d'une perturbation ou d'une panne. Les marqueurs de la carte ne
-changent pas (« Couleurs »). iOS : `VehicleIllustration` et `VehicleProfile`
+véhicule souriant à côté d'une coupure, d'une perturbation ou d'une panne. iOS : `VehicleIllustration` et `VehicleProfile`
 (`Views/Components/VehicleIllustration.swift`, images dans `Assets.xcassets/Vehicules`) ; Android : les mêmes noms
 (`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable-nodpi` et `drawable-night-nodpi`).
 
@@ -489,6 +489,23 @@ dessin paraît d'abord, puis le même véhicule en 3D prend exactement sa place 
 le côté, revient de trois quarts quand on le lâche et réagit quand on le touche. Le doigt qui part vers le haut ou vers le
 bas fait défiler la fiche. Avec « Réduire les animations », il ne bouge que sous le doigt. Si le téléphone ne peut pas le
 dessiner, ou pas assez vite, le dessin reste.
+
+### Sur la carte
+
+De loin, les marqueurs de la carte Transport ne changent pas (« Couleurs »). Au niveau des rues seulement
+(`MapStyle.ZOOM_MINIATURES`), chaque véhicule devient sa miniature, vue de haut et tournée vers où il va, avec le numéro de sa
+ligne dans une capsule à ses pieds. Elle grandit avec le zoom, moins vite que les rues, pour rester un repère. Un véhicule
+dont TCL ne donne pas le cap garde son marqueur : on ne saurait pas comment tourner sa miniature. Le métro et le funiculaire
+n'ont pas de position en direct, ils n'y sont donc pas.
+
+D'une position connue à la suivante, elle suit les rues de sa ligne (`StreetRoutes`, module partagé, testé) au lieu de couper
+à travers les immeubles, et s'arrête toujours à la dernière position reçue : la carte ne devine jamais où est un véhicule.
+Le véhicule touché porte un cercle à la couleur de sa ligne posé sur la chaussée. En thème sombre, fenêtres et phares sont
+allumés ; sur la vue satellite, il fait toujours jour.
+
+Rien ne tourne en 3D sur la carte. Le moteur peint une image par modèle et par direction (une tous les cinq degrés) la première
+fois qu'on en a besoin, hors du fil de l'interface, et la garde (`MiniatureStore`) ; la carte la déplace ensuite comme n'importe
+quel marqueur. En quittant les rues, les modèles rendent leur mémoire.
 
 ### Mascotte
 

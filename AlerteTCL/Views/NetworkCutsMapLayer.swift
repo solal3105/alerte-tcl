@@ -94,7 +94,7 @@ final class NetworkCutsMapLayer {
         let metersPerPoint = region.span.longitudeDelta * 111_320 * cos(region.center.latitude * .pi / 180) / width
         // Une région deux fois plus grande que l'écran dans chaque sens : un petit déplacement ne montre pas de bord vide.
         let visible = GeoRegion(
-            center: LatLng(latitude: region.center.latitude, longitude: region.center.longitude),
+            center: region.center.latLng,
             latitudeDelta: region.span.latitudeDelta, longitudeDelta: region.span.longitudeDelta
         )
         let wanted = Dictionary(

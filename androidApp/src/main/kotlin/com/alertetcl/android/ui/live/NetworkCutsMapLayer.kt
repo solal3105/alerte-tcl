@@ -8,13 +8,11 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.shared.design.MapStyle
-import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.NetworkCuts
 import com.google.gson.JsonObject
 import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -25,7 +23,6 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
-import kotlin.math.cos
 
 // Coupures du réseau sur la carte Transport : dessine ce que rendent `NetworkCuts.mapCuts` et
 // `NetworkCuts.markers` (module partagé). Un fond efface la couleur de la ligne, puis des points gris
@@ -48,23 +45,6 @@ private const val DENSITY = 3f
 
 /** Arrêt marqué : sa position et ce qu'il faut y poser. */
 internal data class MarkedStop(val position: LatLng, val mark: NetworkCuts.StopMark)
-
-/** Échelle de la carte et partie à couvrir de repères, relues à chaque arrêt de la caméra. */
-internal data class CutCamera(val metersPerPoint: Double, val visible: GeoRegion)
-
-/**
- * La caméra telle que les repères la voient. La région couvre deux fois l'écran dans chaque sens : un
- * petit déplacement ne montre pas de bord vide. [density] : pixels par dp.
- */
-internal fun readCutCamera(map: MapLibreMap, density: Float): CutCamera? {
-    val projection = map.projection
-    val bounds = projection.visibleRegion.latLngBounds
-    val widthDp = (projection.toScreenLocation(bounds.northEast).x - projection.toScreenLocation(bounds.northWest).x) / density
-    if (widthDp <= 0f) return null
-    val center = bounds.center
-    val metersPerPoint = bounds.longitudeSpan * 111_320.0 * cos(Math.toRadians(center.latitude)) / widthDp
-    return CutCamera(metersPerPoint, GeoRegion(LatLng(center.latitude, center.longitude), bounds.latitudeSpan, bounds.longitudeSpan))
-}
 
 /**
  * Pose ou met à jour les tracés des coupures [placed] et les marques des arrêts. [below] : couches

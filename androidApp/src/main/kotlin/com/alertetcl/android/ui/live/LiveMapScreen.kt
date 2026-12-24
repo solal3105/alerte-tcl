@@ -77,6 +77,8 @@ import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VehicleTexts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.Composable
@@ -145,7 +147,6 @@ import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.StopMergingEngine
 import com.alertetcl.shared.models.TransitLine
 import com.alertetcl.shared.models.TransportMode
-import com.alertetcl.shared.models.AnimatedVehicle
 import com.alertetcl.shared.models.TransitStop
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.LineTimetable
@@ -160,6 +161,8 @@ import com.alertetcl.android.ui.components.LineNumberText
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.vehicle3d.LiveVehicleView
+import com.alertetcl.android.ui.vehicle3d.MiniatureStore
+import com.alertetcl.shared.geo.StreetRoutes
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.theme.compose
 import com.alertetcl.shared.services.BusLineService
@@ -196,6 +199,8 @@ import com.alertetcl.android.ui.lines.LinesPage
 import com.alertetcl.android.ui.lines.LinesSheet
 import com.alertetcl.android.ui.cuts.CutPreviewBanner
 import androidx.compose.ui.graphics.toArgb
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.hypot
 
 
 private const val METRO_SRC       = "metro-src"
@@ -300,8 +305,8 @@ fun LiveMapScreen(
     var linesRoot by remember { mutableStateOf<LinesPage?>(null) }
     LaunchedEffect(openLine) { openLine?.let { linesRoot = LinesPage.Line(it) } }
     var zoomShowsStops by remember { mutableStateOf(false) }
-    // Échelle et partie visible de la carte, où se posent les repères des coupures.
-    var cutCamera by remember { mutableStateOf<CutCamera?>(null) }
+    // Échelle et partie visible de la carte, où se posent les repères des coupures et les miniatures des véhicules.
+    var mapCamera by remember { mutableStateOf<MapCamera?>(null) }
     // Coupures affichées avec leurs tracés, et repères posés (par `CutMarker.key`, pour les toucher).
     var placedCuts by remember { mutableStateOf<List<NetworkCuts.PlacedCut>>(emptyList()) }
     val cutMarkersRef = remember { mutableStateOf<Map<String, NetworkCuts.CutMarker>>(emptyMap()) }
@@ -375,6 +380,8 @@ fun LiveMapScreen(
             LinesHub.searchableStops(mergedStops.map { LinesHub.SearchStop(it.id, it.nom, it.commune, it.allLines) })
         }
     }
+
+    val density = LocalDensity.current.density
 
     // Caches pour la boucle tick 100 ms — zéro allocation Gson par tick
     val vehiclePropsCache = remember { HashMap<String, String>() }
@@ -502,15 +509,20 @@ fun LiveMapScreen(
                         }
                         map.addOnCameraIdleListener {
                             zoomShowsStops = map.cameraPosition.zoom >= MapStyle.ZOOM_STOPS
-                            cutCamera = readCutCamera(map, mv.resources.displayMetrics.density)
+                            mapCamera = readMapCamera(map, density)
                         }
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)
                             // Le marqueur touché est celui du dessus : un véhicule, puis un repère de coupure, puis un arrêt.
-                            val vf = map.queryRenderedFeatures(pt, VEHICLES_LAYER)
-                            if (vf.isNotEmpty()) {
-                                val id = vf[0].getStringProperty("id")
+                            // L'image d'une miniature déborde du véhicule : c'est alors le plus proche du doigt.
+                            val touched = map.queryRenderedFeatures(pt, VEHICLES_LAYER, MINIATURES_LAYER).minByOrNull { vehicle ->
+                                val place = vehicle.geometry() as Point
+                                val at = map.projection.toScreenLocation(LatLng(place.latitude(), place.longitude()))
+                                hypot(at.x - pt.x, at.y - pt.y)
+                            }
+                            if (touched != null) {
+                                val id = touched.getStringProperty("id")
                                 // Toucher un véhicule filtre la carte sur sa ligne ; la fiche s'ouvre depuis le bandeau.
                                 vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
                                 return@addOnMapClickListener true
@@ -532,7 +544,7 @@ fun LiveMapScreen(
                         }
                         map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
                             mapStyle = style
-                            cutCamera = readCutCamera(map, mv.resources.displayMetrics.density)
+                            mapCamera = readMapCamera(map, density)
                             showUserLocation()
                         }
                     }
@@ -753,15 +765,11 @@ fun LiveMapScreen(
             vehicleArrowCache[v.id] = vehicleArrowKey(v.lineName)
         }
 
-        val nowSec   = System.currentTimeMillis() / 1000.0
-        val features = current.filter { it.isShownOnMap((nowSec * 1000).toLong()) }
-            .map { v -> buildVehicleFeature(v, vm.animatedVehicleFor(v.id), nowSec, vm.stopFocus.value?.vehicleId) }
-
         if (style.getSource(VEHICLES_SRC) == null) {
             glInitMutex.withLock {
                 if (!style.isFullyLoaded) return@LaunchedEffect
                 if (style.getSource(VEHICLES_SRC) == null) {
-                    style.addSource(GeoJsonSource(VEHICLES_SRC, FeatureCollection.fromFeatures(features)))
+                    style.addSource(GeoJsonSource(VEHICLES_SRC, EMPTY_FEATURE_COLLECTION))
                     // Layer 0 : halo à la couleur de la ligne autour du véhicule sélectionné
                     style.addLayer(CircleLayer(VEHICLES_HALO_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.circleRadius(22f),
@@ -770,7 +778,7 @@ fun LiveMapScreen(
                         PropertyFactory.circleStrokeColor(Expression.get("line_col")),
                         PropertyFactory.circleStrokeWidth(2f),
                         PropertyFactory.circleStrokeOpacity(0.9f)
-                    ).withFilter(Expression.eq(Expression.get("sel"), Expression.literal(1))))
+                    ).withFilter(Expression.all(showsMarker, Expression.eq(Expression.get("sel"), Expression.literal(1)))))
                     // Layer 1 : flèche orbitale — sous le corps (z-index inférieur), masquée en dezoom
                     style.addLayer(SymbolLayer(VEHICLES_ARROW_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.iconImage(
@@ -786,7 +794,7 @@ fun LiveMapScreen(
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
                         PropertyFactory.iconSize(1f)
-                    ))
+                    ).withFilter(showsMarker))
                     // Layer 2 : corps — au-dessus de la flèche, point coloré en dezoom (< 13.5)
                     style.addLayer(SymbolLayer(VEHICLES_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.iconImage(
@@ -799,7 +807,7 @@ fun LiveMapScreen(
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
                         PropertyFactory.iconSize(1f)
-                    ))
+                    ).withFilter(showsMarker))
                     // Layer 3 : sens de marche sur le point en dezoom (< 13.5), seulement si le cap est connu
                     style.addLayer(SymbolLayer(VEHICLES_DOT_DIRECTION_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.iconImage(
@@ -818,45 +826,59 @@ fun LiveMapScreen(
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
                         PropertyFactory.iconSize(1f)
-                    ))
+                    ).withFilter(showsMarker))
+                    // Dans les rues, les miniatures au-dessus de tout
+                    addMiniatureLayers(style, VEHICLES_SRC, density)
                 }
             }
             vehiclesLayerReady.value = true
-        } else {
-            style.getSourceAs<GeoJsonSource>(VEHICLES_SRC)
-                ?.setGeoJson(buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb))
         }
     }
 
-    // Interpolation continue — 100 ms si transition active, 500 ms si stable (économie CPU).
+    // Au niveau des rues, les véhicules de l'écran suivent celles de leur ligne d'une position à la suivante.
+    val streets = remember(busLines.value, transitLines.value) { ConcurrentHashMap<String, StreetRoutes>() }
+    LaunchedEffect(streets, vehicles, mapCamera) {
+        val visible = mapCamera?.takeIf { it.showsStreets }?.visible
+        vm.followStreets { v -> if (visible != null && v.coordinate in visible) streets[v.lineName] else null }
+        if (visible == null) return@LaunchedEffect
+        withContext(Dispatchers.Default) {
+            for (line in vehicles.filter { it.coordinate in visible }.map { it.lineName }.toSet() - streets.keys)
+                streets[line] = StreetRoutes(lineTraces(line, transitLines.value, busLines.value))
+        }
+    }
+
+    // Interpolation continue — 100 ms si un véhicule bouge, 1 s sinon (économie CPU). Dans les rues, seuls ceux de l'écran
+    // comptent et ils avancent de plusieurs points par dixième de seconde : la carte les déplace trois fois plus souvent.
     // Fixes : (1) race condition → attend que VEHICLES_SRC existe ;
     //         (2) StringBuilder + cache statique → zéro Gson dans le hot path ;
     //         (3) setGeoJson(String) → supprime la double sérialisation MapLibre.
+    val miniatureStore = remember { MiniatureStore() }
+    LifecycleStartEffect(miniatureStore) { onStopOrDispose { miniatureStore.rest() } }
     LaunchedEffect(mapStyle) {
         val style = mapStyle ?: return@LaunchedEffect
         // Attend que l'init GL vehicles soit terminée — suspend proprement, zéro polling.
         snapshotFlow { vehiclesLayerReady.value }.first { it }
         if (!style.isFullyLoaded) return@LaunchedEffect
         val source = style.getSourceAs<GeoJsonSource>(VEHICLES_SRC) ?: return@LaunchedEffect
-        while (true) {
+        val miniatures = VehicleMiniatures(style, miniatureStore, isDark && !isSatellite, density)
+        // Rien ne tourne quand l'application n'est plus à l'écran
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Un changement de style invalide `source` : sortir plutôt que crasher
-            if (!style.isFullyLoaded) return@LaunchedEffect
-            val nowSec  = System.currentTimeMillis() / 1000.0
-            val current = vehiclesRef.value
-            if (current.isEmpty()) { kotlinx.coroutines.delay(100); continue }
-            // Sans transition active : un rebuild par seconde suffit, uniquement
-            // pour faire vivre les étiquettes d'âge ("12 s" → "13 s").
-            if (!vm.hasAnyActiveTransition(nowSec)) {
-                source.setGeoJson(
-                    buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb)
-                )
-                kotlinx.coroutines.delay(1_000)
-                continue
+            while (style.isFullyLoaded) {
+                val nowSec = System.currentTimeMillis() / 1000.0
+                val zoom = mapLibreMap?.cameraPosition?.zoom ?: 0.0
+                val visible = mapCamera?.visible?.takeIf { zoom >= MapStyle.ZOOM_MINIATURES }
+                val current = if (visible == null) vehiclesRef.value else vehiclesRef.value.filter { it.coordinate in visible }
+                miniatureStore.tick(nowSec, showsStreets = visible != null)
+                source.setGeoJson(buildVehicleGeoJson(
+                    current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb,
+                    if (visible == null) null else { v, bearing -> miniatures.append(tickSb, v, bearing, zoom, v.id == vm.stopFocus.value?.vehicleId) }
+                ))
+                miniatures.tidy(if (visible == null) emptySet() else current.mapTo(HashSet()) { it.id })
+                val isMoving = current.any { vm.animatedVehicleFor(it.id)?.isMoving(nowSec) == true }
+                // Sans mouvement, relire suffit pour les véhicules qui arrivent, partent ou reçoivent leur miniature
+                kotlinx.coroutines.delay(if (isMoving) { if (visible == null) 100 else 33 } else if (visible == null) 1_000 else 250)
             }
-            source.setGeoJson(
-                buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb)
-            )
-            kotlinx.coroutines.delay(100)
         }
     }
 
@@ -963,9 +985,7 @@ fun LiveMapScreen(
             val mapCuts = if (preview != null) listOfNotNull(NetworkCuts.previewCut(preview, now))
                 else NetworkCuts.mapCuts(file, now).filter { NetworkCuts.isShown(it, zoom, busTraces, filters) }
             val placed = mapCuts.map { cut ->
-                NetworkCuts.PlacedCut(cut, if (!cut.needsLineTraces) emptyList() else
-                    capturedTransit.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points } +
-                        capturedBus.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points })
+                NetworkCuts.PlacedCut(cut, if (cut.needsLineTraces) lineTraces(cut.line, capturedTransit, capturedBus) else emptyList())
             }
             val marks = if (preview != null || file == null) emptyList() else capturedStops.mapNotNull { stop ->
                 val mark = NetworkCuts.stopMark(NetworkCuts.stopCuts(file, stop.nom, stop.coordinate, stop.allLines, now), stop.allLines)
@@ -986,9 +1006,9 @@ fun LiveMapScreen(
     }
 
     // Repères des coupures le long des tronçons, reposés à chaque arrêt de la caméra.
-    LaunchedEffect(mapStyle, placedCuts, cutCamera, paletteVersion) {
+    LaunchedEffect(mapStyle, placedCuts, mapCamera, paletteVersion) {
         val style = mapStyle ?: return@LaunchedEffect
-        val camera = cutCamera ?: return@LaunchedEffect
+        val camera = mapCamera ?: return@LaunchedEffect
         val placed = placedCuts
         val markers = withContext(Dispatchers.Default) { NetworkCuts.markers(placed, camera.metersPerPoint, camera.visible) }
         if (!style.isFullyLoaded) return@LaunchedEffect
@@ -2047,6 +2067,11 @@ private fun vehicleIconKey(line: String, type: VehicleType) = "v${LinePalette.ve
 private fun vehicleDotKey(line: String)   = "vd${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
 private fun vehicleArrowKey(line: String) = "va${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
 
+/** Les tracés de [line], dans l'ordre du fichier. */
+private fun lineTraces(line: String, transitLines: List<TransitLine>, busLines: List<BusLine>) =
+    transitLines.filter { it.name.equals(line, ignoreCase = true) }.map { it.points } +
+        busLines.filter { it.name.equals(line, ignoreCase = true) }.map { it.points }
+
 private const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
 /**
@@ -2108,7 +2133,7 @@ private fun buildTransitLinesGeoJson(
 }
 
 /** Échappe les caractères JSON spéciaux dans une string. */
-private fun String.jsonEscape(): String =
+internal fun String.jsonEscape(): String =
     if (none { it == '"' || it == '\\' || it < ' ' }) this
     else replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
 
@@ -2124,6 +2149,7 @@ private fun buildVehicleStaticProps(v: Vehicle): String = buildString {
 /**
  * Construit le GeoJSON FeatureCollection des véhicules via un StringBuilder réutilisé [sb].
  * Zéro allocation Gson dans le hot path 100 ms — seules lat/lng/bearing changent par tick.
+ * Dans les rues, [appendMiniature] y ajoute ce que montre chaque véhicule selon son cap.
  */
 private fun buildVehicleGeoJson(
     vehicles: List<Vehicle>,
@@ -2131,7 +2157,8 @@ private fun buildVehicleGeoJson(
     arrowCache: HashMap<String, String>,
     vm: LiveVehiclesViewModel,
     nowSec: Double,
-    sb: StringBuilder
+    sb: StringBuilder,
+    appendMiniature: ((Vehicle, Double) -> Unit)? = null
 ): String {
     sb.setLength(0)
     sb.append("{\"type\":\"FeatureCollection\",\"features\":[")
@@ -2142,9 +2169,9 @@ private fun buildVehicleGeoJson(
         if (!v.isShownOnMap(nowMs)) continue
         if (!first) sb.append(',')
         first = false
-        val animated = vm.animatedVehicleFor(v.id)
-        val coord   = animated?.currentInterpolatedCoordinate(nowSec) ?: v.coordinate
-        val bearing = animated?.currentInterpolatedBearing(nowSec)    ?: v.bearing
+        val place   = vm.animatedVehicleFor(v.id)?.placeAt(nowSec)
+        val coord   = place?.position ?: v.coordinate
+        val bearing = place?.bearing  ?: v.bearing
         sb.append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
         sb.append(coord.longitude)
         sb.append(',')
@@ -2156,28 +2183,12 @@ private fun buildVehicleGeoJson(
         sb.append("\",\"bearing\":")
         sb.append(bearing.toFloat())
         appendDynamicProps(sb, v, vm.stopFocus.value?.vehicleId)
+        appendMiniature?.invoke(v, bearing)
         sb.append("}")
         sb.append("}")
     }
     sb.append("]}")    
     return sb.toString()
-}
-
-private fun buildVehicleFeature(v: Vehicle, animated: AnimatedVehicle?, nowSec: Double, focusedId: String?): Feature {
-    val coord   = animated?.currentInterpolatedCoordinate(nowSec) ?: v.coordinate
-    val bearing = animated?.currentInterpolatedBearing(nowSec) ?: v.bearing
-    val props   = JsonObject().apply {
-        addProperty("id",          v.id)
-        addProperty("line",        v.lineName)
-        addProperty("destination", v.destination)
-        addProperty("icon",        vehicleIconKey(v.lineName, v.vehicleType))
-        addProperty("dot_icon",    vehicleDotKey(v.lineName))
-        addProperty("arrow_icon",  if (bearing != 0.0) vehicleArrowKey(v.lineName) else "no_arrow")
-        addProperty("bearing",     bearing.toFloat())
-        addProperty("sel",         if (v.id == focusedId) 1 else 0)
-        addProperty("line_col",    LineColors.backgroundHex(v.lineName))
-    }
-    return Feature.fromGeometry(Point.fromLngLat(coord.longitude, coord.latitude), props)
 }
 
 /** Propriétés dynamiques ajoutées au GeoJSON du hot path : sélection et couleur de ligne. */
@@ -2188,7 +2199,7 @@ private fun appendDynamicProps(sb: StringBuilder, v: Vehicle, focusedId: String?
 
 // ── Bitmap helpers ───────────────────────────────────────────────────────
 
-private fun parseAndroidColor(hex: String): Int {
+internal fun parseAndroidColor(hex: String): Int {
     val s = hex.removePrefix("#")
     return try { AndroidColor.parseColor(if (s.length == 6 || s.length == 8) "#$s" else "#888888") }
     catch (_: Exception) { AndroidColor.GRAY }
@@ -2198,7 +2209,7 @@ private fun parseAndroidColor(hex: String): Int {
 private const val VEHICLE_DISC_DP = 40
 /** Espace entre le disque et l'étiquette du numéro (la flèche de cap orbite jusqu'à 27 dp du centre). */
 private const val VEHICLE_LABEL_GAP_DP = 8
-private const val VEHICLE_LABEL_HEIGHT_DP = 14
+internal const val VEHICLE_LABEL_HEIGHT_DP = 14
 
 /**
  * Pictogrammes des types de véhicule (icônes Material, en blanc) rendus une fois en bitmap dans la
@@ -2232,11 +2243,7 @@ private fun vehicleMarkerBitmap(line: String, glyph: Bitmap): Bitmap {
     val tx = parseAndroidColor(LineColors.textHex(line))
     val disc = VEHICLE_DISC_DP * density
     val half = disc / 2 + (VEHICLE_LABEL_GAP_DP + VEHICLE_LABEL_HEIGHT_DP) * density
-    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = tx; textSize = 10f * density; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
-    }
-    val labelWidth = labelPaint.measureText(line) + 10f * density
-    val width = maxOf(disc, labelWidth).toInt().coerceAtLeast(1)
+    val width = maxOf(disc, vehicleLabelWidth(line, density)).toInt().coerceAtLeast(1)
     val height = (half * 2).toInt().coerceAtLeast(1)
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
@@ -2249,16 +2256,26 @@ private fun vehicleMarkerBitmap(line: String, glyph: Bitmap): Bitmap {
     canvas.drawBitmap(glyph, cx - glyph.width / 2f, cy - glyph.height / 2f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         colorFilter = android.graphics.PorterDuffColorFilter(tx, android.graphics.PorterDuff.Mode.SRC_IN)
     })
-    // Capsule du numéro de ligne, sous le disque.
-    val labelTop = cy + disc / 2 + VEHICLE_LABEL_GAP_DP * density
-    val labelRect = RectF(cx - labelWidth / 2, labelTop, cx + labelWidth / 2, labelTop + VEHICLE_LABEL_HEIGHT_DP * density)
-    canvas.drawRoundRect(labelRect, labelRect.height() / 2, labelRect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg; style = Paint.Style.FILL })
-    canvas.drawRoundRect(labelRect, labelRect.height() / 2, labelRect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    drawVehicleLabel(canvas, line, cx, cy + disc / 2 + VEHICLE_LABEL_GAP_DP * density, density)
+    return bmp
+}
+
+private fun vehicleLabelPaint(line: String, density: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = parseAndroidColor(LineColors.textHex(line)); textSize = 10f * density; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
+}
+
+internal fun vehicleLabelWidth(line: String, density: Float): Float = vehicleLabelPaint(line, density).measureText(line) + 10f * density
+
+/** Le numéro de [line] dans une capsule à sa couleur, centrée en [cx] sous [top]. */
+internal fun drawVehicleLabel(canvas: Canvas, line: String, cx: Float, top: Float, density: Float) {
+    val width = vehicleLabelWidth(line, density)
+    val rect = RectF(cx - width / 2, top, cx + width / 2, top + VEHICLE_LABEL_HEIGHT_DP * density)
+    canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.backgroundHex(line)) })
+    canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.argb(38, 0, 0, 0); style = Paint.Style.STROKE; strokeWidth = density
     })
-    val baseline = labelRect.centerY() - (labelPaint.descent() + labelPaint.ascent()) / 2
-    canvas.drawText(line, cx, baseline, labelPaint)
-    return bmp
+    val paint = vehicleLabelPaint(line, density)
+    canvas.drawText(line, cx, rect.centerY() - (paint.descent() + paint.ascent()) / 2, paint)
 }
 
 /** Triangle directionnel (pointe vers le haut = nord), coloré avec la couleur de ligne. */

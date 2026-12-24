@@ -12,6 +12,8 @@ object MapStyle {
     const val ZOOM_STOPS = 14.5
     /** À partir de ce zoom, les arrêts portent les badges de leurs lignes. */
     const val ZOOM_STOP_BADGES = 16.0
+    /** À partir de ce zoom, la carte montre les rues et chaque véhicule devient sa miniature en 3D ([MapMiniature]). */
+    const val ZOOM_MINIATURES = 16.0
 
     /** Niveau de zoom d'une carte iOS : largeur visible en degrés de longitude pour [widthPoints] points d'écran. */
     fun zoomLevel(longitudeDelta: Double, widthPoints: Double): Double =

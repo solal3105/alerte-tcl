@@ -1,11 +1,12 @@
 import Foundation
 import CoreLocation
+import Shared
 import UIKit
 
 /// Données d'interpolation pour un véhicule sur la carte.
 /// Aucune ressource lourde (pas de CADisplayLink, pas de Timer).
-/// L'interpolation est calculée à la demande via `coordinateAt(_:)` / `bearingAt(_:)`,
-/// appelées par la vue à chaque frame du driver d'animation partagé (~15 fps).
+/// L'interpolation est calculée à la demande via `place(at:)`, appelée par la carte à chaque top de l'horloge
+/// d'animation partagée (~10 par seconde).
 @MainActor
 final class AnimatedVehicle: Identifiable {
     let id: String
@@ -16,6 +17,8 @@ final class AnimatedVehicle: Identifiable {
     private var targetBearing: Double
     private var startTime: CFTimeInterval = 0
     private var duration: TimeInterval = 5.0
+    /// Son trajet par les rues, quand la carte les montre ; sinon il glisse tout droit.
+    private var ride: StreetRide?
 
     /// Dernier objet Vehicle reçu de l'API (permet de réinjecter les véhicules en période de grâce).
     private(set) var lastVehicle: Vehicle
@@ -46,7 +49,8 @@ final class AnimatedVehicle: Identifiable {
 
     /// Enregistre une nouvelle position cible avec handoff fluide depuis la position interpolée actuelle.
     /// `reduceMotion` doit être lu UNE fois par cycle de fetch par l'appelant (évite N lookups cross-process).
-    func updateTarget(vehicle: Vehicle, duration: TimeInterval, currentTime: CFTimeInterval, reduceMotion: Bool) {
+    /// Avec `streets`, le véhicule suit les rues de sa ligne au lieu de glisser tout droit.
+    func updateTarget(vehicle: Vehicle, streets: StreetRoutes?, duration: TimeInterval, currentTime: CFTimeInterval, reduceMotion: Bool) {
         guard vehicle.coordinate.latitude != 0,
               vehicle.coordinate.longitude != 0,
               vehicle.coordinate.latitude.isFinite,
@@ -56,53 +60,39 @@ final class AnimatedVehicle: Identifiable {
 
         lastVehicle = vehicle
 
-        // Saut > 500 m → téléportation (erreur GPS probable)
-        if dist > 500 {
-            sourceCoordinate = vehicle.coordinate
-            targetCoordinate = vehicle.coordinate
-            sourceBearing = vehicle.bearing
-            targetBearing = vehicle.bearing
-            startTime = 0
-            return
-        }
-
         // Bruit < 1 m → ignorer
         if dist < 1 { return }
 
-        if reduceMotion {
-            sourceCoordinate = vehicle.coordinate
-            targetCoordinate = vehicle.coordinate
-            sourceBearing = vehicle.bearing
-            targetBearing = vehicle.bearing
-            startTime = 0
-            return
-        }
-
-        // Handoff fluide : partir de la position interpolée actuelle
-        sourceCoordinate = coordinateAt(currentTime)
-        sourceBearing = bearingAt(currentTime)
+        // Handoff fluide : partir de la position interpolée actuelle. Un saut de plus de 500 m est une téléportation
+        // (erreur GPS probable) : le véhicule y est tout de suite, comme avec « Réduire les animations ».
+        let isJump = dist > 500 || reduceMotion
+        let start = isJump ? (coordinate: vehicle.coordinate, bearing: vehicle.bearing) : place(at: currentTime)
+        sourceCoordinate = start.coordinate
+        sourceBearing = start.bearing
         targetCoordinate = vehicle.coordinate
         targetBearing = vehicle.bearing
         startTime = currentTime
         self.duration = duration
+        ride = isJump ? nil : streets?.ride(from: start.coordinate.latLng, to: vehicle.coordinate.latLng, heading: vehicle.bearing)
     }
 
     // MARK: - Interpolation (pure computation, aucun side-effect)
 
-    func coordinateAt(_ time: CFTimeInterval) -> CLLocationCoordinate2D {
+    /// Où il est à cet instant, et vers où il va.
+    func place(at time: CFTimeInterval) -> (coordinate: CLLocationCoordinate2D, bearing: Double) {
+        if let ride {
+            let place = ride.at(elapsed: time - startTime)
+            return (place.position.clCoordinate, place.bearing)
+        }
         let t = easedProgress(at: time)
-        return CLLocationCoordinate2D(
+        let coordinate = CLLocationCoordinate2D(
             latitude:  sourceCoordinate.latitude  + (targetCoordinate.latitude  - sourceCoordinate.latitude)  * t,
             longitude: sourceCoordinate.longitude + (targetCoordinate.longitude - sourceCoordinate.longitude) * t
         )
-    }
-
-    func bearingAt(_ time: CFTimeInterval) -> Double {
-        let t = easedProgress(at: time)
         var diff = targetBearing - sourceBearing
         if diff > 180  { diff -= 360 }
         if diff < -180 { diff += 360 }
-        return sourceBearing + diff * t
+        return (coordinate, sourceBearing + diff * t)
     }
 
     // MARK: - Private

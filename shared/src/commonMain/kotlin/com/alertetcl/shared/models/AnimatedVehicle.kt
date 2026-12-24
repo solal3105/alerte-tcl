@@ -1,111 +1,72 @@
 package com.alertetcl.shared.models
 
 import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.StreetRide
+import com.alertetcl.shared.geo.StreetRoutes
 import com.alertetcl.shared.geo.fastDistance2D
 import com.alertetcl.shared.util.easeOutQuad
-import kotlinx.datetime.Clock
 
 /**
- * Etat d'animation pour un véhicule. Plateforme-agnostique : les UI
- * (UIKit/MapKit ou Compose Maps) demandent la position interpolée à un instant T.
+ * Un véhicule de la carte entre deux positions reçues : la carte demande où il est à un instant donné ([placeAt]), en
+ * secondes.
  *
- * - Distance > 500m : téléportation immédiate
- * - Distance < 1m : pas d'animation (bruit GPS)
- * - Sinon : interpolation easeOutQuad sur 5 s (chaque fetch API → nouvelle transition)
+ * De loin, il glisse tout droit en cinq secondes. Quand la carte montre les rues, il les suit ([StreetRide]).
  */
-class AnimatedVehicle(
-    initial: Vehicle,
-    var transitionDuration: Double = 5.0,
-    var teleportDistanceMeters: Double = 500.0,
-    var noiseDistanceMeters: Double = 1.0,
-    var gracePeriodSeconds: Double = 25.0
-) {
+class AnimatedVehicle(initial: Vehicle, now: Double) {
     var currentVehicle: Vehicle = initial
         private set
 
-    private var sourceCoord: LatLng = initial.coordinate
-    private var targetCoord: LatLng = initial.coordinate
-    private var sourceBearing: Double = initial.bearing
-    private var targetBearing: Double = initial.bearing
-    private var transitionStartedAt: Double = nowSeconds()
-    private var lastUpdateAt: Double = nowSeconds()
+    private var source = StreetRide.Place(initial.coordinate, initial.bearing)
+    private var target = source
+    private var ride: StreetRide? = null
+    private var startedAt = now - SLIDE
+    private var lastUpdateAt = now
 
-    // Deltas pré-calculés à chaque updateWith pour éviter les soustractions répétées à 10 Hz.
-    private var latDelta: Double = 0.0
-    private var lngDelta: Double = 0.0
-    private var bearingDelta: Double = 0.0
-    private var transitionDurationInv: Double = 1.0 / transitionDuration
-
-    private fun nowSeconds(): Double = Clock.System.now().toEpochMilliseconds() / 1000.0
-
-    private fun recomputeDeltas() {
-        latDelta = targetCoord.latitude  - sourceCoord.latitude
-        lngDelta = targetCoord.longitude - sourceCoord.longitude
-        var bd   = targetBearing - sourceBearing
-        if (bd >  180) bd -= 360
-        if (bd < -180) bd += 360
-        bearingDelta         = bd
-        transitionDurationInv = 1.0 / transitionDuration
+    /** @param streets les rues de sa ligne, si la carte les montre ; sinon il glisse tout droit. */
+    fun updateWith(newVehicle: Vehicle, streets: StreetRoutes?, now: Double) {
+        val here = placeAt(now)
+        val distance = fastDistance2D(here.position, newVehicle.coordinate)
+        currentVehicle = newVehicle
+        lastUpdateAt = now
+        // Sous un mètre, c'est le bruit du GPS : il garde sa place
+        if (distance < NOISE_METERS) return
+        val isJump = distance > JUMP_METERS
+        target = StreetRide.Place(newVehicle.coordinate, newVehicle.bearing)
+        source = if (isJump) target else here
+        ride = if (isJump) null else streets?.ride(here.position, newVehicle.coordinate, newVehicle.bearing)
+        startedAt = now
     }
 
-    fun updateWith(newVehicle: Vehicle) {
-        val now = nowSeconds()
-        val newCoord = newVehicle.coordinate
-        val distance = fastDistance2D(currentInterpolatedCoordinate(now), newCoord)
-
-        when {
-            distance < noiseDistanceMeters -> {
-                // Bruit GPS : on garde la position courante
-                currentVehicle = newVehicle
-                lastUpdateAt = now
-            }
-            distance > teleportDistanceMeters -> {
-                // Téléportation
-                sourceCoord = newCoord
-                targetCoord = newCoord
-                sourceBearing = newVehicle.bearing
-                targetBearing = newVehicle.bearing
-                currentVehicle = newVehicle
-                transitionStartedAt = now
-                lastUpdateAt = now
-                recomputeDeltas()
-            }
-            else -> {
-                sourceCoord = currentInterpolatedCoordinate(now)
-                sourceBearing = currentInterpolatedBearing(now)
-                targetCoord = newCoord
-                targetBearing = newVehicle.bearing
-                currentVehicle = newVehicle
-                transitionStartedAt = now
-                lastUpdateAt = now
-                recomputeDeltas()
-            }
-        }
-    }
-
-    fun currentInterpolatedCoordinate(now: Double = nowSeconds()): LatLng {
-        val elapsed = now - transitionStartedAt
-        if (elapsed >= transitionDuration) return targetCoord
-        val t = easeOutQuad(elapsed * transitionDurationInv)
-        return LatLng(
-            sourceCoord.latitude  + latDelta * t,
-            sourceCoord.longitude + lngDelta * t
+    /** Où il est à cet instant, et vers où il est tourné (0 si on ne le sait pas). */
+    fun placeAt(now: Double): StreetRide.Place {
+        val elapsed = now - startedAt
+        ride?.let { return it.at(elapsed) }
+        if (elapsed >= SLIDE) return target
+        val t = easeOutQuad(elapsed / SLIDE)
+        val turn = (target.bearing - source.bearing + 540).mod(360.0) - 180
+        return StreetRide.Place(
+            LatLng(
+                source.position.latitude + (target.position.latitude - source.position.latitude) * t,
+                source.position.longitude + (target.position.longitude - source.position.longitude) * t
+            ),
+            (source.bearing + turn * t).mod(360.0)
         )
     }
 
-    fun currentInterpolatedBearing(now: Double = nowSeconds()): Double {
-        val elapsed = now - transitionStartedAt
-        if (elapsed >= transitionDuration) return targetBearing
-        val t = easeOutQuad(elapsed * transitionDurationInv)
-        var v = sourceBearing + bearingDelta * t
-        if (v < 0) v += 360
-        if (v >= 360) v -= 360
-        return v
+    /** Il est encore en route vers sa dernière position connue. */
+    fun isMoving(now: Double): Boolean = now - startedAt < (ride?.duration ?: SLIDE)
+
+    /** Sans nouvelle de lui depuis assez longtemps pour le retirer. */
+    fun isStale(now: Double): Boolean = now - lastUpdateAt > GRACE
+
+    private companion object {
+        /** Temps d'un glissement tout droit, et temps où il reste sur la carte sans être annoncé, en secondes. */
+        const val SLIDE = 5.0
+        const val GRACE = 25.0
+
+        const val NOISE_METERS = 1.0
+
+        /** Au-delà, il y va d'un coup : c'est une erreur de GPS ou une autre course. */
+        const val JUMP_METERS = 500.0
     }
-
-    /** True si la transition d'animation n'est pas encore terminée à l'instant [now]. */
-    fun hasActiveTransition(now: Double): Boolean = (now - transitionStartedAt) < transitionDuration
-
-    /** Marque le véhicule comme expiré si pas de mise à jour depuis grace period. */
-    fun isStale(now: Double = nowSeconds()): Boolean = (now - lastUpdateAt) > gracePeriodSeconds
 }

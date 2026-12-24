@@ -212,7 +212,8 @@ coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les 
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
-navigation retire l'écran quitté : rien ne tourne en arrière-plan.
+navigation retire l'écran quitté. Quand l'application passe en arrière-plan, la carte Transport n'anime plus rien et les
+modèles de ses miniatures rendent leur mémoire, sur les deux plateformes.
 
 Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position. Ce
 qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
@@ -262,6 +263,18 @@ Metal. Chaque plateforme ne fait que peindre : `VehicleRenderer` (Metal sur iOS,
 (`LiveVehicleView`), `WelcomeVehicle` dans l'accueil, `MascotVehicle` dans les écrans vides (`Mascot` : recherche sans
 résultat, données absentes, nuit). La 3D reste rare (demande de Solal du 24 décembre 2026) : ne pas en ajouter ailleurs sans
 son accord.
+
+### Miniatures de la carte
+
+Au niveau des rues (`MapStyle.ZOOM_MINIATURES`), et là seulement (demande de Solal du 24 décembre 2026), les véhicules de la
+carte Transport sont des miniatures. Ce sont des images fixes : `Miniature` (module partagé) règle le moteur 3D,
+`MiniatureStore` (sur chaque plateforme) peint l'image d'un modèle dans une direction la première fois qu'on la demande, puis
+la garde ; aucune 3D ne tourne sur la carte, et les modèles rendent leur mémoire peu après qu'elle a quitté les rues. Taille,
+netteté, choix de la direction et place du numéro : `MapMiniature` (testé). Trajets par les rues : `StreetRoutes` (testé),
+préparés hors de l'interface pour les seules lignes à l'écran ; `AnimatedVehicle` les suit d'une position reçue à la
+suivante, jamais plus loin. Vues : `VehicleAnnotationView` (`MapAnnotations.swift`, le `VehicleLook` d'un véhicule) et
+`VehicleMiniatures.kt`, qui ajoute aux véhicules de la carte ce que lisent les couches MapLibre. Règles dans `DESIGN.md`
+(« Sur la carte »).
 
 ### Accueil
 
@@ -338,9 +351,10 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
   leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
-  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous, aucun
-  indicateur de délai sur la carte (décision du 20 septembre 2026, le délai reste dans la fiche) ; état du
-  trafic dans la capsule « Lignes et horaires » (voir plus haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
+  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous ; dans
+  les rues, sa miniature (voir « Miniatures de la carte ») ; aucun indicateur de délai sur la carte (décision du
+  20 septembre 2026, le délai reste dans la fiche) ; état du trafic dans la capsule « Lignes et horaires » (voir plus
+  haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
   satellite dans les filtres sur Transport, pas de capsule « LIVE ». Lignes scolaires JD exclues des
   arrêts et des passages (`TransitStop.isDisplayedLine`).
 - Les composants communs sont décrits dans `DESIGN.md` : badge de ligne (`LineBadge`), en-tête de

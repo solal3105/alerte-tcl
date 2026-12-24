@@ -58,7 +58,7 @@ data class GeoRegion(
     val minLongitude get() = center.longitude - longitudeDelta
     val maxLongitude get() = center.longitude + longitudeDelta
 
-    fun contains(point: LatLng): Boolean =
+    operator fun contains(point: LatLng): Boolean =
         point.latitude  in minLatitude..maxLatitude &&
         point.longitude in minLongitude..maxLongitude
 }
