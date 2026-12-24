@@ -542,9 +542,11 @@ le texte voisin, qui se raccourcit le premier. iOS : `LineSquareBadge` et la cap
 Toute feuille commence par le même en-tête : un titre, un sous-titre facultatif, éventuellement un
 badge ou une icône à gauche, et un bouton « Fermer » à droite. Android : `SheetHeader`
 (`ui/components/SheetHeader.kt`) ; iOS : barre de navigation avec le titre et un bouton « Fermer »
-ou « Annuler ». Les feuilles à choix (options de notification, filtres) s'ouvrent à leur pleine
-hauteur ; les fiches (véhicule, arrêt, parking, chantier) s'ouvrent à mi-hauteur et se déploient,
-sauf la fiche d'une station Vélo'v qui a une prévision (« Prévision Vélo'v »).
+ou « Annuler ». Sur Android, toute feuille est une `BottomSheet` (`ui/components/BottomSheet.kt`), qui
+s'arrête sous la barre d'état et se déploie quand le clavier s'ouvre. Les feuilles à choix (options de
+notification, filtres) s'ouvrent à leur pleine hauteur ; les fiches (véhicule, arrêt, parking, chantier)
+s'ouvrent à mi-hauteur et se déploient, sauf la fiche d'une station Vélo'v qui a une prévision
+(« Prévision Vélo'v »).
 Aucune feuille ne porte de bandeau décoratif (dégradé, halo) : la couleur d'un mode ne sert qu'à
 l'icône ou au libellé du mode, jamais de fond.
 

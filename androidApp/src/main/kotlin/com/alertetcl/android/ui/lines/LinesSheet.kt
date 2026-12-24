@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.cuts.CutMarkerPage
@@ -125,7 +124,7 @@ fun LinesSheet(
     val back: () -> Unit = { stack.removeAt(stack.lastIndex) }
     val page = stack.last()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, contentWindowInsets = { WindowInsets.systemBars }) {
+    BottomSheet(onDismiss = onDismiss, state = sheetState) {
         BackHandler(enabled = stack.size > 1, onBack = back)
         SheetHeader(
             title = when (page) {
@@ -185,7 +184,7 @@ private fun LinesHubPage(
     val index = rememberTimetableIndex()
     val signs = remember(file, alerts, nowEpoch) { LinesHub.signs(file, alerts, nowEpoch) }
     val sections = remember(index) { index?.let { LinesHub.sections(it) }.orEmpty() }
-    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },

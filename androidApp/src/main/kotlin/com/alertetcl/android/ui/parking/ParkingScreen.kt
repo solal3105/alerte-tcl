@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,11 +50,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +76,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.geo.LatLng as GeoLatLng
 import com.alertetcl.shared.models.AvailabilityColor
@@ -284,11 +281,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showFilterSheet = false },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) {
+        BottomSheet(onDismiss = { showFilterSheet = false }) {
             ParkingFilterSheet(
                 showParcRelais = showParcRelais,
                 onToggleParcRelais = { vm.toggleParcRelais() },
@@ -303,11 +296,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     }
 
     selectedParking?.let { p ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedParking = null },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) { ParkingDetailSheet(p) }
+        BottomSheet(onDismiss = { selectedParking = null }) { ParkingDetailSheet(p) }
     }
 
     // Update parking markers

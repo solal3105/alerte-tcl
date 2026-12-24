@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -63,13 +61,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.models.PositionFreshness
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.models.VehicleModel
@@ -1035,10 +1032,7 @@ fun LiveMapScreen(
         val v = filteredVehicles.find { it.id == selected.id } ?: selected
         LaunchedEffect(v) { selectedVehicle.value = v }
         // La poignée est posée sur la fiche : le véhicule a toute la hauteur pour sauter.
-        ModalBottomSheet(
-            onDismissRequest = { selectedVehicle.value = null }, sheetState = rememberModalBottomSheetState(),
-            dragHandle = null, contentWindowInsets = { WindowInsets.systemBars }
-        ) {
+        BottomSheet(onDismiss = { selectedVehicle.value = null }, dragHandle = null) {
             Box {
                 VehicleDetailSheet(v)
                 BottomSheetDefaults.DragHandle(Modifier.align(Alignment.TopCenter))
@@ -1046,7 +1040,7 @@ fun LiveMapScreen(
         }
     }
     selectedStop.value?.let { stop ->
-        ModalBottomSheet(onDismissRequest = { selectedStop.value = null }, sheetState = rememberModalBottomSheetState(), contentWindowInsets = { WindowInsets.systemBars }) {
+        BottomSheet(onDismiss = { selectedStop.value = null }) {
             MergedStopDetailSheet(
                 stop = stop,
                 vehicles = vehicles,
@@ -1088,11 +1082,7 @@ fun LiveMapScreen(
         TimetableDialog(start = start, vehicles = vehicles, onDismiss = { timetableStart = null })
     }
     if (showFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showFilterSheet = false },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) {
+        BottomSheet(onDismiss = { showFilterSheet = false }) {
             FilterSheet(
                 stopFocus = stopFocus,
                 onClearStopFocus = { vm.clearStopFocus() },
@@ -1124,7 +1114,7 @@ fun LiveMapScreen(
         }
     }
     if (showErrorsSheet) {
-        ModalBottomSheet(onDismissRequest = { showErrorsSheet = false }, sheetState = rememberModalBottomSheetState(), contentWindowInsets = { WindowInsets.systemBars }) {
+        BottomSheet(onDismiss = { showErrorsSheet = false }) {
             DataSourceErrorsSheet(
                 vehiclesError = vehiclesError, alertsError = alertsError,
                 onRetryVehicles = { vm.refresh() }, onRetryAlerts = { alertsVm.refresh() },

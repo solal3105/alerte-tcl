@@ -7,13 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +36,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.notifications.rememberNotificationRequest
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
@@ -300,12 +297,8 @@ private fun severityIcon(severity: AlertSeverity): ImageVector = when (severity)
 @Composable
 private fun SubscriptionOptionsSheet(line: String, initial: Set<AlertSeverity>, onSave: (Set<AlertSeverity>) -> Unit, onDismiss: () -> Unit) {
     var selected by remember(line) { mutableStateOf(initial) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        contentWindowInsets = { WindowInsets.systemBars }
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+    BottomSheet(onDismiss = onDismiss, state = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             SheetHeader(title = "Notifications", onClose = onDismiss)
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
