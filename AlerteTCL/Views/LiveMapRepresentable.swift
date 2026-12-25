@@ -260,10 +260,13 @@ struct LiveMapRepresentable: UIViewRepresentable {
             } else {
                 move()
             }
+            // Un seul envoi à l'écran pour tous les véhicules : avec un envoi chacun, l'interface attendait à chaque fois
+            CATransaction.begin()
             for (annotation, place) in places {
                 annotation.bearing = place.bearing
                 show(annotation, on: annotation.annotationView, from: viewpoint)
             }
+            CATransaction.commit()
         }
 
         // MARK: Apparence des véhicules
