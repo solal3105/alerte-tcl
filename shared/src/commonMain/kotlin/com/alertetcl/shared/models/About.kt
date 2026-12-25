@@ -112,10 +112,8 @@ object About {
     /**
      * D'où vient ce que l'application affiche, et sa [version], paragraphe par paragraphe. Les cartes d'Android ne montrent pas
      * elles-mêmes les crédits d'OpenStreetMap, que sa licence exige : c'est ici qu'ils sont.
-     *
-     * @param showsPortrait la photo de Solal est affichée : elle est créditée.
      */
-    fun credits(phone: Phone, version: String, showsPortrait: Boolean): List<List<TextPiece>> {
+    fun credits(phone: Phone, version: String): List<List<TextPiece>> {
         val data = listOf(TextPiece("Les données viennent de "), TextPiece("data.grandlyon.com", "https://data.grandlyon.com"), TextPiece(" et de SYTRAL Mobilités"))
         val map = when (phone) {
             Phone.IPHONE -> listOf(TextPiece(", et la carte de Plans d'Apple."))
@@ -125,10 +123,9 @@ object About {
                 TextPiece(" (©\u00A0OpenMapTiles), et la vue satellite d'Esri, Maxar et Earthstar Geographics.")
             )
         }
-        val portrait = if (showsPortrait) "Mon portrait est de Marie Allenou, pour Rue89Lyon. " else ""
         return listOf(
             data + map,
-            listOf(TextPiece("${portrait}Les cartes de mes projets viennent d'OpenStreetMap et de Mapbox.")),
+            listOf(TextPiece("Mon portrait est de Marie Allenou, pour Rue89Lyon. Les cartes de mes projets viennent d'OpenStreetMap et de Mapbox.")),
             listOf(TextPiece("Lyon Pocket est une application indépendante, sans lien avec SYTRAL Mobilités, Keolis Lyon ou TCL.")),
             listOf(
                 TextPiece("Politique de confidentialité", "https://lyon-pocket.netlify.app/privacy"),

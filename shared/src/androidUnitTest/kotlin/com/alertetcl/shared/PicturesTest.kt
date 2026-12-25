@@ -28,7 +28,7 @@ class PicturesTest {
     }
 
     @Test
-    fun theAboutPageHasItsImages() = AboutImage.entries.filter { it != AboutImage.PORTRAIT }.forEach { assertThere("apropos/${it.file}") }
+    fun theAboutPageHasItsImages() = AboutImage.entries.forEach { assertThere("apropos/${it.file}") }
 
     private fun assertDrawn(iPhone: String, android: String, hasNight: Boolean = true) {
         val images = "$IPHONE/Assets.xcassets/$iPhone.imageset"

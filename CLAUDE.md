@@ -315,9 +315,9 @@ L'onglet Info, refait le 25 décembre 2026 sur une maquette approuvée par Solal
 une classe par affiche, `NetworkPoster`, `CityPoster` et `NightPoster`, dans un cadre commun, `PosterFrame`. Les vues
 (`AboutView.swift`, `AboutOpeningView.swift`, `ProjectPosters.swift`, `ui/about/`) ne font que peindre, règles dans
 `DESIGN.md` (« Page « À propos » »). Les images et les deux polices des affiches sont dans `apropos/`, à la racine, que les
-deux applications embarquent tel quel (`AboutImage`). La photo de Solal n'y est pas : elle appartient à un journal et le dépôt
-est public. Dès que `apropos/portrait.webp` existe (plus haute que large, le visage en haut ; ignorée par git), la page montre
-la photo et son crédit ; sans elle, ni l'une ni l'autre. Une autre photo demande de changer ce crédit dans `About.credits`.
+deux applications embarquent tel quel (`AboutImage`). La photo de Solal (`portrait.webp`) est de Marie Allenou, pour
+Rue89Lyon, qui a donné son accord : leur nom reste dans `About.credits`. Une autre photo (plus haute que large, le visage en
+haut) demande de changer ce crédit.
 
 ### Fiches horaires théoriques (GTFS)
 

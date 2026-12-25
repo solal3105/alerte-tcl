@@ -109,7 +109,6 @@ fun AboutScreen(tabBar: Dp) {
     val scroll = rememberScrollState()
     var openingHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val isOpeningVisible by remember { derivedStateOf { scroll.value < openingHeight } }
-    val showsPortrait = hasPortrait()
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val width = maxWidth
         Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -118,10 +117,10 @@ fun AboutScreen(tabBar: Dp) {
                 Modifier.widthIn(max = 560.dp).padding(horizontal = if (width.isNarrow) 16.dp else 20.dp).padding(top = 18.dp, bottom = tabBar + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(40.dp)
             ) {
-                Author(showsPortrait, width.isNarrow)
+                Author(width.isNarrow)
                 Section(About.QUESTIONS, width.isNarrow) { Questions() }
                 Section(About.PROJECTS, width.isNarrow) { ProjectPosters(tabBar) }
-                Credits(showsPortrait)
+                Credits()
             }
         }
         StatusBarVeil(isShown = !isOpeningVisible)
@@ -165,31 +164,21 @@ private fun Card(radius: Dp, content: @Composable () -> Unit) {
 
 // ── Qui l'a faite ───────────────────────────────────────────────────
 
-/** La photo n'est pas dans le dépôt ([AboutImage.PORTRAIT]) : l'application en a une, ou s'en passe. */
-@Composable
-private fun hasPortrait(): Boolean {
-    val assets = LocalContext.current.assets
-    return remember(assets) { AboutImage.PORTRAIT.file in assets.list("").orEmpty() }
-}
-
 /** Solal, à côté de sa photo. Quand les textes sont très grands, seul son nom tient à côté : ses phrases passent dessous. */
 @Composable
-private fun Author(showsPortrait: Boolean, isNarrow: Boolean) {
+private fun Author(isNarrow: Boolean) {
     val besidePortrait = Arrangement.spacedBy(if (isNarrow) 14.dp else 18.dp)
     Card(radius = if (isNarrow) 32.dp else 36.dp) {
-        when {
-            !showsPortrait -> Column(Modifier.padding(20.dp)) {
-                Name(isNarrow)
-                Presentation(isNarrow)
-            }
-            LocalDensity.current.fontScale > 1.35f -> Column(Modifier.padding(12.dp)) {
+        if (LocalDensity.current.fontScale > 1.35f) {
+            Column(Modifier.padding(12.dp)) {
                 Row(horizontalArrangement = besidePortrait, verticalAlignment = Alignment.CenterVertically) {
                     Portrait(isNarrow, Modifier.height(160.dp))
                     Name(isNarrow)
                 }
                 Presentation(isNarrow, Modifier.padding(6.dp))
             }
-            else -> Row(Modifier.padding(12.dp).height(IntrinsicSize.Min), besidePortrait, Alignment.CenterVertically) {
+        } else {
+            Row(Modifier.padding(12.dp).height(IntrinsicSize.Min), besidePortrait, Alignment.CenterVertically) {
                 Portrait(isNarrow, Modifier.fillMaxHeight().heightIn(min = 200.dp))
                 Column(Modifier.weight(1f).padding(top = 4.dp, end = 4.dp, bottom = 4.dp)) {
                     Name(isNarrow)
@@ -327,11 +316,11 @@ private fun NoMailApp(onClose: () -> Unit) {
 // ── Les remerciements et les crédits ────────────────────────────────
 
 @Composable
-private fun Credits(showsPortrait: Boolean) {
+private fun Credits() {
     val links = TextLinkStyles(SpanStyle(Tokens.accent, fontWeight = FontWeight.SemiBold))
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         Text(About.THANKS, style = balanced(17, 25, align = TextAlign.Center))
-        About.credits(Phone.ANDROID, BuildConfig.VERSION_NAME, showsPortrait).forEach {
+        About.credits(Phone.ANDROID, BuildConfig.VERSION_NAME).forEach {
             Text(it.linked(links), color = MaterialTheme.colorScheme.onSurfaceVariant, style = balanced(15, 22, align = TextAlign.Center))
         }
     }
