@@ -5,7 +5,7 @@ package com.alertetcl.shared.design
  * leurs vraies images ; les signes des réseaux sont des formes que la page colore.
  */
 enum class AboutImage(val file: String) {
-    /** La photo de Solal n'est pas dans le dépôt, qui est public : sans elle, la page se montre sans photo ni crédit. */
+    /** La photo de Solal, plus haute que large, le visage en haut. Elle est de Marie Allenou, pour Rue89Lyon. */
     PORTRAIT("portrait.webp"),
     LINKEDIN("linkedin.webp"),
     INSTAGRAM("instagram.webp"),

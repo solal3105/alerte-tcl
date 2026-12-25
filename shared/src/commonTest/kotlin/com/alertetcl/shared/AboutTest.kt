@@ -11,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AboutTest {
-    private fun credits(phone: Phone, showsPortrait: Boolean = true) = About.credits(phone, "2.3", showsPortrait).flatten()
+    private fun credits(phone: Phone) = About.credits(phone, "2.3").flatten()
 
     @Test
     fun everyPhoneHasItsAnswers() {
@@ -40,11 +40,8 @@ class AboutTest {
     }
 
     @Test
-    fun thePortraitIsCreditedOnlyWhenItIsShown() {
-        for (phone in Phone.entries) {
-            assertTrue(credits(phone).any { "Marie Allenou, pour Rue89Lyon" in it.text })
-            assertFalse(credits(phone, showsPortrait = false).any { "portrait" in it.text })
-        }
+    fun thePhotographerIsCredited() {
+        for (phone in Phone.entries) assertTrue(credits(phone).any { "Marie Allenou, pour Rue89Lyon" in it.text })
     }
 
     @Test

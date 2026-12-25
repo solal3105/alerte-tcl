@@ -71,8 +71,7 @@ struct AboutView: View {
 
 // MARK: - Qui l'a faite
 
-/// Solal, à côté de sa photo. Quand les textes sont très grands, seul son nom tient à côté : ses phrases passent dessous. La
-/// photo n'est pas dans le dépôt (`AboutImage.PORTRAIT`) : l'application en a une, ou s'en passe.
+/// Solal, à côté de sa photo. Quand les textes sont très grands, seul son nom tient à côté : ses phrases passent dessous.
 private struct AuthorCard: View {
     let isNarrow: Bool
     @Environment(\.dynamicTypeSize) private var textSize
@@ -80,10 +79,7 @@ private struct AuthorCard: View {
     var body: some View {
         let besidePortrait: CGFloat = isNarrow ? 14 : 18
         VStack(alignment: .leading, spacing: 7) {
-            if !AboutImage.portrait.isInApp {
-                name
-                presentation
-            } else if textSize > .xxLarge {
+            if textSize > .xxLarge {
                 HStack(spacing: besidePortrait) {
                     portrait.frame(height: 160)
                     name
@@ -101,7 +97,7 @@ private struct AuthorCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(AboutImage.portrait.isInApp ? 12 : 20)
+        .padding(12)
         .aboutCard(radius: isNarrow ? 32 : 36)
     }
 
@@ -260,7 +256,7 @@ private struct WriteButton: View {
 
 private struct Credits: View {
     var body: some View {
-        let credits = About.shared.credits(phone: .iphone, version: Bundle.main.version, showsPortrait: AboutImage.portrait.isInApp)
+        let credits = About.shared.credits(phone: .iphone, version: Bundle.main.version)
         VStack(spacing: 14) {
             BalancedLines { Text(About.shared.THANKS).aboutText(17, lineHeight: 25) }
             ForEach(credits, id: \.self) { paragraph in

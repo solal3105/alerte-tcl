@@ -23,14 +23,11 @@ struct AboutPicture: View {
     }
 }
 
-extension AboutImage {
-    /// Faux pour la photo de Solal tant qu'elle n'est pas rangée avec l'application.
-    var isInApp: Bool { url != nil }
-
-    private var url: URL? { Bundle.main.url(forResource: file, withExtension: nil, subdirectory: "apropos") }
-
-    fileprivate func load() async -> UIImage? {
-        guard let url, let image = UIImage(contentsOfFile: url.path) else { return nil }
+private extension AboutImage {
+    func load() async -> UIImage? {
+        guard let url = Bundle.main.url(forResource: file, withExtension: nil, subdirectory: "apropos"),
+              let image = UIImage(contentsOfFile: url.path)
+        else { return nil }
         return await image.byPreparingForDisplay()
     }
 }
