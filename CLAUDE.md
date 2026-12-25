@@ -267,10 +267,12 @@ sur l'iPhone de Solal, elle saccadait l'accueil et la page d'info (26 décembre 
 
 ### Films de la mascotte
 
-`Film` (module partagé) donne la liste de ces vidéos sur fond transparent : l'accueil, les quatre tuiles d'« Autour de moi »,
-la cloche de « Mes lignes » vide et les trois écrans vides (`NothingFound`, `DataOutage`). Chacun part d'une image fixe et y
-revient, avec une version de nuit. Le système lit la vidéo de son côté ; `FilmView` montre l'image fixe tant qu'elle n'est pas
-prête, hors de l'écran et avec « Réduire les animations ». Dans « Autour de moi », un seul bouge à la fois (`CityTile.next`).
+`Film` (module partagé) donne la liste de ces vidéos sur fond transparent : l'accueil, le haut de la page « À propos », les
+quatre tuiles d'« Autour de moi », la cloche de « Mes lignes » vide et les trois écrans vides (`NothingFound`, `DataOutage`).
+Chacun part d'une image fixe et y revient, avec une version de nuit quand son décor en change (`hasNight`). Le système lit la
+vidéo de son côté ; `FilmView` montre l'image fixe tant qu'elle n'est pas prête, hors de l'écran et avec « Réduire les
+animations ». Celui de la page « À propos » répond au doigt en reprenant à `answersFrom`. Dans « Autour de moi », un seul bouge
+à la fois (`CityTile.next`).
 iOS lit la transparence (`AlerteTCL/Films/<clé>.mov`, HEVC avec couche alpha, encodé par Apple). Android ne sait pas : sa
 vidéo (`res/raw/film_<clé>.mp4`, H.264) porte l'image en haut et son opacité en bas, que `FilmStage` réunit sur la carte
 graphique. Les films sortent du même atelier que les dessins ; `PicturesTest` vérifie que chaque film et chaque dessin a tous
@@ -304,6 +306,18 @@ notifications ne sont demandées qu'à ce moment-là et sur la cloche d'une lign
 recentrage. La carte et la prévision Vélo'v (un modèle de plusieurs Mo) se chargent sous le dernier écran (`onLastStep`),
 jamais avant : elles ralentiraient la scène. Seule la liste des lignes est demandée dès l'ouverture, pour être là quand on y
 arrive.
+
+### Page « À propos »
+
+L'onglet Info, refait le 25 décembre 2026 sur une maquette approuvée par Solal. Tout ce qui s'y écrit et s'y ouvre est dans
+`About` (module partagé, testé), qui sait que quelques réponses et quelques crédits changent d'un téléphone à l'autre
+(`Phone`). Ce qui se dessine y est aussi : `AboutOpening` (la place du tram, un film, `Film.ABOUT`, et du décor de l'icône) et
+une classe par affiche, `NetworkPoster`, `CityPoster` et `NightPoster`, dans un cadre commun, `PosterFrame`. Les vues
+(`AboutView.swift`, `AboutOpeningView.swift`, `ProjectPosters.swift`, `ui/about/`) ne font que peindre, règles dans
+`DESIGN.md` (« Page « À propos » »). Les images et les deux polices des affiches sont dans `apropos/`, à la racine, que les
+deux applications embarquent tel quel (`AboutImage`). La photo de Solal n'y est pas : elle appartient à un journal et le dépôt
+est public. Dès que `apropos/portrait.webp` existe (plus haute que large, le visage en haut ; ignorée par git), la page montre
+la photo et son crédit ; sans elle, ni l'une ni l'autre. Une autre photo demande de changer ce crédit dans `About.credits`.
 
 ### Fiches horaires théoriques (GTFS)
 
@@ -380,9 +394,9 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   feuille (`SheetHeader`), états chargement / vide / erreur, textes des alertes.
 - Crédits du fond de carte : les cartes Android masquent le bouton d'attribution de MapLibre (choix de
   Solal du 12 octobre 2026, pour ne pas charger la carte). La licence d'OpenStreetMap exige pourtant de
-  les citer : c'est la section « Fond de carte » de l'onglet Info qui le fait (OpenStreetMap avec lien
+  les citer : c'est le bas de la page « À propos » qui le fait (`About.credits` : OpenStreetMap avec lien
   vers sa page de copyright, OpenMapTiles via OpenFreeMap, Esri pour la vue satellite ; Plans d'Apple
-  sur iOS). Ne pas la retirer, et y ajouter toute nouvelle source de carte.
+  sur iOS). Ne pas les retirer, et y ajouter toute nouvelle source de carte.
 
 ### Widgets iOS
 

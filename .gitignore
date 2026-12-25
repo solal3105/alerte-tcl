@@ -100,3 +100,6 @@ captures-tests/**/*.png
 
 # Cache local de wrangler (déploiement du relais)
 cloudflare-worker/.wrangler/
+
+# La photo de Solal, page « À propos » : le dépôt est public, elle se pose sur la machine qui compile (CLAUDE.md, « À propos »)
+/apropos/portrait.webp

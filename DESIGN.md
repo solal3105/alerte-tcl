@@ -25,6 +25,8 @@ l'objet `Tokens` (`ui/theme/Tokens.kt`) qui expose les mêmes noms à Compose.
 | mapChrome | `#F2F2F7` | `#1C1C1E` | haut des cartes « Autour de moi », sous le titre et les filtres : la carte en sort par un dégradé de transparence posé par les vues |
 | iconGreen | `#5FF483` à `#36DA62` | `#11402F` | disque de l'icône de l'application, qui sert de décor à l'accueil |
 | iconBlue | `#0089FE` à `#14B4FD` | `#0E3260` | secteur bleu de ce disque |
+| openingGreen, openingBlue | `#5CF081` à `#36DA62`, `#0C95FE` | `#0D6B34` à `#0A5429`, `#0B4FA6` | le même décor, en haut de la page « À propos » |
+| onOpening | `#04240F` | `#FFFFFF` | texte posé sur ce décor |
 
 L'accent est fixe sur les deux plateformes : Android n'emprunte pas la couleur du fond d'écran
 (couleur dynamique Material désactivée) pour que l'interface soit la même que sur iOS.
@@ -207,21 +209,28 @@ L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : aucun déta
   restent à l'écran. Sans réseau, la liste des lignes propose de réessayer et « Choisir plus tard » reste offert. Le
   lecteur d'écran ne lit que la carte : la scène est un décor.
 
-## Onglet Info
+## Page « À propos » (onglet Info)
 
-L'application d'abord : son icône, « Lyon Pocket » en très grand, une accroche en corps 19 sur ce
-qu'elle fait, puis quatre cases d'un mot chacune (gratuite, sans publicité, sans compte, sans traçage)
-avec leur pictogramme, sans phrase d'explication ni chiffres. Ensuite, sous des titres en gras (jamais
-de petites capitales) : « Qui est derrière » (une carte : « Solal Gendrin », puis la ligne verte « Conseiller métropolitain
-écologiste · Villeurbanne », quatre phrases à la première personne qui finissent par un merci, puis
-LinkedIn, Bluesky et X), « Ses autres projets » (TCL 2040, Open Projets née Grands Projets, Nadir : le vrai logo de chacun :
-TCL 2040 en blanc sur tuile bleue, Open Projets en couleur sur tuile blanche (logo carré officiel),
-l'icône de l'app pour Nadir ; images `LogoTCL2040`,
-`LogoOpenProjets`, `LogoNadir` et `drawable-nodpi/logo_*`), « D'où viennent les données » (deux
-lignes : la Métropole de Lyon pour les positions, alertes, chantiers, parkings et Vélo'v via
-data.grandlyon.com ; SYTRAL Mobilités pour les arrêts, tracés et horaires GTFS ; puis le merci et la
-mention d'indépendance), et un pied de page sur une ligne. Faits vérifiés sur le web. Une seule
-teinte, l'accent.
+Refaite le 25 décembre 2026 sur une maquette approuvée par Solal. Elle présente l'application, dit qui l'a faite et comment lui
+écrire, avec très peu de texte. Dans l'ordre :
+
+1. **Le tram de l'icône**, en grand sur le vert et le bleu de l'icône, puis « Lyon Pocket » et sa promesse. Il est d'abord
+   exactement comme dans l'icône, puis il se réveille, salue et revient à sa pose. C'est une vidéo (« Mascotte ») : la page
+   défile sans à-coups. Quand on le touche, il salue de nouveau.
+2. **Qui l'a faite** : une carte avec une petite photo, un nom, deux phrases et quatre réseaux. Jamais de grande photo de lui.
+3. **Les questions fréquentes** : une carte, une question par ligne, la réponse s'ouvre dessous. Puis « Écrivez-moi », la seule
+   entrée pour écrire. Sur iPhone, la galerie des widgets s'ouvre depuis la réponse à « Comment ajouter un widget ? ».
+4. **Ses autres projets** : une grande affiche chacun, à ses couleurs et avec ses vraies images ; la toucher l'ouvre. Elle
+   s'anime une seule fois, quand on la voit jusqu'au bas de son titre, puis ne bouge plus.
+5. **Les remerciements et les crédits**, centrés et discrets, dont ceux des cartes, que leurs licences exigent.
+
+Avant d'ajouter quelque chose, se demander pourquoi quelqu'un l'ouvrirait ici. Pas de texte d'explication, d'étiquette ni de
+compteur ; pas d'autre véhicule que le tram du haut. Les lignes des titres et des phrases courtes ont des longueurs voisines.
+Jusqu'à 400 points de large, les marges et les grands textes se resserrent ; au-delà de 560, le contenu reste au milieu. Rien ne
+se lit à travers l'heure et la batterie : quand la page défile, les mots du haut s'effacent dessous, puis un voile couvre le reste.
+En très grands textes, seul le nom reste à côté de la photo et les phrases passent dessous ; les affiches, qui sont des images,
+gardent leur mise en page et le lecteur d'écran lit leur titre. Avec « Réduire les animations », le tram reste comme dans
+l'icône et les affiches sont finies d'emblée.
 
 ## Filtres de la carte Transport
 
@@ -453,7 +462,7 @@ système autour de la position avec les chantiers dessinés comme dans l'applica
 plus proches ; sans position, le centre de Lyon. Toucher un widget ouvre la fiche correspondante dans
 l'application.
 
-Dans l'application, la galerie « Widgets » (onglet Info, carte « Sur l'écran d'accueil ») montre chaque
+Dans l'application, la galerie « Widgets » (onglet Info, question « Comment ajouter un widget ? ») montre chaque
 widget rendu avec des données d'exemple, ses tailles, et la façon de le régler ; la feuille « Ajouter au
 widget » d'une fiche d'arrêt permet de cocher plusieurs sens à la fois et se termine par « Voir les
 widgets ».
@@ -513,8 +522,9 @@ quel marqueur. En quittant les rues, les modèles rendent leur mémoire.
 
 ### Mascotte
 
-Le tram de l'icône est la mascotte de l'application. En dehors de l'accueil, il joue de petites scènes sur fond transparent
-(`Film`, module partagé), des vidéos qui partent d'une image fixe et y reviennent, avec leur version de nuit :
+Le tram de l'icône est la mascotte de l'application. En dehors de l'accueil et de la page « À propos », il joue de petites
+scènes sur fond transparent (`Film`, module partagé), des vidéos qui partent d'une image fixe et y reviennent, avec leur
+version de nuit :
 
 | Écran | Ce qu'il fait |
 |---|---|

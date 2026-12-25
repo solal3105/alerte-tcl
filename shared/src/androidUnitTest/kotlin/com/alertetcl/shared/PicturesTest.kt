@@ -1,5 +1,6 @@
 package com.alertetcl.shared
 
+import com.alertetcl.shared.design.AboutImage
 import com.alertetcl.shared.design.Film
 import com.alertetcl.shared.models.VehicleModel
 import java.io.File
@@ -11,10 +12,10 @@ class PicturesTest {
     @Test
     fun everyFilmIsOnBothPlatformsDayAndNight() {
         for (film in Film.entries) {
-            assertThere("$IPHONE/Films/${film.key}.mov", "$IPHONE/Films/${film.key}-nuit.mov")
-            assertThere("$ANDROID/raw/film_${film.key}.mp4", "$ANDROID/raw-night/film_${film.key}.mp4")
+            assertThere("$IPHONE/Films/${film.key}.mov", "$ANDROID/raw/film_${film.key}.mp4")
+            if (film.hasNight) assertThere("$IPHONE/Films/${film.key}-nuit.mov", "$ANDROID/raw-night/film_${film.key}.mp4")
             // L'accueil part de l'icône, qui ne change pas la nuit
-            assertDrawn("Films/${film.key}", "film_${film.key}", hasNight = film != Film.WELCOME)
+            assertDrawn("Films/${film.key}", "film_${film.key}", hasNight = film.hasNight && film != Film.WELCOME)
         }
     }
 
@@ -25,6 +26,9 @@ class PicturesTest {
             assertDrawn("Vehicules/${name.joinToString("-")}", "vehicule_${name.joinToString("_")}")
         }
     }
+
+    @Test
+    fun theAboutPageHasItsImages() = AboutImage.entries.filter { it != AboutImage.PORTRAIT }.forEach { assertThere("apropos/${it.file}") }
 
     private fun assertDrawn(iPhone: String, android: String, hasNight: Boolean = true) {
         val images = "$IPHONE/Assets.xcassets/$iPhone.imageset"
