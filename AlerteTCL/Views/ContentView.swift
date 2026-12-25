@@ -6,6 +6,8 @@ struct ContentView: View {
     @State private var selectedTab = 0
     /// Lien profond reçu par l'application (widgets, notifications) ; routé vers l'onglet concerné puis effacé.
     @Binding var deepLink: WidgetLink?
+    /// L'accueil est encore posé dessus.
+    let isCovered: Bool
     @State private var stopLink: Int?
     @State private var linesLink: LinesLink?
     @State private var velovLink: WidgetLink?
@@ -16,7 +18,7 @@ struct ContentView: View {
     
     var body: some View {
         TabView(selection: $selectedTab) {
-            LiveMapView(stopLink: $stopLink, linesLink: $linesLink)
+            LiveMapView(stopLink: $stopLink, linesLink: $linesLink, isCovered: isCovered)
                 .tabItem {
                     Label("Transport", systemImage: "tram.fill")
                 }
@@ -111,6 +113,6 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView(deepLink: .constant(nil))
+    ContentView(deepLink: .constant(nil), isCovered: false)
         .environmentObject(AlertViewModel())
 }

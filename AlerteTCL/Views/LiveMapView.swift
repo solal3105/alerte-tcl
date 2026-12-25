@@ -7,6 +7,8 @@ struct LiveMapView: View {
     @Binding var stopLink: Int?
     /// Lien vers « Lignes et horaires » (widget Trafic) ou vers la page d'une ligne (notification).
     @Binding var linesLink: LinesLink?
+    /// L'accueil est encore posé sur la carte.
+    let isCovered: Bool
     @StateObject private var viewModel = LiveVehiclesViewModel()
     @StateObject private var stopsViewModel = TransitStopViewModel()
     @EnvironmentObject var alertViewModel: AlertViewModel
@@ -83,7 +85,8 @@ struct LiveMapView: View {
                         cutLine = CutLineSelection(line: line)
                     }
                 },
-                isShown: isShown && scenePhase != .background
+                isShown: isShown && scenePhase != .background,
+                isCovered: isCovered
             )
             .ignoresSafeArea()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1351,5 +1354,5 @@ private extension View {
 // + `MarkerImageCache.swift`.
 
 #Preview {
-    LiveMapView(stopLink: .constant(nil), linesLink: .constant(nil))
+    LiveMapView(stopLink: .constant(nil), linesLink: .constant(nil), isCovered: false)
 }

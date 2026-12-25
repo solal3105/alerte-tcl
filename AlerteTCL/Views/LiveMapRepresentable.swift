@@ -39,6 +39,8 @@ struct LiveMapRepresentable: UIViewRepresentable {
     /// Faux quand un autre onglet est affiché ou l'application en arrière-plan : la carte reste en mémoire mais n'anime
     /// plus ses véhicules, qui ne bougeaient que pour une carte cachée en prenant le fil principal dix fois par seconde.
     let isShown: Bool
+    /// Vrai tant que l'accueil cache la carte : elle se cadre d'un coup, pour être en place quand il la découvre.
+    let isCovered: Bool
 
     // MARK: - Lifecycle
 
@@ -95,7 +97,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             if !region.isApproximatelyEqual(to: last) {
                 coord.lastSetRegion = region
                 coord.isProgrammaticUpdate = true
-                mapView.setRegion(region, animated: true)
+                mapView.setRegion(region, animated: !isCovered)
             }
         } else {
             // Première updateUIView après makeUIView : setInitialRegion a déjà été

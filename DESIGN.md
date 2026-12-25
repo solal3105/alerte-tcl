@@ -200,7 +200,8 @@ L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : la 3D avec 
   qui la suit des yeux et joue avec elle. C'est le seul objet de l'accueil avec les véhicules, sur ce seul écran.
 - **À la fin**, la vraie carte se découvre par un disque qui grandit, comme l'icône au début. Elle s'est chargée dessous
   pendant le dernier écran. Position donnée : le repère bondit jusqu'au milieu de la carte et s'y enfonce, le disque s'ouvre
-  à cet endroit, celui où la carte met notre position. Sinon, le véhicule s'en va et le disque s'ouvre au même endroit.
+  à cet endroit, celui où la carte met notre position ; elle s'y est cadrée sans glisser, pour être en place avant lui.
+  Sinon, le véhicule s'en va et le disque s'ouvre au même endroit.
 - Avec « Réduire les animations », tout est en place d'emblée. Quand le texte est très grand, il défile et les boutons
   restent à l'écran. Sans réseau, la liste des lignes propose de réessayer et « Choisir plus tard » reste offert. Le
   lecteur d'écran ne lit que la carte : la scène est un décor.
