@@ -196,8 +196,11 @@ L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : la 3D avec 
 - **Une question du téléphone ne vient qu'après un geste qui l'explique** : les notifications quand on continue avec des
   lignes suivies, ou plus tard avec la cloche d'une ligne ; la position sur « Utiliser ma position ». Cet écran ne paraît
   pas si la personne a déjà répondu.
-- **À la fin**, le véhicule s'en va et la vraie carte se découvre par un disque qui grandit, comme l'icône au début. Elle
-  s'est chargée dessous pendant le dernier écran.
+- **La position a son repère** : quand l'écran la demande, une goutte au bleu de l'icône tombe du ciel à côté du véhicule,
+  qui la suit des yeux et joue avec elle. C'est le seul objet de l'accueil avec les véhicules, sur ce seul écran.
+- **À la fin**, la vraie carte se découvre par un disque qui grandit, comme l'icône au début. Elle s'est chargée dessous
+  pendant le dernier écran. Position donnée : le repère bondit jusqu'au milieu de la carte et s'y enfonce, le disque s'ouvre
+  à cet endroit, celui où la carte met notre position. Sinon, le véhicule s'en va et le disque s'ouvre au même endroit.
 - Avec « Réduire les animations », tout est en place d'emblée. Quand le texte est très grand, il défile et les boutons
   restent à l'écran. Sans réseau, la liste des lignes propose de réessayer et « Choisir plus tard » reste offert. Le
   lecteur d'écran ne lit que la carte : la scène est un décor.

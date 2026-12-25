@@ -36,13 +36,14 @@ abstract class LiveVehicle internal constructor(model: Model3D, line: String, de
         last = now
         if (!isStill) advance(elapsed)
         vehicle.display = if (isStill) sign.whole else sign.at(time, vehicle.displayColumns)
-        return vehicle.frame(actor.pose(), camera(now, width.toDouble(), height.toDouble()), lighting(now, light), width, height)
+        val pose = actor.pose()
+        return vehicle.frame(pose, camera(now, width.toDouble(), height.toDouble()), lighting(now, light), width, height, pin(pose))
     }
 
     internal open fun advance(dt: Double) {
         time += dt
         actor.advance(dt)
-        if (actor.isOver) next()?.let { actor.play(it, fade = 0.22) }
+        if (actor.isOver) carryOn(fade = 0.22)
         if (actor.gesture != Gesture.IDLE) return
         quiet += dt
         if (quiet > WINK_AFTER) {
@@ -54,8 +55,11 @@ abstract class LiveVehicle internal constructor(model: Model3D, line: String, de
     /** Faux quand il fait quelque chose qu'on n'interrompt pas. */
     internal open val isFree: Boolean get() = true
 
-    /** Ce qu'il fait après un geste fini ; nul : il en garde la dernière posture. */
-    internal open fun next(): Gesture? = Gesture.IDLE
+    /** Après un geste fini, lance le suivant ; sans rien lancer, il en garde la dernière posture. */
+    internal open fun carryOn(fade: Double) = actor.play(Gesture.IDLE, fade)
+
+    /** Le repère de position planté à côté de lui, s'il y en a un. */
+    internal open fun pin(pose: Pose): PinPose? = null
 
     internal abstract fun camera(now: Double, width: Double, height: Double): Camera3D
 

@@ -15,7 +15,7 @@ enum class MascotMood(internal val gesture: Gesture) {
 /** La mascotte d'un écran vide, cadrée comme sur son dessin : elle ne fait qu'une chose, [mood], en boucle. */
 class MascotVehicle(model: Model3D, private val mood: MascotMood, isStill: Boolean) :
     LiveVehicle(model, line = "", destination = null, isStill, Actor(mood.gesture)) {
-    override fun next() = mood.gesture
+    override fun carryOn(fade: Double) = actor.play(mood.gesture, fade)
 
     override fun camera(now: Double, width: Double, height: Double) = drawnCamera(turn = 0.0, width, height)
 }

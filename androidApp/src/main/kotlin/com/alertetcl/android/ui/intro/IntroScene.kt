@@ -46,9 +46,8 @@ import com.alertetcl.android.ui.vehicle3d.VehicleCanvas
 import com.alertetcl.android.ui.vehicle3d.rememberVehicleCanvas
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.shared.design.ThemedColor
-import com.alertetcl.shared.models.IntroProgress
 import com.alertetcl.shared.vehicle3d.IconBackdrop
-import com.alertetcl.shared.vehicle3d.StageArea
+import com.alertetcl.shared.vehicle3d.StageShot
 import com.alertetcl.shared.vehicle3d.WelcomeCast
 import com.alertetcl.shared.vehicle3d.WelcomeStage
 import com.alertetcl.shared.vehicle3d.WelcomeVehicle
@@ -65,8 +64,8 @@ import kotlin.math.roundToInt
  * @param onGone ce véhicule est sorti de l'image.
  */
 @Composable
-internal fun IntroScene(progress: IntroProgress, area: StageArea, isStill: Boolean, onOpen: () -> Unit, onGone: (Int) -> Unit) {
-    val stage = remember { WelcomeStage(progress.step, area, startsInIcon = true, isStill = isStill) }
+internal fun IntroScene(cast: WelcomeCast, shot: StageShot, isStill: Boolean, onOpen: () -> Unit, onGone: (Int) -> Unit) {
+    val stage = remember { WelcomeStage(shot, startsInIcon = true, isStill = isStill) }
     var isInIcon by remember { mutableStateOf(!isStill) }
     LaunchedEffect(isInIcon) {
         if (isInIcon) return@LaunchedEffect
@@ -76,22 +75,22 @@ internal fun IntroScene(progress: IntroProgress, area: StageArea, isStill: Boole
     }
 
     var now by remember { mutableDoubleStateOf(clock()) }
-    LaunchedEffect(progress.step, area) {
-        stage.show(progress.step, area, clock())
+    LaunchedEffect(shot) {
+        stage.show(shot, clock())
         do withFrameNanos { now = it / 1e9 } while (!stage.isSettled(now))
     }
     val isNight = isSystemInDarkTheme()
     val shadow = ImageBitmap.imageResource(R.drawable.icone_ombre)
     Canvas(Modifier.fillMaxSize()) { drawBackdrop(stage.backdrop(now), shadow, night = if (isNight) stage.opening(now).toFloat() else 0f) }
 
-    progress.cast.members.forEach { member ->
-        key(member.id) { StagedVehicle(member, stage, Modifier.fillMaxWidth().height(area.canvasHeight.dp), onReady = { isInIcon = false }, onGone = { onGone(member.id) }) }
+    cast.members.forEach { member ->
+        key(member.id) { StagedVehicle(member, stage, Modifier.fillMaxWidth().height(shot.area.canvasHeight.dp), onReady = { isInIcon = false }, onGone = { onGone(member.id) }) }
     }
 
     // L'icône telle qu'on la touche sur le téléphone, jusqu'à la première image du même tram en 3D
     val iconAlpha by animateFloatAsState(if (isInIcon) 1f else 0f, tween(120), label = "icône")
     if (iconAlpha > 0f) {
-        val icon = IconBackdrop(area.width, area.height)
+        val icon = IconBackdrop(shot.area.width, shot.area.height)
         Image(
             ImageBitmap.imageResource(R.drawable.icone_accueil), contentDescription = null,
             modifier = Modifier.offset((icon.centerX - icon.size / 2).dp, (icon.centerY - icon.size / 2).dp).size(icon.size.dp).alpha(iconAlpha)

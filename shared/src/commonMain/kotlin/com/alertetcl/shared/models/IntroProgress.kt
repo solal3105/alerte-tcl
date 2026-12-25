@@ -1,16 +1,18 @@
 package com.alertetcl.shared.models
 
 import com.alertetcl.shared.vehicle3d.StageArea
+import com.alertetcl.shared.vehicle3d.StageShot
 import com.alertetcl.shared.vehicle3d.WelcomeCast
 import com.alertetcl.shared.vehicle3d.WelcomeVehicle
 
 /**
- * Où en est l'accueil ([Intro]) : l'écran montré, les lignes choisies dans l'ordre, et les véhicules en scène. Chaque geste
- * en rend un nouveau, que les deux plateformes ne font que dessiner.
+ * Où en est l'accueil ([Intro]) : l'écran montré, les lignes choisies dans l'ordre, et les véhicules en scène ;
+ * [opensOnPosition] quand il finit et que la carte va s'ouvrir sur notre position. Chaque geste en rend un nouveau, que les
+ * deux plateformes ne font que dessiner.
  */
-data class IntroProgress(val steps: List<IntroStep>, val index: Int, val chosen: List<String>, val cast: WelcomeCast) {
+data class IntroProgress(val steps: List<IntroStep>, val index: Int, val chosen: List<String>, val cast: WelcomeCast, val opensOnPosition: Boolean) {
     constructor(steps: List<IntroStep>) :
-        this(steps, 0, emptyList(), WelcomeCast(Intro.vehicle(emptyList(), null), WelcomeVehicle.Entrance.ICON))
+        this(steps, 0, emptyList(), WelcomeCast(Intro.vehicle(emptyList(), null), WelcomeVehicle.Entrance.ICON), opensOnPosition = false)
 
     val step: IntroStep get() = steps[index]
     val canGoBack: Boolean get() = index > 0
@@ -26,14 +28,18 @@ data class IntroProgress(val steps: List<IntroStep>, val index: Int, val chosen:
         return copy(chosen = chosen, cast = cast.bringing(Intro.vehicle(chosen, network)))
     }
 
-    /** L'accueil est fini : la scène se vide. */
-    fun leaving() = copy(cast = cast.leaving())
+    /** L'accueil est fini : le véhicule s'en va, ou reste fêter la position si l'on vient de la donner ([isLocated]). */
+    fun ending(isLocated: Boolean) =
+        if (isLocated && step == IntroStep.POSITION) copy(opensOnPosition = true) else copy(cast = cast.leaving())
 
     fun without(id: Int) = copy(cast = cast.without(id))
 
-    /** La place des véhicules sur un écran de [width] sur [height] points : sous la barre d'état, au-dessus de la carte haute de [card]. */
-    fun area(width: Double, height: Double, statusBar: Double, card: Double) =
-        StageArea(width, height, top = statusBar + if (canGoBack) BACK_BUTTON else 0.0, bottom = height - card)
+    /**
+     * Ce que montre la scène sur un écran de [width] sur [height] points : les véhicules sont sous la barre d'état, au-dessus
+     * de la carte du bas, haute de [card]. [mapCenter] est la hauteur où la vraie carte met notre position.
+     */
+    fun shot(width: Double, height: Double, statusBar: Double, card: Double, mapCenter: Double) =
+        StageShot(step, StageArea(width, height, top = statusBar + if (canGoBack) BACK_BUTTON else 0.0, bottom = height - card, mapCenter), opensOnPosition)
 
     companion object {
         /** Ce que le bouton de retour prend en haut de l'écran : les véhicules passent à côté de lui, pas dessous. */

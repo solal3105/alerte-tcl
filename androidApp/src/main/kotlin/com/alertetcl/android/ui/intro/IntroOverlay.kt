@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -63,6 +62,7 @@ import com.alertetcl.shared.models.IntroProgress
 import com.alertetcl.shared.models.IntroStep
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.services.TimetableService
+import com.alertetcl.shared.vehicle3d.WelcomeStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -95,23 +95,23 @@ fun IntroOverlay(steps: List<IntroStep>, onLastStep: () -> Unit, onFinish: () ->
     LaunchedEffect(isLeaving) {
         if (!isLeaving) return@LaunchedEffect
         if (!isStill) {
-            delay(550)
+            delay((WelcomeStage.MAP_OPENS_AFTER * 1000).toLong())
             hole.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
         }
         onFinish()
     }
 
     // Sans effet si l'étape n'est plus à l'écran, comme après deux touchers
-    fun finish(step: IntroStep) = when {
+    fun finish(step: IntroStep, isLocated: Boolean = false) = when {
         step != progress.step || isLeaving -> Unit
         progress.isLast -> {
-            progress = progress.leaving()
+            progress = progress.ending(isLocated)
             isLeaving = true
         }
         else -> progress = progress.next()
     }
     val askNotifications = rememberNotificationRequest { finish(IntroStep.LINES) }
-    val askPosition = rememberLauncherForActivityResult(RequestMultiplePermissions()) { finish(IntroStep.POSITION) }
+    val askPosition = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers -> finish(IntroStep.POSITION, isLocated = answers.any { it.value }) }
     BackHandler(enabled = progress.canGoBack && !isLeaving) { progress = progress.back() }
 
     BoxWithConstraints(
@@ -122,8 +122,8 @@ fun IntroOverlay(steps: List<IntroStep>, onLastStep: () -> Unit, onFinish: () ->
             .graphicsLayer { compositingStrategy = if (isLeaving) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
             .drawWithContent {
                 drawContent()
-                val center = Offset(size.width / 2, 0.44f * size.height)
-                if (hole.value > 0f) drawCircle(Color.Black, hole.value * Offset(center.x, size.height - center.y).getDistance(), center, blendMode = BlendMode.Clear)
+                // La carte occupe tout l'écran : notre position est en son milieu
+                if (hole.value > 0f) drawCircle(Color.Black, hole.value * center.getDistance(), center, blendMode = BlendMode.Clear)
             }
             .background(MaterialTheme.colorScheme.background)
     ) {
@@ -132,7 +132,7 @@ fun IntroOverlay(steps: List<IntroStep>, onLastStep: () -> Unit, onFinish: () ->
             val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val card = with(LocalDensity.current) { cardHeight.toDp() }
             IntroScene(
-                progress, progress.area(maxWidth.value.toDouble(), height, statusBar.value.toDouble(), card.value.toDouble()), isStill,
+                progress.cast, progress.shot(maxWidth.value.toDouble(), height, statusBar.value.toDouble(), card.value.toDouble(), mapCenter = height / 2), isStill,
                 onOpen = { isOpen = true }, onGone = { progress = progress.without(it) }
             )
         }

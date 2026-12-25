@@ -12,6 +12,7 @@ internal enum class Gesture(val duration: Double, val loops: Boolean = false, pr
     WAKE(3.0, play = { t, _ -> wake(t) }),
     ARRIVE(2.9, play = { t, _ -> arrive(t) }),
     DEPART(1.2, play = { t, _ -> depart(t) }),
+    LOCATE(5.0, loops = true, play = { t, _ -> locate(t) }),
     SEARCH(5.2, loops = true, play = { t, _ -> search(t) }),
     LOST(5.0, loops = true, play = { t, _ -> lost(t) }),
     SLEEP(4.4, loops = true, play = { t, _ -> sleep(t) });

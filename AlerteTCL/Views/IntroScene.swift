@@ -6,8 +6,8 @@ import SwiftUI
 /// remplir l'écran, puis les véhicules des lignes choisies. Tout vient de `WelcomeStage` (module partagé). Parité Android
 /// IntroScene.
 struct IntroScene: View {
-    private let progress: IntroProgress
-    private let area: StageArea
+    private let cast: WelcomeCast
+    private let shot: StageShot
     private let isStill: Bool
     private let onOpen: () -> Void
     private let onGone: (Int32) -> Void
@@ -17,22 +17,16 @@ struct IntroScene: View {
     @State private var isMoving = true
     @Environment(\.colorScheme) private var colorScheme
 
-    /// Ce que montre la scène : l'étape et la place qu'elle laisse aux véhicules.
-    private struct Shot: Equatable {
-        let step: IntroStep
-        let area: StageArea
-    }
-
     /// - Parameters:
     ///   - onOpen: l'icône s'ouvre ; la carte du bas peut monter.
     ///   - onGone: ce véhicule est sorti de l'image.
-    init(progress: IntroProgress, area: StageArea, isStill: Bool, onOpen: @escaping () -> Void, onGone: @escaping (Int32) -> Void) {
-        self.progress = progress
-        self.area = area
+    init(cast: WelcomeCast, shot: StageShot, isStill: Bool, onOpen: @escaping () -> Void, onGone: @escaping (Int32) -> Void) {
+        self.cast = cast
+        self.shot = shot
         self.isStill = isStill
         self.onOpen = onOpen
         self.onGone = onGone
-        _stage = State(initialValue: WelcomeStage(step: progress.step, area: area, startsInIcon: true, isStill: isStill))
+        _stage = State(initialValue: WelcomeStage(shot: shot, startsInIcon: true, isStill: isStill))
         _isInIcon = State(initialValue: !isStill)
     }
 
@@ -42,9 +36,9 @@ struct IntroScene: View {
                 let now = CACurrentMediaTime()
                 IntroBackdrop(disc: stage.backdrop(now: now), night: colorScheme == .dark ? stage.opening(now: now) : 0)
             }
-            ForEach(progress.cast.members, id: \.id) { member in
+            ForEach(cast.members, id: \.id) { member in
                 StagedVehicle(member: member, stage: stage, onReady: { isInIcon = false }, onGone: { onGone(member.id) })
-                    .frame(height: area.canvasHeight)
+                    .frame(height: shot.area.canvasHeight)
             }
             icon
         }
@@ -55,8 +49,8 @@ struct IntroScene: View {
             if !isStill { try? await Task.sleep(for: .seconds(WelcomeStage.companion.OPENS_AFTER)) }
             onOpen()
         }
-        .task(id: Shot(step: progress.step, area: area)) {
-            stage.show(step: progress.step, area: area, now: CACurrentMediaTime())
+        .task(id: shot) {
+            stage.show(shot: shot, now: CACurrentMediaTime())
             isMoving = true
             while !stage.isSettled(now: CACurrentMediaTime()), !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
@@ -67,7 +61,7 @@ struct IntroScene: View {
 
     /// L'icône telle qu'on la touche sur le téléphone, jusqu'à la première image du même tram en 3D.
     private var icon: some View {
-        let backdrop = IconBackdrop(width: area.width, height: area.height)
+        let backdrop = IconBackdrop(width: shot.area.width, height: shot.area.height)
         return Image("IconeAccueil")
             .resizable()
             .frame(width: backdrop.size, height: backdrop.size)

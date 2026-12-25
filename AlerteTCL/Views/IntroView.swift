@@ -30,11 +30,13 @@ struct IntroView: View {
             let insets = geometry.safeAreaInsets
             let width = geometry.size.width + insets.leading + insets.trailing
             let height = geometry.size.height + insets.top + insets.bottom
+            let mapCenter = insets.top + geometry.size.height / 2
             ZStack(alignment: .bottom) {
                 Color(.systemBackground)
                 if cardHeight > 0 {
                     IntroScene(
-                        progress: progress, area: progress.area(width: width, height: height, statusBar: insets.top, card: cardHeight),
+                        cast: progress.cast,
+                        shot: progress.shot(width: width, height: height, statusBar: insets.top, card: cardHeight, mapCenter: mapCenter),
                         isStill: isStill, onOpen: { isOpen = true }, onGone: { progress = progress.without(id: $0) }
                     )
                 }
@@ -50,7 +52,7 @@ struct IntroView: View {
                 }
             }
             .frame(width: width, height: height)
-            .clipShape(ScreenWithHole(opening: hole), style: FillStyle(eoFill: true))
+            .clipShape(ScreenWithHole(opening: hole, center: CGPoint(x: width / 2, y: mapCenter)), style: FillStyle(eoFill: true))
             .ignoresSafeArea()
         }
         .task(id: isOpen && progress.isLast) {
@@ -132,11 +134,11 @@ struct IntroView: View {
             progress = progress.next()
             return
         }
-        progress = progress.leaving()
+        progress = progress.ending(isLocated: location.isLocationAvailable)
         isLeaving = true
         onLastStep()
         guard !isStill else { return onFinish() }
-        withAnimation(.easeInOut(duration: 0.5).delay(0.55)) { hole = 1 } completion: { onFinish() }
+        withAnimation(.easeInOut(duration: 0.5).delay(WelcomeStage.companion.MAP_OPENS_AFTER)) { hole = 1 } completion: { onFinish() }
     }
 }
 
@@ -161,9 +163,10 @@ private struct AtMost: Layout {
     }
 }
 
-/// Tout l'écran, moins le disque par où la vraie carte apparaît.
+/// Tout l'écran, moins le disque par où la vraie carte apparaît, ouvert là où elle met notre position.
 private struct ScreenWithHole: Shape {
     var opening: Double
+    let center: CGPoint
 
     var animatableData: Double {
         get { opening }
@@ -171,8 +174,7 @@ private struct ScreenWithHole: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let center = CGPoint(x: rect.midX, y: rect.minY + 0.44 * rect.height)
-        let radius = opening * hypot(rect.width / 2, rect.maxY - center.y)
+        let radius = opening * hypot(rect.width / 2, max(center.y - rect.minY, rect.maxY - center.y))
         var path = Path(rect)
         path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
         return path

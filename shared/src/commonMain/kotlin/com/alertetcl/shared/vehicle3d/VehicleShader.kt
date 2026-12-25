@@ -379,7 +379,7 @@ vec4 groundCorner(vec2 corner){
 }
 """
 
-    /** Le sol : l'ombre de chaque voiture, plus douce quand elle s'éloigne du sol, et la nuit ce que les phares éclairent. */
+    /** Le sol : l'ombre de chaque voiture et du repère, plus douces quand ils s'éloignent du sol, et la nuit ce que les phares éclairent. */
     private val SHADOW_FRAGMENT = """
 float ramp(float from, float to, float x){ float t = clamp((x - from)/(to - from), 0., 1.); return t*t*(3. - 2.*t); }
 vec2 spot(vec2 p, vec2 turn, vec4 box){ return (vec2(turn.x*p.x + turn.y*p.y, turn.x*p.y - turn.y*p.x) - box.xy)/box.zw; }
@@ -392,6 +392,8 @@ vec4 shadow(){
   vec2 u = spot(vGround - frontMove.xy, turns.xy, draw[${At.SHADOW_BOXES}]);
   float light = 1. - darkness(SAMPLE(uFrontShadow, vec2(u.x, 1. - u.y)).rgb, u, frontMove.z);
   if(rearBox.z > 0.){ u = spot(vGround - rearMove.xy, turns.zw, rearBox); light *= 1. - darkness(SAMPLE(uRearShadow, vec2(u.x, 1. - u.y)).rgb, u, rearMove.z); }
+  vec4 pin = draw[${At.PIN_SHADOW}];
+  if(pin.w > 0.){ vec2 q = vGround - pin.xy; light *= 1. - pin.w*exp(-dot(q, q)/(pin.z*pin.z)); }
   float a = (1. - light)*last.w; vec4 lit = vec4(0.);
   for(int i = 0; i < 2; i++){
     vec4 beam = draw[${At.BEAMS} + i]; vec2 q = vGround - beam.xy; q = vec2(last.x*q.x + last.y*q.y, last.x*q.y - last.y*q.x);

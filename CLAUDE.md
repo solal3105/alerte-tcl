@@ -280,9 +280,11 @@ suivante, jamais plus loin. Vues : `VehicleAnnotationView` (`MapAnnotations.swif
 
 Refait le 24 décembre 2026. Un nouveau venu choisit ses lignes et dit s'il donne sa position ; qui avait déjà l'application
 voit une seule page après une mise à jour qui change `Intro.REVISION`. Tout ce qui s'écrit est dans `Intro` (`IntroStep`),
-tout ce qui avance dans `IntroProgress`, tout ce qui bouge dans `WelcomeStage`, `WelcomeCast` et `IconBackdrop` (module partagé,
-testés) ; les vues (`IntroView.swift`, `IntroScene.swift`, `IntroCard.swift`, `ui/intro/`) ne font que dessiner, règles dans
-`DESIGN.md` (« Accueil »). Pour annoncer une nouvelle version : changer le texte de `IntroStep.NEWS` et augmenter la révision.
+tout ce qui avance dans `IntroProgress`, tout ce qui bouge dans `WelcomeStage`, `WelcomeCast`, `Pin` et `IconBackdrop` (module
+partagé, testés) ; les vues (`IntroView.swift`, `IntroScene.swift`, `IntroCard.swift`, `ui/intro/`) ne font que dessiner, règles
+dans `DESIGN.md` (« Accueil »). Chaque plateforme dit à quelle hauteur sa carte met notre position (`mapCenter`) : le repère
+(`Pin`) s'y enfonce et la carte s'ouvre là. Un téléphone qui a déjà répondu à la question de la position ne voit pas cet écran.
+Pour annoncer une nouvelle version : changer le texte de `IntroStep.NEWS` et augmenter la révision.
 Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les notifications ne sont demandées qu'à ce moment-là et
 sur la cloche d'une ligne, la position sur son écran et sur le bouton de recentrage. La carte et la prévision Vélo'v (un
 modèle de plusieurs Mo) se chargent sous le dernier écran (`onLastStep`), jamais avant : elles ralentiraient la scène. Seule la

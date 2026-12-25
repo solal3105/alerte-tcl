@@ -21,8 +21,9 @@ class WelcomeVehicle(model: Model3D, vehicle: IntroVehicle, entrance: Entrance, 
     }
 
     private val start = actor.elapsed
-    private var step = stage.step
+    private var step = stage.shot.step
     private var cheers = 0
+    private var pin: Pin? = null
 
     /** Une autre ligne du même véhicule : sa girouette change, et il s'en réjouit. */
     fun follow(line: String, destination: String?) {
@@ -40,19 +41,35 @@ class WelcomeVehicle(model: Model3D, vehicle: IntroVehicle, entrance: Entrance, 
 
     override fun advance(dt: Double) {
         super.advance(dt)
-        if (step == stage.step) return
-        step = stage.step
-        if (isFree) next()?.let { actor.play(it, fade = 0.35) }
+        val shot = stage.shot
+        if (step != shot.step) {
+            step = shot.step
+            if (isFree) carryOn(fade = 0.35)
+        }
+        pin?.let {
+            if (shot.opensOnPosition && it.isHere) {
+                it.land()
+                actor.play(Gesture.JOY, fade = 0.14)
+            } else if (step != IntroStep.POSITION || actor.gesture == Gesture.DEPART) it.leave()
+            it.advance(dt)
+        }
     }
 
     override val isFree: Boolean get() = actor.gesture !in setOf(Gesture.WAKE, Gesture.ARRIVE, Gesture.DEPART)
 
-    override fun next(): Gesture? = when {
-        actor.gesture == Gesture.WAKE -> Gesture.GREET
-        actor.gesture == Gesture.DEPART -> null
-        step == IntroStep.POSITION -> Gesture.SEARCH
-        else -> Gesture.IDLE
+    override fun carryOn(fade: Double) = when {
+        actor.gesture == Gesture.WAKE -> actor.play(Gesture.GREET, fade)
+        actor.gesture == Gesture.DEPART -> Unit
+        step != IntroStep.POSITION || stage.shot.opensOnPosition -> actor.play(Gesture.IDLE, fade)
+        pin?.isHere == true -> actor.play(Gesture.LOCATE, fade)
+        else -> {
+            pin = Pin()
+            actor.play(Gesture.LOCATE, fade, elapsed = Pin.FALLS_AT)
+        }
     }
+
+    override fun pin(pose: Pose): PinPose? =
+        if (isStill) PinPose().takeIf { stage.shot.step == IntroStep.POSITION } else pin?.placed(pose)
 
     override fun camera(now: Double, width: Double, height: Double): Camera3D = stage.camera(now, width, entry.middle)
 

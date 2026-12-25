@@ -8,8 +8,8 @@ import UIKit
 /// L'image se peint d'abord sur une toile à quatre points par pixel, puis se réduit et passe à l'écran, l'opacité comprise.
 final class VehicleRenderer {
     private let workshop: Workshop
-    private let model: Geometry
-    private let lids: Geometry
+    /// Les formes qui ne changent pas ; la bouche, elle, se recalcule.
+    private let shapes: [Mesh: Geometry]
     private var mouth: Geometry
     private var mouthVersion: Int32 = -1
     private let lightMap: MTLTexture
@@ -19,8 +19,11 @@ final class VehicleRenderer {
     init(model source: Model3D, mouthIndices: KotlinByteArray) throws {
         workshop = try Workshop.shared.get()
         let (device, queue) = (workshop.device, workshop.queue)
-        model = try Geometry(vertices: source.vertices, indices: source.indices, device: device)
-        lids = try Geometry(vertices: LidMesh.shared.vertices, indices: LidMesh.shared.indices, device: device)
+        shapes = [
+            .model: try Geometry(vertices: source.vertices, indices: source.indices, device: device),
+            .lids: try Geometry(vertices: LidMesh.shared.vertices, indices: LidMesh.shared.indices, device: device),
+            .pin: try Geometry(vertices: PinMesh.shared.vertices, indices: PinMesh.shared.indices, device: device)
+        ]
         mouth = try Geometry(vertices: nil, indices: mouthIndices, device: device)
         lightMap = try Self.lightMap(of: source, device: device)
         var images: [ModelImage: MTLTexture] = [:]
@@ -108,7 +111,7 @@ final class VehicleRenderer {
             workshop.settings[Int(draw.state.ordinal)].apply(to: encoder)
             encoder.setDepthBias(0, slopeScale: draw.depthOffset, clamp: 0)
             if let image = draw.image { encoder.setFragmentTexture(images[image], index: 2) }
-            let geometry = draw.mesh == .model ? model : draw.mesh == .lids ? lids : mouth
+            let geometry = shapes[draw.mesh] ?? mouth
             encoder.setVertexBuffer(geometry.vertices, offset: 0, index: 0)
             encoder.drawIndexedPrimitives(
                 type: .triangle, indexCount: Int(draw.count), indexType: .uint16, indexBuffer: geometry.indices,

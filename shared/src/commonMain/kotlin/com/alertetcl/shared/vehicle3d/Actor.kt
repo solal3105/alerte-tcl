@@ -179,6 +179,9 @@ internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, pri
             flexY = soft(flexY.position, 0.09),
             fold = mastFold.position.coerceIn(-0.05, 1.08),
             wheels = a.wheels,
+            pinHeight = a.pinHeight,
+            pinStretch = a.pinStretch,
+            pinTurn = a.pinTurn,
         )
     }
 

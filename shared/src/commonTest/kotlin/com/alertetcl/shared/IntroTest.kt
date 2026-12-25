@@ -73,7 +73,20 @@ class IntroTest {
 
         val last = bus.next()
         assertTrue(last.isLast)
-        assertTrue(last.leaving().cast.members.all { it.isLeaving })
+        assertTrue(last.ending(isLocated = false).cast.members.all { it.isLeaving })
+    }
+
+    @Test
+    fun theMapOpensOnThePositionOnlyIfItHasJustBeenGiven() {
+        val last = IntroProgress(listOf(IntroStep.POSITION))
+        assertFalse(last.opensOnPosition)
+        assertFalse(last.ending(isLocated = false).opensOnPosition)
+        val located = last.ending(isLocated = true)
+        assertTrue(located.opensOnPosition)
+        assertFalse(located.cast.members.any { it.isLeaving }, "le véhicule reste pour la fêter")
+        val news = IntroProgress(listOf(IntroStep.NEWS)).ending(isLocated = true)
+        assertFalse(news.opensOnPosition, "la page des nouveautés n'a rien demandé")
+        assertTrue(news.cast.members.all { it.isLeaving })
     }
 
     @Test
@@ -82,7 +95,7 @@ class IntroTest {
         for (height in listOf(568.0, 667.0, 800.0, 932.0, 1366.0)) {
             val card = IntroProgress.linesCardHeight(height)
             assertTrue(card <= IntroProgress.tallestCard(height))
-            val area = IntroProgress(steps).next().area(width = 390.0, height = height, statusBar = 24.0, card = card)
+            val area = IntroProgress(steps).next().shot(width = 390.0, height = height, statusBar = 24.0, card = card, mapCenter = height / 2).area
             assertTrue(area.bottom - area.top >= 100, "$area")
             assertTrue(area.bottom <= area.canvasHeight, "le dessin descend jusqu'à la carte : $area")
         }

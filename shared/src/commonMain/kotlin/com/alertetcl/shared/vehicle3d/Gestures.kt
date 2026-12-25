@@ -212,6 +212,38 @@ internal fun Channels.depart(t: Double) {
     speak(t, 0.10, 0.0 to Mouth(smile = 1.0), 0.05 to Mouth(big = 1.0))
 }
 
+/** Quand le repère de position saute, puis se replante, dans [locate]. */
+internal const val PIN_JUMPS = 1.52
+internal const val PIN_LANDS = 2.32
+
+/** Il montre où l'on est : il bondit, et le repère planté à côté de lui saute en tournant ; il le suit des yeux jusqu'au sol. */
+internal fun Channels.locate(t: Double) {
+    breathe(t, 5.0)
+    squash += keys(t, 0.62, 0.0,  0.90, -0.15,  0.97, -0.14,  1.07, 0.13,  1.22, 0.02,  1.34, 0.04,  1.41, 0.02,  1.49, -0.15,  1.64, 0.045,
+        1.80, -0.012,  1.95, 0.0,  2.36, 0.0,  2.44, -0.03,  2.60, 0.012,  2.76, 0.0)
+    z += hop(t, 1.03, 1.42, 0.14)
+    pitch += keys(t, 0.62, 0.0,  0.90, 5.0,  1.06, -6.0,  1.30, 0.0,  1.42, 3.0,  1.52, 4.0,  1.90, -7.0,  2.10, -6.0,  2.40, 2.0,  2.58, -1.0,
+        2.70, 0.0,  2.86, 7.0,  3.04, -2.5,  3.22, 6.0,  3.42, -1.0,  3.60, 0.0)
+    topPitch += keys(t, 2.72, 0.0,  2.90, 4.0,  3.08, -1.0,  3.26, 3.5,  3.46, 0.0)
+    turn += 3.0 + keys(t, 0.46, 0.0,  0.80, 3.0,  1.44, 4.0,  1.80, 7.0,  2.45, 7.0,  2.80, 0.0,  3.5, -2.0,  4.2, 0.0)
+    lean += 3.0 + keys(t, 0.5, 0.0,  0.9, 2.0,  1.40, 0.0,  1.9, -4.0,  2.2, -3.0,  2.5, 1.0,  2.9, -3.0,  3.6, -3.0,  4.2, 0.0)
+    topTurn += 1.0
+    mastLean -= 3.0
+    raiseLids(keys(t, 1.56, 0.0,  1.66, 9.0,  2.40, 8.0,  2.54, 0.0))
+    look(t, 0.0, 3.0, 2.0,  0.42, 16.0, -4.0,  0.98, 3.0, 2.0,  1.52, 16.0, 4.0,  1.70, 15.0, 15.0,  2.12, 16.0, 7.0,  2.34, 16.0, -5.0,
+        2.76, 3.0, 2.0)
+    blink(t, 0.38)
+    blink(t, 2.72)
+    eyes(EyeShape.HAPPY, keys(t, 2.84, 0.0,  2.95, 1.0,  3.70, 1.0,  3.84, 0.0))
+    eyes(EyeShape.SQUINT, keys(t, 0.72, 0.0,  0.86, 0.6,  1.0, 0.6,  1.08, 0.0))
+    val open = Mouth(big = 0.55, smile = 0.45)
+    speak(t, 0.11, 0.0 to open, 0.66 to Mouth(flat = 0.6, smirk = 0.4), 1.0 to Mouth(big = 1.05), 1.54 to Mouth(round = 0.8, big = 0.2),
+        2.40 to Mouth(big = 0.8, smile = 0.2), 2.84 to Mouth(big = 1.0), 3.80 to open)
+    pinHeight += hop(t, PIN_JUMPS, PIN_LANDS, 0.46) + hop(t, PIN_LANDS, PIN_LANDS + 0.44, 0.13)
+    pinStretch += keys(t, 1.40, 0.0,  1.50, -0.22,  1.60, 0.16,  1.84, 0.0,  2.24, 0.06,  2.36, -0.18,  2.48, 0.08,  2.62, -0.04,  2.76, 0.0)
+    pinTurn += (720 * smooth((t - PIN_JUMPS) / 0.92)).mod(360.0)
+}
+
 /** Il cherche, d'un côté puis de l'autre. */
 internal fun Channels.search(t: Double) {
     breathe(t, 2.6, 0.8)

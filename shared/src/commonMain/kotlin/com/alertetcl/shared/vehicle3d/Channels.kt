@@ -8,6 +8,7 @@ internal enum class Channel(val rest: Double = 0.0, val isFace: Boolean = false,
     X, Y, Z, TURN, PITCH, LEAN, SQUASH, TOP_PITCH, TOP_LEAN, TOP_TURN, TRAILER_TURN, TRAILER_PITCH, TRAILER_LEAN,
     MAST_PITCH, MAST_LEAN, MAST_STRETCH(1.0), MAST_X, MAST_Z, MAST_TILT, FOLD, WIPER,
     WHEELS(isBlended = false),
+    PIN_HEIGHT, PIN_STRETCH, PIN_TURN,
     LOOK_X(isFace = true), LOOK_Y(isFace = true), LAMP(1.0, isFace = true),
     UPPER_LEFT(74.0, isFace = true), UPPER_RIGHT(74.0, isFace = true), LOWER_LEFT(-74.0, isFace = true), LOWER_RIGHT(-74.0, isFace = true),
     UPPER_DOME_LEFT(88.0, isFace = true), UPPER_DOME_RIGHT(88.0, isFace = true),
@@ -48,6 +49,9 @@ internal class Channels {
     var fold by Channel.FOLD
     var wiper by Channel.WIPER
     var wheels by Channel.WHEELS
+    var pinHeight by Channel.PIN_HEIGHT
+    var pinStretch by Channel.PIN_STRETCH
+    var pinTurn by Channel.PIN_TURN
     var lookX by Channel.LOOK_X
     var lookY by Channel.LOOK_Y
     var lamp by Channel.LAMP

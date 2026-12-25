@@ -13,6 +13,7 @@ import com.alertetcl.shared.vehicle3d.LidMesh
 import com.alertetcl.shared.vehicle3d.Mesh
 import com.alertetcl.shared.vehicle3d.Model3D
 import com.alertetcl.shared.vehicle3d.ModelImage
+import com.alertetcl.shared.vehicle3d.PinMesh
 import com.alertetcl.shared.vehicle3d.ShaderLayout
 import com.alertetcl.shared.vehicle3d.Stencil
 import com.alertetcl.shared.vehicle3d.VehicleShader
@@ -30,6 +31,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
     private val meshes = mapOf(
         Mesh.MODEL to GpuMesh(model.vertices, model.indices),
         Mesh.LIDS to GpuMesh(LidMesh.vertices, LidMesh.indices),
+        Mesh.PIN to GpuMesh(PinMesh.vertices, PinMesh.indices),
         Mesh.MOUTH to GpuMesh(null, mouthIndices)
     )
     private val corners = cornersArray()

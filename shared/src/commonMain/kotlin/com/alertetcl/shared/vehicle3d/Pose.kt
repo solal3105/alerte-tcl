@@ -61,4 +61,8 @@ internal class Pose(
     /** 1 : l'antenne du tram est couchée. */
     val fold: Double,
     val wheels: Double,
+    /** Ce que le geste fait faire au repère de position, s'il est là ([PinPose]). */
+    val pinHeight: Double,
+    val pinStretch: Double,
+    val pinTurn: Double,
 )
