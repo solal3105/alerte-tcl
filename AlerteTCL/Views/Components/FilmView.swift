@@ -8,6 +8,8 @@ import SwiftUI
 /// avec « Réduire les animations » et hors de l'écran. Décoratif (parité Android FilmView).
 struct FilmView: View {
     let film: Film
+    /// Sa largeur à l'écran, si ce n'est pas la sienne.
+    var width: CGFloat?
     var isPlaying = true
     /// Appelé quand le film est fini ; sans lui, le film recommence.
     var onEnd: (() -> Void)?
@@ -16,12 +18,14 @@ struct FilmView: View {
     @Environment(\.accessibilityReduceMotion) private var isStill
 
     var body: some View {
+        let shape = CGFloat(film.width / film.height)
+        let shownWidth = width ?? CGFloat(film.width)
         FilmScreen(film: film, isNight: colorScheme == .dark, isPlaying: isPlaying && isOnScreen && !isStill, onEnd: onEnd)
-            .aspectRatio(film.width / film.height, contentMode: .fit)
-            .frame(maxWidth: film.width, maxHeight: film.height)
+            .aspectRatio(shape, contentMode: .fit)
+            .frame(maxWidth: shownWidth, maxHeight: shownWidth / shape)
             .onAppear { isOnScreen = true }
             .onDisappear { isOnScreen = false }
-            .allowsHitTesting(false)
+            .allowsHitTesting(film.answersFrom != nil)
             .accessibilityHidden(true)
     }
 }
@@ -55,6 +59,7 @@ final class FilmScreenView: UIView {
     private let screen = AVPlayerLayer()
     private var movie: URL?
     private var start = CMTime.zero
+    private var answer: CMTime?
     private var signals: Set<AnyCancellable> = []
 
     /// Un film n'a pas de son : il ne coupe pas la musique qu'on écoute.
@@ -67,6 +72,7 @@ final class FilmScreenView: UIView {
         // Le format qui garde la transparence de la vidéo
         screen.pixelBufferAttributes = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         layer.addSublayer(screen)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(touch)))
     }
 
     @available(*, unavailable)
@@ -82,11 +88,12 @@ final class FilmScreenView: UIView {
     }
 
     func show(_ film: Film, isNight: Bool) {
-        let movie = Bundle.main.url(forResource: film.key + (isNight ? "-nuit" : ""), withExtension: "mov", subdirectory: "Films")
+        let movie = Bundle.main.url(forResource: film.key + (isNight && film.hasNight ? "-nuit" : ""), withExtension: "mov", subdirectory: "Films")
         guard movie != self.movie else { return }
         stop()
         self.movie = movie
-        start = CMTime(seconds: film.loopsFrom, preferredTimescale: 600)
+        start = Self.time(film.loopsFrom)
+        answer = film.answersFrom.map { Self.time($0.doubleValue) }
         still.image = UIImage(named: "Films/\(film.key)")
     }
 
@@ -128,6 +135,17 @@ final class FilmScreenView: UIView {
     }
 
     private func finish() {
-        if let onEnd { onEnd() } else { screen.player?.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero) }
+        if let onEnd { onEnd() } else { seek(to: start) }
     }
+
+    /// On le touche : s'il n'est pas déjà occupé, il réagit.
+    @objc private func touch() {
+        if let answer, let player = screen.player, player.currentTime() >= start { seek(to: answer) }
+    }
+
+    private func seek(to moment: CMTime) {
+        screen.player?.seek(to: moment, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    private static func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600) }
 }
