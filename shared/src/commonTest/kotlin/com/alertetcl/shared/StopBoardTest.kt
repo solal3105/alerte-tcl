@@ -10,6 +10,7 @@ import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.StopInfo
 import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTrip
+import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import kotlin.test.Test
@@ -30,7 +31,7 @@ class StopBoardTest {
         stops = listOf(TimetableStop(10, "Perrache"), TimetableStop(11, "Bellecour"), TimetableStop(13, "Guillotière"), TimetableStop(14, "Saxe")),
         patterns = listOf(listOf(0, 1, 2, 3)),
         services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
-        trips = listOf(TimetableTrip(p = 0, s = 0, t = listOf(845, 850, 854, 860)), TimetableTrip(p = 0, s = 0, t = listOf(875, 880, 884, 890)))
+        trips = TimetableTrips(listOf(TimetableTrip(p = 0, s = 0, t = intArrayOf(845, 850, 854, 860)), TimetableTrip(p = 0, s = 0, t = intArrayOf(875, 880, 884, 890))))
     )
     private val guillotiere = listOf(2)
     private val stopNames = mapOf(10 to "Perrache", 11 to "Bellecour", 13 to "Guillotière", 14 to "Saxe")
@@ -139,7 +140,7 @@ class StopBoardTest {
             TimetableStop(4, "Chemin de Montluzin"), TimetableStop(5, "St Germain Gare")),
         patterns = listOf(listOf(0, 1, 2), listOf(0, 1, 3, 4)),
         services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
-        trips = listOf(TimetableTrip(p = 1, s = 0, t = listOf(850, 855, 865, 870)), TimetableTrip(p = 0, s = 0, t = listOf(870, 875, 885)))
+        trips = TimetableTrips(listOf(TimetableTrip(p = 1, s = 0, t = intArrayOf(850, 855, 865, 870)), TimetableTrip(p = 0, s = 0, t = intArrayOf(870, 875, 885))))
     )
 
     @Test
@@ -169,7 +170,7 @@ class StopBoardTest {
             stops = listOf(TimetableStop(1, "Jean Macé"), TimetableStop(2, "Debourg"), TimetableStop(3, "Gare d'Oullins")),
             patterns = listOf(listOf(0, 1, 2), listOf(0, 1)),
             services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
-            trips = listOf(TimetableTrip(p = 0, s = 0, t = listOf(850, 853, 856)), TimetableTrip(p = 1, s = 0, t = listOf(860, 863)))
+            trips = TimetableTrips(listOf(TimetableTrip(p = 0, s = 0, t = intArrayOf(850, 853, 856)), TimetableTrip(p = 1, s = 0, t = intArrayOf(860, 863))))
         )
         assertFalse(metro.isBranch("Debourg", "Gare d'Oullins"))
         assertTrue(branches.isBranch("St Germain Gare", "Limonest Cimetière"))

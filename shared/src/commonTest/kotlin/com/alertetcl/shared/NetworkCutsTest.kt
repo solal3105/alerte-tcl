@@ -14,6 +14,7 @@ import com.alertetcl.shared.models.PassageGroup
 import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTrip
+import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.util.parsePassageEpoch
 import kotlin.test.Test
@@ -247,7 +248,7 @@ class NetworkCutsTest {
             stops = listOf(TimetableStop(1, "Gare de Vaise"), TimetableStop(2, "Garibaldi"), TimetableStop(3, "Gare de Vénissieux")),
             patterns = listOf(listOf(0, 1, 2)),
             services = listOf((0..60).toList()),
-            trips = listOf(1270, 1278, 1286, 1294).map { TimetableTrip(p = 0, s = 0, t = listOf(it, it + 13, it + 25)) }
+            trips = TimetableTrips(listOf(1270, 1278, 1286, 1294).map { TimetableTrip(p = 0, s = 0, t = intArrayOf(it, it + 13, it + 25)) })
         )
         val window = listOf(CutWindow(at("2026-11-23 21:20:00"), at("2026-11-24 01:30:00")))
         val group = PassageGroup("D", "A", "Gare de Vénissieux", 2, emptyList())

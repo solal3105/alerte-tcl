@@ -8,12 +8,14 @@ import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableKeys
 import com.alertetcl.shared.models.TimetableTime
+import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.network.HttpClientProvider
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.json.jsonObject
 import com.alertetcl.shared.models.TransportMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,6 +36,15 @@ class TimetableTest {
     """.trimIndent()
 
     private val timetable: LineTimetable = HttpClientProvider.json.decodeFromString(LineTimetable.serializer(), sampleJson)
+
+    @Test
+    fun keepsEveryTripAsItIsWritten() {
+        val json = HttpClientProvider.json
+        val written = json.parseToJsonElement(sampleJson).jsonObject.getValue("trips")
+        assertEquals(written, json.encodeToJsonElement(TimetableTrips.serializer(), timetable.trips))
+        assertEquals(listOf(600, 612, 625, 650), timetable.calls(2).map { it.minutes })
+        assertEquals(emptyList(), timetable.calls(4))
+    }
 
     @Test
     fun decodeAndValidity() {

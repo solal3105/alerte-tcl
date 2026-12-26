@@ -117,10 +117,6 @@ data class TimetableStop(val id: Int, val name: String)
 /** Arrêt présenté dans la liste d'un sens : un nom, et les indices des quais qui le portent. */
 data class TimetableStopGroup(val name: String, val stopIndexes: List<Int>)
 
-/** Une course : motif d'arrêts [p], calendrier [s], heures de passage [t] (une par arrêt du motif). */
-@Serializable
-data class TimetableTrip(val p: Int, val s: Int, val t: List<Int>)
-
 /** Passage d'une course à un arrêt donné. */
 data class TimetableDeparture(
     /** Minutes depuis minuit de la journée de service (≥ 1440 après minuit). */
@@ -157,7 +153,7 @@ data class LineTimetable(
     val stops: List<TimetableStop> = emptyList(),
     val patterns: List<List<Int>> = emptyList(),
     val services: List<List<Int>> = emptyList(),
-    val trips: List<TimetableTrip> = emptyList()
+    val trips: TimetableTrips = TimetableTrips(emptyList())
 ) {
     val validFromDate: LocalDate by lazy { LocalDate.parse(validFrom) }
     val validToDate: LocalDate by lazy { LocalDate.parse(validTo) }
@@ -284,19 +280,18 @@ data class LineTimetable(
         shiftMinutes: Int = 0,
         keep: (Int) -> Int?
     ) {
-        val active = serviceDays.indices.filter { offset in serviceDays[it] }.toSet()
-        if (active.isEmpty()) return
-        trips.forEachIndexed { tripIndex, trip ->
-            if (trip.s !in active) return@forEachIndexed
-            val positions = positionInPattern.getOrNull(trip.p) ?: return@forEachIndexed
+        val runs = BooleanArray(serviceDays.size) { offset in serviceDays[it] }
+        for (trip in 0 until trips.size) {
+            if (!runs.getOrElse(trips.service(trip)) { false }) continue
+            val positions = positionInPattern.getOrNull(trips.pattern(trip)) ?: continue
+            val pattern = patterns[trips.pattern(trip)]
             for (stopIndex in stopIndexes) {
                 val pos = positions[stopIndex] ?: continue
-                val minutes = keep(trip.t[pos]) ?: continue
-                val pattern = patterns[trip.p]
+                val minutes = keep(trips.time(trip, pos)) ?: continue
                 result.add(
                     TimetableDeparture(
                         minutes = minutes,
-                        tripIndex = tripIndex,
+                        tripIndex = trip,
                         stopIndex = stopIndex,
                         terminus = stops[pattern.last()].name,
                         isTerminus = pos == pattern.lastIndex,
@@ -313,9 +308,9 @@ data class LineTimetable(
      * avant roule jusqu'au bout.
      */
     fun tripStartMinutes(departure: TimetableDeparture): Int {
-        val trip = trips[departure.tripIndex]
-        val pos = positionInPattern[trip.p][departure.stopIndex] ?: return departure.minutes
-        return departure.minutes - (trip.t[pos] - trip.t[0])
+        val trip = departure.tripIndex
+        val pos = positionInPattern[trips.pattern(trip)][departure.stopIndex] ?: return departure.minutes
+        return departure.minutes - (trips.time(trip, pos) - trips.time(trip, 0))
     }
 
     /** Tous les arrêts d'une course avec leurs heures, dans l'ordre de passage. */
@@ -323,9 +318,9 @@ data class LineTimetable(
 
     /** Variante avec le décalage d'une course de nuit ([TimetableDeparture.shiftMinutes]) : ses heures passent en « +1 ». */
     fun calls(tripIndex: Int, shiftMinutes: Int): List<TimetableCall> {
-        val trip = trips.getOrNull(tripIndex) ?: return emptyList()
-        val pattern = patterns.getOrNull(trip.p) ?: return emptyList()
-        return pattern.mapIndexed { pos, stopIndex -> TimetableCall(pos, stopIndex, stops[stopIndex], trip.t[pos] + shiftMinutes) }
+        if (tripIndex !in 0 until trips.size) return emptyList()
+        val pattern = patterns.getOrNull(trips.pattern(tripIndex)) ?: return emptyList()
+        return pattern.mapIndexed { pos, stopIndex -> TimetableCall(pos, stopIndex, stops[stopIndex], trips.time(tripIndex, pos) + shiftMinutes) }
     }
 }
 

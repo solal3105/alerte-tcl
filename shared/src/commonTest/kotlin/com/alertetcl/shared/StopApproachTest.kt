@@ -5,6 +5,7 @@ import com.alertetcl.shared.models.StopApproach
 import com.alertetcl.shared.models.StopInfo
 import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTrip
+import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import kotlin.test.Test
@@ -25,9 +26,11 @@ class StopApproachTest {
         patterns = listOf(listOf(0, 1, 3, 4), listOf(0, 2, 3, 4)),
         services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
         // 14:05 à Perrache, 14:10 à Bellecour, 14:14 à Guillotière, 14:20 à Saxe ; puis une course à 14:35.
-        trips = listOf(
-            TimetableTrip(p = 0, s = 0, t = listOf(845, 850, 854, 860)),
-            TimetableTrip(p = 1, s = 0, t = listOf(875, 880, 884, 890))
+        trips = TimetableTrips(
+            listOf(
+                TimetableTrip(p = 0, s = 0, t = intArrayOf(845, 850, 854, 860)),
+                TimetableTrip(p = 1, s = 0, t = intArrayOf(875, 880, 884, 890))
+            )
         )
     )
 

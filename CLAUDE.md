@@ -247,8 +247,10 @@ Vélo'v et ses stations ne se redessinent pas à chaque lettre.
 
 Sur iOS, Kotlin fait le ménage de sa mémoire toutes les quelques secondes, et l'application attend qu'il ait parcouru tout ce que le
 module partagé garde : des milliers d'arrêts, de lignes ou de stations tiennent donc en peu d'objets, sans champ que rien n'affiche,
-et ce qui se répète n'est gardé qu'une fois (`StopMergingEngine`, `KeptList`, `LinePath`). L'heure de Lyon se lit avec `LYON_TIME` :
-chercher le fuseau à chaque heure affichée faisait relire son fichier à l'iPhone des dizaines de fois par seconde.
+et ce qui se répète n'est gardé qu'une fois (`StopMergingEngine`, `KeptList`, `LinePath`). Les heures d'une fiche horaire tiennent
+en un seul tableau (`TimetableTrips`) : un grand arrêt en garde près d'un demi-million, et avec un objet par heure sa fiche figeait
+l'écran en s'ouvrant. L'heure de Lyon se lit avec `LYON_TIME` : chercher le fuseau à chaque heure affichée faisait relire son
+fichier à l'iPhone des dizaines de fois par seconde.
 
 ### Trajet Vélo'v
 
