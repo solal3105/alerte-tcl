@@ -200,7 +200,7 @@ data class LineTimetable(
     fun stopIndexes(stopIds: Set<Int>, stopName: String? = null): List<Int> {
         val byId = stops.indices.filter { stops[it].id in stopIds }
         if (byId.isNotEmpty() || stopName == null) return byId
-        return stops.indices.filter { DirectionMatching.namesMatch(stops[it].name, stopName) }
+        return stops.indices.filter { DirectionMatching.sameName(stops[it].name, stopName) }
     }
 
     /**

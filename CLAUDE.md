@@ -346,6 +346,9 @@ Le proxy les relaie sous `/horaires/index.json` et `/horaires/lignes/<CLÉ>/<A|R
 Format et conventions (sens A/R, minutes ≥ 1440 après minuit) : `horaires/README.md`.
 Logique partagée : `TimetableService` / `LineTimetable` (KMP), consommés directement par iOS
 (framework `Shared` lié par la phase Xcode « Module partagé Kotlin », cf. `KMP_MIGRATION.md`).
+Les bouts de ligne (`LineTermini`) viennent aussi des fiches : ne pas demander les tracés des trams pour lire leurs noms. Un quai
+que sa fiche ne connaît pas s'y retrouve par son nom avec `DirectionMatching.sameName` ; `namesMatch`, plus large, ne sert qu'aux
+bouts de ligne : tous les arrêts d'une commune commencent par son nom, et « Champagne Lanessan » montrait les heures de cinq arrêts.
 
 ### Lignes du réseau et renumérotations
 

@@ -105,6 +105,7 @@ class TimetableTest {
         assertEquals(listOf(1), timetable.stopIndexes(setOf(200, 999)))
         assertEquals(listOf(2), timetable.stopIndexes(setOf(999), "Part Dieu Vivier-Merle"))
         assertTrue(timetable.stopIndexes(setOf(999), "Inconnu").isEmpty())
+        assertTrue(timetable.stopIndexes(setOf(999), "Vaulx-en-Velin Hôtel de Ville").isEmpty(), "un autre arrêt de la même commune")
     }
 
     @Test

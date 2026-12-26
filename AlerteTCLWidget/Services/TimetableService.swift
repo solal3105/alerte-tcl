@@ -126,7 +126,7 @@ enum TimetableService {
     private static func stopIndexes(in timetable: LineTimetable, stop: WidgetStop) -> [Int] {
         let byId = timetable.stops.indices.filter { timetable.stops[$0].id == stop.stopId }
         if !byId.isEmpty { return byId }
-        return timetable.stops.indices.filter { WidgetDirectionMatching.namesMatch(timetable.stops[$0].name, stop.stopName) }
+        return timetable.stops.indices.filter { WidgetDirectionMatching.sameName(timetable.stops[$0].name, stop.stopName) }
     }
 
     /// Minutes de départ (depuis minuit de la journée de service) des courses qui partent de ces quais ce jour-là, triées.

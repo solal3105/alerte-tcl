@@ -131,9 +131,6 @@ class TransitLineService {
     private class EmbeddedTrace(val name: String, val familyTransport: String, val coordinates: LinePath)
 
     private val lines = keptLines(file = "traces-rails.txt", embedded = { embedded()?.joined() }, fetch = ::download)
-    private val mutex = Mutex()
-    private var terminusCache: Pair<Map<String, String>, Long>? = null
-    private val cacheValidity = 86_400L
 
     /** Le métro, les funiculaires, les tramways et le Rhônexpress, avec leurs tracés, gardés sur le téléphone. */
     @Throws(Exception::class)
@@ -171,71 +168,24 @@ class TransitLineService {
         }
     }
 
-    /** Returns a map of `"${ligne}|A"` / `"${ligne}|R"` → terminus name for metro, funi, and tram lines. */
-    suspend fun fetchLineTermini(): Map<String, String> {
-        mutex.withLock { terminusCache }?.let { (data, ts) ->
-            if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
-        }
-        return try {
-            coroutineScope {
-                val mAsync = async { fetchTerminiSection(metroFuniUrl) }
-                val tAsync = async { fetchTerminiSection(tramUrl) }
-                val all = mAsync.await() + tAsync.await()
-                mutex.withLock { terminusCache = all to Clock.System.now().epochSeconds }
-                all
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            AppLogger.warn("TransitLineService fetchLineTermini failed: ${e.message}")
-            emptyMap()
-        }
-    }
-
-    private suspend fun fetchTerminiSection(url: String): Map<String, String> {
-        val full = "$url?limit=100&f=json"
-        // Toute erreur remonte : fetchLineTermini ne doit pas cacher 24 h un résultat partiel
-        val resp = safeRequest {
-            client.get(full) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
-            }
-        }
-        if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: LineTracesResponse = safeDecode { resp.body() }
-        return body.features.mapNotNull { feature ->
-            val ligne = feature.properties.ligne ?: return@mapNotNull null
-            val sens  = feature.properties.sens?.trim()?.lowercase() ?: return@mapNotNull null
-            val dest  = feature.properties.nomDestination ?: return@mapNotNull null
-            val dir   = when (sens) {
-                "aller"  -> "A"
-                "retour" -> "R"
-                else     -> return@mapNotNull null
-            }
-            "${ligne}|${dir}" to dest
-        }.toMap()
-    }
-
     companion object { val shared = TransitLineService() }
 }
 
 /**
  * Terminus de toutes les lignes (bus, métro, funiculaire, tramway), sous la forme
  * `"ligne|A"` / `"ligne|R"` → nom du terminus. Sert à déduire le sens d'une destination affichée.
- * Une ligne absente des données GeoServer prend le terminus de sa fiche horaire (GTFS) ; une section
+ * Il vient des fiches horaires (GTFS), et pour un bus de Grand Lyon s'il le donne ; une section
  * indisponible est simplement absente : le sens reste indéterminé, jamais faux.
  */
 object LineTermini {
     @Throws(Exception::class)
-    suspend fun all(): Map<String, String> {
-        val bus = section { BusLineService.shared.fetchLineTermini() }
-        val timetable = section { TimetableService.shared.fetchIndex().termini() }
-        return timetable + bus + TransitLineService.shared.fetchLineTermini()
-    }
+    suspend fun all(): Map<String, String> =
+        section { TimetableService.shared.fetchIndex().termini() } + section { BusLineService.shared.fetchLineTermini() }
 
     private suspend fun section(fetch: suspend () -> Map<String, String>): Map<String, String> =
         try {
             fetch()
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             emptyMap()
