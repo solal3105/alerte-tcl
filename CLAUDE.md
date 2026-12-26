@@ -212,8 +212,14 @@ coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les 
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
-navigation retire l'écran quitté. Quand l'application passe en arrière-plan, la carte Transport n'anime plus rien et les
-modèles de ses miniatures rendent leur mémoire, sur les deux plateformes.
+navigation retire l'écran quitté. Quand l'application passe en arrière-plan, la carte Transport n'anime plus rien, sur les
+deux plateformes.
+
+Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais des `Map` de SwiftUI : celles-ci montent une vue
+entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
+l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères
+(`MapPlace`) dont l'image, dessinée une fois, vient de `PlaceImages.swift`, et des tracés (`MapShape`), comparés par identifiant
+pour ne toucher que ce qui change. L'écran ne déplace la carte qu'en lui donnant un `MapMove`.
 
 Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position. Ce
 qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
@@ -260,9 +266,10 @@ Le moteur est écrit dans le module partagé (`vehicle3d/`, testé), sans biblio
 programme de dessin, écrit une fois pour OpenGL ES 3 et Metal ; `VehicleRenderer` (Metal sur iOS, OpenGL ES sur Android) ne
 fait que peindre.
 
-Il ne tourne en direct qu'à un endroit : la fiche d'un véhicule (`LiveVehicle` ; vues `LiveVehicleView` et `VehicleStage`,
-une file à elle). Partout ailleurs, il peint une image une seule fois (`StillVehicle`, `StillPainter` sur chaque plateforme),
-que l'interface déplace ensuite : les miniatures de la carte et les véhicules de l'accueil. Ne pas ajouter de 3D en direct :
+Il ne tourne en direct que pour un seul véhicule à la fois, à deux endroits : sa fiche (`LiveVehicle`, vue `LiveVehicleView`) et
+la carte quand on le suit (`LiveMiniature`, voir « Véhicule suivi sur la carte »), chacun sur une file à lui (`VehicleStage`).
+Partout ailleurs, il peint une image une seule fois (`StillVehicle`, `StillPainter` sur chaque plateforme), que l'interface
+déplace ensuite : les véhicules de l'accueil. Ne pas ajouter de 3D en direct :
 sur l'iPhone de Solal, elle saccadait l'accueil et la page d'info (26 décembre 2026). Ce qui doit bouger est un film.
 
 ### Films de la mascotte
@@ -276,24 +283,20 @@ vidéo (`res/raw/film_<clé>.mp4`, H.264) porte l'image en haut et son opacité 
 graphique. Les films sortent du même atelier que les dessins ; `PicturesTest` vérifie que chaque film et chaque dessin a tous
 ses fichiers sur les deux plateformes. Règles dans `DESIGN.md` (« Mascotte »).
 
-### Miniatures de la carte
+### Véhicule suivi sur la carte
 
-Au niveau des rues (`MapStyle.ZOOM_MINIATURES`), et là seulement (demande de Solal du 24 décembre 2026), les véhicules de la
-carte Transport sont des miniatures. Ce sont des images fixes : `StillVehicle` (module partagé) règle le moteur 3D,
-`MiniatureStore` (sur chaque plateforme) peint l'image d'un modèle dans une vue la première fois qu'on la demande, puis la
-garde ; aucune 3D ne tourne sur la carte, et les modèles rendent leur mémoire peu après qu'elle a quitté les rues. Taille et
-netteté : `MapMiniature` (testé). Carte inclinée ou tournée (demande de Solal du 26 décembre 2026) : `MiniatureCamera` (testé)
-calcule la vue de chaque véhicule d'après sa place à l'écran, l'image à montrer, ce qui la redresse (`stretch` ; Android, où
-MapLibre ne déforme pas une image, n'en garde que `turn` et `scale`), sa taille et la place de son numéro ; `MiniatureOrders`
-(testé) dit laquelle montrer et laquelle peindre d'abord. Une image trop loin de la vue voulue deviendrait une lame une fois
-redressée : `stretch` s'arrête à 25 degrés et, sur iPhone, des ébauches, une tous les quinze degrés, font le tour de chaque
-modèle, peintes d'avance et gardées tant que la carte montre les rues. Sur Android, la rotation reste désactivée : pas de tour.
-L'iPhone met les véhicules à jour à chaque image du geste (`mapViewDidChangeVisibleRegion`), Android trente fois par seconde.
-Trajets par les rues : `StreetRoutes` (testé), préparés hors de l'interface pour les seules lignes à l'écran ;
-`AnimatedVehicle` les suit d'une position reçue à la suivante, jamais plus loin, et un véhicule que TCL donne soudain dans
-l'autre sens se retourne en moins d'une seconde (`StreetRide.bearing`). Vues : `VehicleAnnotationView`
-(`MapAnnotations.swift`, le `VehicleLook` d'un véhicule) et `VehicleMiniatures.kt`, qui ajoute aux véhicules de la carte ce
-que lisent les couches MapLibre. Règles dans `DESIGN.md` (« Sur la carte »).
+Sur la carte Transport, seul le véhicule qu'on suit (celui qu'on a touché) se montre en 3D ; tous les autres gardent leur
+marqueur à toutes les hauteurs (demande de Solal du 26 décembre 2026). Ne pas remettre tous les véhicules en miniature : les
+repeindre pendant que la carte tournait la faisait saccader sur son iPhone (mesuré : jusqu'à 460 images en six secondes).
+`LiveMiniature` (module partagé, testé) tient ce qu'il fait et ne rend une image que s'il faut repeindre ; `MiniatureCamera`
+(testé) calcule sa vue, sa taille et la place de ses pieds d'après sa place à l'écran ; `MapMiniature` (testé) porte sa taille
+selon le zoom, sa netteté et son modèle allégé (`modeles3d/<clé>-carte.l3d`, sorti du même atelier que les autres). Vues :
+`MiniatureStage` dans `VehicleAnnotationView` (`MapAnnotations.swift`, le `VehicleLook` d'un véhicule) sur iOS, qui le met à jour
+à chaque image du geste (`mapViewDidChangeVisibleRegion`) ; `FollowedVehicle` sur Android, trente fois par seconde au plus, où la
+rotation de la carte reste désactivée. Trajets par les rues : `StreetRoutes` (testé), préparés hors de l'interface pour les
+seules lignes à l'écran ; `AnimatedVehicle` les suit d'une position reçue à la suivante, jamais plus loin, et un véhicule que TCL
+donne soudain dans l'autre sens se retourne en moins d'une seconde (`StreetRide.bearing`). Règles dans `DESIGN.md` (« Sur la
+carte »).
 
 ### Accueil
 
@@ -377,8 +380,8 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
   leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
-  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous ; dans
-  les rues, sa miniature (voir « Miniatures de la carte ») ; aucun indicateur de délai sur la carte (décision du
+  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous ; celui
+  qu'on suit, sa miniature en 3D (voir « Véhicule suivi sur la carte ») ; aucun indicateur de délai sur la carte (décision du
   20 septembre 2026, le délai reste dans la fiche) ; état du trafic dans la capsule « Lignes et horaires » (voir plus
   haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
   satellite dans les filtres sur Transport, pas de capsule « LIVE ». Lignes scolaires JD exclues des

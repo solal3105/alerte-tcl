@@ -41,14 +41,14 @@ transparence et, sur Android, un liseré clair qui les détache du fond. Toucher
 ligne : seuls ses véhicules et son tracé restent visibles, quels que soient les réglages de tracés, le
 bandeau trafic s'efface et un bandeau décrit le véhicule (ligne, direction, fraîcheur de la position,
 retard, dernier arrêt) avec deux boutons, « Voir plus » pour sa fiche et « Fermer » pour tout
-réafficher (bouton rond en haut à droite). Le véhicule touché porte un halo à la couleur de sa ligne
-sur la carte. Le même bandeau, sans « Voir plus », sert au filtre lancé depuis la fiche d'un arrêt.
+réafficher (bouton rond en haut à droite). Le véhicule touché, et lui seul, devient sur la carte sa
+miniature en 3D (« Dessins des véhicules »). Le même bandeau, sans « Voir plus », sert au filtre lancé depuis la fiche d'un arrêt.
 Chaque véhicule est un disque à la couleur de sa ligne portant le pictogramme de son type (bus, tram,
 trolley, navigone…), son numéro de ligne dans une capsule juste en dessous, et sa flèche de cap :
 rien d'autre que la couleur de la ligne sur un véhicule. Le délai depuis la dernière position ne se
 lit que dans la fiche du véhicule. La grille de zoom est partagée (`MapStyle` : points sous 13,5,
-arrêts à 14,5, badges de lignes sur les arrêts et miniatures des véhicules à 16), convertie sur iPhone
-depuis la largeur visible.
+arrêts à 14,5, badges de lignes sur les arrêts et véhicules qui suivent les rues à 16), convertie sur
+iPhone depuis la largeur visible.
 
 Ce qui bouge passe devant ce qui ne bouge pas. Du dessous vers le dessus : les lignes coupées en
 pointillés, les tracés des lignes, les arrêts (ceux du métro devant ceux du tram, devant ceux des bus),
@@ -488,39 +488,37 @@ noms (`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable
 
 ### En 3D
 
-Un véhicule ne bouge en 3D qu'à un endroit : sa fiche. Le dessin paraît d'abord, puis le même véhicule en 3D prend exactement
+Un véhicule ne bouge en 3D qu'à deux endroits : sa fiche et, quand on le suit, la carte Transport (« Sur la carte »). Sur sa
+fiche, le dessin paraît d'abord, puis le même véhicule en 3D prend exactement
 sa place : il salue, tourne sous le doigt qui glisse sur le côté, revient de trois quarts quand on le lâche et réagit quand on
 le touche. Le doigt qui part vers le haut ou vers le bas fait défiler la fiche. Avec « Réduire les animations », il ne bouge que
 sous le doigt. Si le téléphone ne peut pas le dessiner, ou pas assez vite, le dessin reste. Ailleurs, ce qui bouge est une
-vidéo (« Mascotte ») ou une image déplacée (« Accueil », « Sur la carte »), qui ne demandent presque rien au téléphone.
+vidéo (« Mascotte ») ou une image déplacée (« Accueil »), qui ne demandent presque rien au téléphone.
 
 ### Sur la carte
 
-De loin, les marqueurs de la carte Transport ne changent pas (« Couleurs »). Au niveau des rues seulement
-(`MapStyle.ZOOM_MINIATURES`), chaque véhicule devient sa miniature, vue de haut et tournée vers où il va, avec le numéro de sa
-ligne dans une capsule à ses pieds. Elle grandit avec le zoom, moins vite que les rues, pour rester un repère. Un véhicule
-dont TCL ne donne pas le cap garde son marqueur : on ne saurait pas comment tourner sa miniature. Le métro et le funiculaire
-n'ont pas de position en direct, ils n'y sont donc pas.
+Les marqueurs de la carte Transport ne changent pas (« Couleurs »). Un seul véhicule s'y montre en 3D : celui qu'on suit, donc
+celui qu'on a touché (demande de Solal du 26 décembre 2026 ; tous en miniature à la fois, on ne lisait vite plus rien et la carte
+saccadait). Dès que sa première image est prête, sa miniature prend la place de son marqueur, vue de haut et tournée vers où il
+va, dans un cercle à la couleur de sa ligne posé sur la chaussée, le numéro de sa ligne dans une capsule à ses pieds. Elle reste
+là à toutes les hauteurs et grandit avec le zoom, moins vite que les rues. La toucher la fait réagir, comme sur sa fiche. Un
+véhicule dont TCL ne donne pas le cap garde son marqueur : on ne saurait pas comment tourner sa miniature. Le métro et le
+funiculaire n'ont pas de position en direct, ils n'y sont donc pas.
 
-À plat, on les voit toutes du même angle. Quand la carte s'incline ou tourne, chacune la suit comme un objet posé sur la
-chaussée (`MiniatureCamera`, module partagé, testé) : au fond elle est plus petite et se voit de plus bas, devant elle est plus
-grande et se voit de plus haut, et elle reste dans l'alignement de sa rue. Le numéro de sa ligne, lui, se lit d'aussi loin.
+Quand la carte s'incline ou tourne, la miniature la suit comme un objet posé sur la chaussée (`MiniatureCamera`, module partagé,
+testé) : au fond elle est plus petite et se voit de plus bas, devant elle est plus grande et se voit de plus haut, et elle reste
+dans l'alignement de sa rue. Le numéro de sa ligne, lui, se lit d'aussi loin. En thème sombre, fenêtres et phares sont allumés ;
+sur la vue satellite, il fait toujours jour.
 
-D'une position connue à la suivante, elle suit les rues de sa ligne (`StreetRoutes`, module partagé, testé) au lieu de couper
-à travers les immeubles, et s'arrête toujours à la dernière position reçue : la carte ne devine jamais où est un véhicule. Quand
-TCL le donne soudain dans l'autre sens, à un terminus par exemple, elle se retourne en moins d'une seconde.
-Le véhicule touché porte un cercle à la couleur de sa ligne posé sur la chaussée. En thème sombre, fenêtres et phares sont
-allumés ; sur la vue satellite, il fait toujours jour.
+Au niveau des rues (`MapStyle.ZOOM_STREETS`), et à toutes les hauteurs pour celui qu'on suit, un véhicule va d'une position
+connue à la suivante par les rues de sa ligne (`StreetRoutes`, module partagé, testé) au lieu de couper à travers les immeubles,
+et s'arrête toujours à la dernière position reçue : la carte ne devine jamais où est un véhicule. Quand TCL le donne soudain dans
+l'autre sens, à un terminus par exemple, il se retourne en moins d'une seconde.
 
-Rien ne tourne en 3D sur la carte. Le moteur peint une image par modèle et par vue (tous les cinq degrés, en tournant comme en
-s'inclinant) la première fois qu'on en a besoin, hors du fil de l'interface, et la garde (`MiniatureStore`) ; la carte la déplace
-ensuite comme n'importe quel marqueur. Sous le doigt qui tourne ou incline la carte, l'iPhone redresse à chaque image d'écran
-celle qu'il montre (`MiniatureView.stretch`) : elle suit sans à-coups, même si la suivante n'est pas encore peinte. MapLibre ne sait
-pas déformer une image : Android la tourne et l'agrandit au plus près avant de passer à la suivante. Redressée au-delà de vingt-cinq
-degrés, une image s'écraserait : elle s'arrête là. Sur iPhone, où la carte tourne sous les doigts, le moteur a peint d'avance, dès
-qu'il n'avait rien d'autre à faire, une ébauche de chaque modèle tous les quinze degrés (`MiniatureOrders`) : aussi vite qu'elle
-tourne, chaque véhicule trouve une image proche de ce qu'on doit voir. Une image nette qui convient à peu près reste préférée à une
-ébauche. En quittant les rues, les modèles et leurs ébauches rendent leur mémoire.
+Son modèle est allégé pour cette taille (`MapMiniature.file`) : deux fois et demie moins de triangles que sur la fiche pour le
+tram, cinq fois moins pour les autres, sans différence visible. Une image n'est peinte que si ce qu'on doit voir change. Sur
+iPhone, sa toile suit la carte à chaque image d'écran (`MiniatureStage`) ; Android donne ses images à MapLibre, trente fois par
+seconde au plus (`FollowedVehicle`).
 
 ### Mascotte
 
