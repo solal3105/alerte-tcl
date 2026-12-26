@@ -70,12 +70,12 @@ class MiniatureOrdersTest {
         val first = List(2) { paintNext() }
         assertEquals(setOf(picture(10), picture(20)), first.toSet())
         val ahead = generateSequence { paintNext() }.toList()
-        assertEquals((0 until 360 step 30).toList(), ahead.map { it.direction })
-        assertTrue(ahead.all { it.pixels < 300 }, "des ébauches")
+        assertEquals((0 until 360 step 15).toList(), ahead.map { it.direction })
+        assertTrue(ahead.all { it.isRough && it.pixels < 300 }, "des ébauches")
         show(40)
         assertEquals(listOf(picture(40)), generateSequence { paintNext() }.toList(), "le tour n'est fait qu'une fois")
         show(40, model = VehicleModel.TRAM)
-        assertEquals(13, generateSequence { paintNext() }.count(), "un autre modèle a le sien")
+        assertEquals(1 + ahead.size, generateSequence { paintNext() }.count(), "un autre modèle a le sien")
     }
 
     @Test
@@ -83,16 +83,27 @@ class MiniatureOrdersTest {
         show(0)
         while (paintNext() != null) Unit
         val rough = show(100, shown = picture(0))
-        assertEquals(90, rough?.direction)
+        assertEquals(105, rough?.direction)
         assertEquals(rough, show(100), "un véhicule qui arrive n'attend pas non plus")
         assertEquals(picture(100), paintNext())
         assertEquals(picture(100), show(100, shown = rough))
     }
 
     @Test
+    fun aSharpPictureIsKeptAsLongAsItIsCloseEnough() {
+        show(0)
+        while (paintNext() != null) Unit
+        assertEquals(picture(0), show(8, shown = picture(0)), "à peine tourné, il reste net")
+        val rough = show(15, shown = picture(0))
+        assertEquals(15, rough?.direction)
+        assertEquals(rough, show(24, shown = rough), "entre deux ébauches, il n'hésite pas")
+        assertEquals(30, show(25, shown = rough)?.direction)
+    }
+
+    @Test
     fun whileTheMapTurnsTheRoughOneIsPaintedFirst() {
         assertEquals(picture(0), show(100, shown = picture(0)))
-        assertEquals(90, paintNext()?.direction)
+        assertEquals(105, paintNext()?.direction)
         assertEquals(picture(100), paintNext())
     }
 
@@ -120,6 +131,6 @@ class MiniatureOrdersTest {
             pass(heading = 3.0 * frame)
             if (frame % 6 == 0) paintNext()
         }
-        assertTrue(worst < 25, "$worst")
+        assertTrue(worst < 21, "$worst")
     }
 }

@@ -1,5 +1,6 @@
 package com.alertetcl.shared.geo
 
+import com.alertetcl.shared.vehicle3d.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -40,7 +41,7 @@ class StreetRoutes(traces: List<List<LatLng>>) {
         val gap = from.gap + to.gap
 
         /** Le véhicule est tourné à l'envers du tracé : c'est sans doute celui de l'autre côté de la rue. */
-        val isAgainst = if (heading == 0.0) to.along < from.along else abs((track.bearing(to.along) - heading + 540) % 360 - 180) > OPPOSED
+        val isAgainst = if (heading == 0.0) to.along < from.along else abs(turn(heading, track.bearing(to.along))) > OPPOSED
 
         /** [start] peut être un peu à côté de la rue : on la rejoint en route. */
         fun ride(start: Flat) = StreetRide(track, from.along, to.along, start - track.at(from.along), if (isAgainst) 180.0 else 0.0)
@@ -106,8 +107,7 @@ class StreetRide internal constructor(
 
     /** Où il est, [elapsed] secondes après son départ, et vers où il est tourné. */
     fun at(elapsed: Double): Place {
-        val share = (elapsed / duration).coerceIn(0.0, 1.0)
-        val done = share * share * (3 - 2 * share)
+        val done = smoothstep(0.0, duration, elapsed)
         val along = from + (to - from) * done
         return Place((street.at(along) + beside * (1 - done)).toLatLng(), (street.bearing(along) + turn + 360) % 360)
     }
@@ -115,13 +115,28 @@ class StreetRide internal constructor(
     /** @param bearing son cap, en degrés depuis le nord. */
     class Place(val position: LatLng, val bearing: Double)
 
-    private companion object {
+    companion object {
         /** Son allure, en mètres par seconde. */
-        const val PACE = 14.0
-        const val SHORTEST = 2.0
-        const val LONGEST = 12.0
+        private const val PACE = 14.0
+        private const val SHORTEST = 2.0
+        private const val LONGEST = 12.0
+
+        /** Le temps qu'il met à se retourner quand sa nouvelle position le donne dans l'autre sens, en secondes. */
+        const val TURN = 0.8
+
+        /**
+         * Le cap d'un véhicule [elapsed] secondes après avoir reçu sa nouvelle position : il était tourné vers [from] et va vers [to]. Il
+         * se retourne vite, un vrai ne pivote pas sur place. Un cap de 0 n'est pas connu : il ne s'en approche pas peu à peu.
+         */
+        fun bearing(from: Double, to: Double, elapsed: Double): Double {
+            if (from == 0.0 || to == 0.0 || elapsed >= TURN) return to
+            return (from + turn(from, to) * smoothstep(0.0, TURN, elapsed)).mod(360.0)
+        }
     }
 }
+
+/** De combien se tourner pour aller d'un cap à un autre au plus court, en degrés dans le sens des aiguilles d'une montre. */
+internal fun turn(from: Double, to: Double): Double = (to - from + 540).mod(360.0) - 180
 
 /** Un point de la carte à plat autour de Lyon, en mètres vers l'est et vers le nord. */
 internal class Flat(val x: Double, val y: Double) {

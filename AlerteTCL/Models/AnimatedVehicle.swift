@@ -80,22 +80,27 @@ final class AnimatedVehicle: Identifiable {
 
     /// Où il est à cet instant, et vers où il va.
     func place(at time: CFTimeInterval) -> (coordinate: CLLocationCoordinate2D, bearing: Double) {
-        if let ride {
-            let place = ride.at(elapsed: time - startTime)
-            return (place.position.clCoordinate, place.bearing)
+        let elapsed = time - startTime
+        var place = ride.map { ride in
+            let place = ride.at(elapsed: elapsed)
+            return (coordinate: place.position.clCoordinate, bearing: place.bearing)
+        } ?? slidingPlace(at: time)
+        if elapsed < StreetRide.companion.TURN {
+            place.bearing = StreetRide.companion.bearing(from: sourceBearing, to: place.bearing, elapsed: elapsed)
         }
+        return place
+    }
+
+    // MARK: - Private
+
+    private func slidingPlace(at time: CFTimeInterval) -> (coordinate: CLLocationCoordinate2D, bearing: Double) {
         let t = easedProgress(at: time)
         let coordinate = CLLocationCoordinate2D(
             latitude:  sourceCoordinate.latitude  + (targetCoordinate.latitude  - sourceCoordinate.latitude)  * t,
             longitude: sourceCoordinate.longitude + (targetCoordinate.longitude - sourceCoordinate.longitude) * t
         )
-        var diff = targetBearing - sourceBearing
-        if diff > 180  { diff -= 360 }
-        if diff < -180 { diff += 360 }
-        return (coordinate, sourceBearing + diff * t)
+        return (coordinate, targetBearing)
     }
-
-    // MARK: - Private
 
     private func easedProgress(at time: CFTimeInterval) -> Double {
         guard duration > 0, startTime > 0 else { return 1.0 }

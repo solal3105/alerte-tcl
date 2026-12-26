@@ -12,11 +12,14 @@ import com.alertetcl.shared.design.MiniatureView
  * faire attendre l'interface. Elle les déplace ensuite comme n'importe quel repère. Parité iOS MiniatureStore.
  */
 internal class MiniatureStore {
-    /** Les images déjà peintes, jusqu'à une soixantaine de mégaoctets. */
+    /** Les images déjà peintes, jusqu'à une soixantaine de mégaoctets : les dernières chassent les autres. */
     private val images = object : LruCache<MiniaturePicture, Bitmap>(60_000_000) {
         override fun sizeOf(key: MiniaturePicture, value: Bitmap) = value.byteCount
     }
-    private var orders = MiniatureOrders { images[it] != null }
+
+    /** Les ébauches restent toutes : quand la carte tourne vite, les images qui défilent les chasseraient juste avant qu'elles servent. */
+    private val roughOnes = HashMap<MiniaturePicture, Bitmap>()
+    private var orders = MiniatureOrders { image(it) != null }
     private var painter: StillPainter? = null
 
     /** Quand la carte montrait les rues pour la dernière fois, en secondes ; nul si les modèles ont rendu leur mémoire. */
@@ -36,7 +39,7 @@ internal class MiniatureStore {
     fun choose(picture: MiniaturePicture, view: MiniatureView, shown: MiniaturePicture?): MiniaturePicture? = orders.choose(view, picture, shown)
 
     /** Cette image, une fois peinte. */
-    fun image(picture: MiniaturePicture): Bitmap? = images[picture]
+    fun image(picture: MiniaturePicture): Bitmap? = if (picture.isRough) roughOnes[picture] else images[picture]
 
     private fun paint() {
         val orders = orders
@@ -44,7 +47,7 @@ internal class MiniatureStore {
             val picture = orders.next() ?: return
             val painter = painter ?: StillPainter().also { painter = it }
             painter.paint(picture.model, { vehicle, renderer -> renderer.picture(vehicle.miniature(picture), picture.pixels, picture.pixels) }) { image ->
-                if (image != null) images.put(picture, image)
+                if (image != null) if (picture.isRough) roughOnes[picture] = image else images.put(picture, image)
                 orders.finish(picture, isPainted = image != null)
                 paint()
             }
@@ -64,6 +67,7 @@ internal class MiniatureStore {
     fun rest() {
         lastNeeded = null
         orders = orders.afresh()
+        roughOnes.clear()
         painter?.close()
         painter = null
     }

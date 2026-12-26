@@ -40,16 +40,19 @@ class AnimatedVehicle(initial: Vehicle, now: Double) {
     /** Où il est à cet instant, et vers où il est tourné (0 si on ne le sait pas). */
     fun placeAt(now: Double): StreetRide.Place {
         val elapsed = now - startedAt
-        ride?.let { return it.at(elapsed) }
+        val place = ride?.at(elapsed) ?: slidingAt(elapsed)
+        return StreetRide.Place(place.position, StreetRide.bearing(source.bearing, place.bearing, elapsed))
+    }
+
+    private fun slidingAt(elapsed: Double): StreetRide.Place {
         if (elapsed >= SLIDE) return target
         val t = easeOutQuad(elapsed / SLIDE)
-        val turn = (target.bearing - source.bearing + 540).mod(360.0) - 180
         return StreetRide.Place(
             LatLng(
                 source.position.latitude + (target.position.latitude - source.position.latitude) * t,
                 source.position.longitude + (target.position.longitude - source.position.longitude) * t
             ),
-            (source.bearing + turn * t).mod(360.0)
+            target.bearing
         )
     }
 

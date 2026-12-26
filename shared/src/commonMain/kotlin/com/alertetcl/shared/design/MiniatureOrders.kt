@@ -19,24 +19,27 @@ class MiniatureOrders(private val isPainted: (MiniaturePicture) -> Boolean) {
     fun renew() = wanted.clear()
 
     /**
-     * Ce que montre un véhicule qui voudrait [picture] : elle-même, ou en attendant qu'elle soit peinte la plus proche de [view] entre
+     * Ce que montre un véhicule qui voudrait [picture] : elle-même, ou en attendant qu'elle soit peinte la meilleure des deux entre
      * son ébauche et celle qu'il montre déjà ([shown]) ; rien s'il n'y a ni l'une ni l'autre.
      */
     fun choose(view: MiniatureView, picture: MiniaturePicture, shown: MiniaturePicture?): MiniaturePicture? {
         surround(picture)
         if (picture == shown || isPainted(picture)) return picture
-        val gap = shown?.let(view::gap) ?: NOTHING_SHOWN
+        val flaw = shown?.let { flaw(it, view) } ?: NOTHING_SHOWN
         val rough = picture.rough
-        val isRoughCloser = view.gap(rough) < gap - MARGIN
-        if (isRoughCloser && isPainted(rough)) {
-            ask(picture, view.gap(rough))
+        val isRoughBetter = flaw(rough, view) < flaw - MARGIN
+        if (isRoughBetter && isPainted(rough)) {
+            ask(picture, flaw(rough, view))
             return rough
         }
-        ask(picture, gap)
+        ask(picture, flaw)
         // Pendant que la carte tourne, l'ébauche d'abord : elle servira plus longtemps, et à tous ceux du même modèle
-        if (isRoughCloser && shown != null) ask(rough, gap + 1)
+        if (isRoughBetter && shown != null) ask(rough, flaw + 1)
         return shown
     }
+
+    /** Ce qu'on reproche à une image, en degrés : de se tromper de vue, et d'être floue. */
+    private fun flaw(picture: MiniaturePicture, view: MiniatureView): Double = view.gap(picture) + if (picture.isRough) BLUR else 0.0
 
     /** La prochaine à peindre ; rien si tout l'est, ou si le peintre a déjà de quoi faire. */
     fun next(): MiniaturePicture? {
@@ -57,8 +60,8 @@ class MiniatureOrders(private val isPainted: (MiniaturePicture) -> Boolean) {
     /** Le peintre s'arrête : ce qu'il n'a pas rendu ne viendra plus, tout est à redemander. */
     fun afresh() = MiniatureOrders(isPainted)
 
-    private fun ask(picture: MiniaturePicture, gap: Double) {
-        if (picture !in started && picture !in impossible) wanted[picture] = maxOf(gap, wanted[picture] ?: 0.0)
+    private fun ask(picture: MiniaturePicture, flaw: Double) {
+        if (picture !in started && picture !in impossible) wanted[picture] = maxOf(flaw, wanted[picture] ?: 0.0)
     }
 
     private fun surround(picture: MiniaturePicture) {
@@ -70,7 +73,10 @@ class MiniatureOrders(private val isPainted: (MiniaturePicture) -> Boolean) {
         const val AT_ONCE = 2
         const val NOTHING_SHOWN = 360.0
 
-        /** De combien de degrés une ébauche doit être plus proche pour prendre la place d'une image. */
-        const val MARGIN = 5.0
+        /** Une image nette reste préférée à une ébauche qui montre le véhicule un peu mieux tourné. */
+        const val BLUR = 5.0
+
+        /** De combien une image doit être meilleure pour prendre la place de celle qu'il montre : il n'hésite pas entre deux. */
+        const val MARGIN = 3.0
     }
 }

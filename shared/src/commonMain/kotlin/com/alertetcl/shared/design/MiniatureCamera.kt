@@ -1,5 +1,6 @@
 package com.alertetcl.shared.design
 
+import com.alertetcl.shared.geo.turn
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.vehicle3d.RADIANS
 import com.alertetcl.shared.vehicle3d.StageLight
@@ -104,8 +105,8 @@ class MiniatureView internal constructor(
     fun gap(picture: MiniaturePicture): Double =
         max(abs(turn(picture)), abs(elevation.coerceIn(LOWEST.toDouble(), HIGHEST.toDouble()) - picture.elevation))
 
-    /** De combien il a tourné depuis cette image, en degrés, dans le sens des aiguilles d'une montre. */
-    private fun turn(picture: MiniaturePicture): Double = (direction - picture.direction + 180).mod(360.0) - 180
+    /** De combien il a tourné depuis cette image, en degrés. */
+    private fun turn(picture: MiniaturePicture): Double = turn(from = picture.direction.toDouble(), to = direction)
 
     /**
      * Ce qui redresse [picture] pour qu'elle montre exactement cette vue : ses trois longueurs y tombent là où on les voit, au plus
@@ -170,15 +171,19 @@ class MiniatureView internal constructor(
     }
 }
 
-/** Une miniature à peindre : [model] tourné vers [direction] et vu de [elevation], en degrés, sur [pixels] points de côté. */
-data class MiniaturePicture(val model: VehicleModel, val light: StageLight, val pixels: Int, val direction: Int, val elevation: Int) {
-    /**
-     * Son ébauche, à montrer en attendant : plus petite, et de la vue la plus proche parmi celles du tour du véhicule ([around]).
-     */
+/**
+ * Une miniature à peindre : [model] tourné vers [direction] et vu de [elevation], en degrés, sur [pixels] points de côté.
+ *
+ * @param isRough vrai pour une ébauche, à montrer en attendant mieux : petite, elle se garde sans peser.
+ */
+data class MiniaturePicture(
+    val model: VehicleModel, val light: StageLight, val pixels: Int, val direction: Int, val elevation: Int, val isRough: Boolean = false,
+) {
+    /** L'ébauche la plus proche de cette vue, parmi celles qui font le tour du véhicule ([around]). */
     internal val rough: MiniaturePicture
         get() = copy(
             pixels = ROUGH_PIXELS, direction = ((direction.toDouble() / ROUGH_STEP).roundToInt() * ROUGH_STEP).mod(360),
-            elevation = if (elevation < (LOW + HIGH) / 2) LOW else HIGH
+            elevation = if (elevation < (LOW + HIGH) / 2) LOW else HIGH, isRough = true
         )
 
     /** Les ébauches qui font le tour du véhicule : avec elles, il n'est jamais loin d'une image, aussi vite que la carte tourne. */
@@ -186,7 +191,7 @@ data class MiniaturePicture(val model: VehicleModel, val light: StageLight, val 
 
     private companion object {
         const val ROUGH_PIXELS = 200
-        const val ROUGH_STEP = 30
+        const val ROUGH_STEP = 15
 
         /** Carte inclinée, et carte à plat. */
         const val LOW = 25

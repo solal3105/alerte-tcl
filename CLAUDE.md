@@ -286,11 +286,13 @@ netteté : `MapMiniature` (testé). Carte inclinée ou tournée (demande de Sola
 calcule la vue de chaque véhicule d'après sa place à l'écran, l'image à montrer, ce qui la redresse (`stretch` ; Android, où
 MapLibre ne déforme pas une image, n'en garde que `turn` et `scale`), sa taille et la place de son numéro ; `MiniatureOrders`
 (testé) dit laquelle montrer et laquelle peindre d'abord. Une image trop loin de la vue voulue deviendrait une lame une fois
-redressée : douze ébauches font le tour de chaque modèle, peintes d'avance, et `stretch` s'arrête à 25 degrés.
+redressée : des ébauches, une tous les quinze degrés, font le tour de chaque modèle, peintes d'avance et gardées tant que la carte
+montre les rues, et `stretch` s'arrête à 25 degrés.
 L'iPhone les met à jour à chaque image du geste (`mapViewDidChangeVisibleRegion`), Android trente fois par seconde ; la rotation
 reste désactivée sur Android. Trajets par les rues : `StreetRoutes` (testé),
 préparés hors de l'interface pour les seules lignes à l'écran ; `AnimatedVehicle` les suit d'une position reçue à la
-suivante, jamais plus loin. Vues : `VehicleAnnotationView` (`MapAnnotations.swift`, le `VehicleLook` d'un véhicule) et
+suivante, jamais plus loin, et un véhicule que TCL donne soudain dans l'autre sens se retourne en moins d'une seconde
+(`StreetRide.bearing`). Vues : `VehicleAnnotationView` (`MapAnnotations.swift`, le `VehicleLook` d'un véhicule) et
 `VehicleMiniatures.kt`, qui ajoute aux véhicules de la carte ce que lisent les couches MapLibre. Règles dans `DESIGN.md`
 (« Sur la carte »).
 

@@ -64,6 +64,28 @@ class AnimatedVehicleTest {
     }
 
     @Test
+    fun itTurnsAroundQuickly() {
+        val street = StreetRoutes(listOf(listOf(place(-200.0, 0.0), place(200.0, 0.0))))
+        for (streets in listOf(null, street)) {
+            val vehicle = AnimatedVehicle(bus(0.0, bearing = 80.0), now = 0.0)
+            vehicle.updateWith(bus(-30.0, bearing = 270.0), streets, now = 10.0)
+            assertEquals(80.0, vehicle.placeAt(10.0).bearing, 0.01, "il ne saute pas")
+            val bearings = (0..8).map { vehicle.placeAt(10 + it / 10.0).bearing }
+            assertTrue(bearings.zipWithNext().all { (before, after) -> after < before || after > 270 }, "au plus court : $bearings")
+            assertEquals(270.0, vehicle.placeAt(11.0).bearing, 0.01)
+        }
+    }
+
+    @Test
+    fun aHeadingItDoesNotKnowIsNotReachedStepByStep() {
+        val vehicle = AnimatedVehicle(bus(0.0, bearing = 0.0), now = 0.0)
+        vehicle.updateWith(bus(30.0, bearing = 200.0), streets = null, now = 10.0)
+        assertEquals(200.0, vehicle.placeAt(10.0).bearing)
+        vehicle.updateWith(bus(60.0, bearing = 0.0), streets = null, now = 20.0)
+        assertEquals(0.0, vehicle.placeAt(20.0).bearing)
+    }
+
+    @Test
     fun itStaysAWhileWithoutNews() {
         val vehicle = AnimatedVehicle(bus(0.0), now = 0.0)
         vehicle.updateWith(bus(40.0), streets = null, now = 10.0)

@@ -9,18 +9,16 @@ typealias Miniature = (image: CGImage, picture: MiniaturePicture)
 /// MiniatureStore.
 @MainActor
 final class MiniatureStore {
-    /// Les images déjà peintes, jusqu'à une soixantaine de mégaoctets.
-    private let images: NSCache<MiniaturePicture, CGImage>
+    private let album: Album
     private var orders: MiniatureOrders
     /// Quand la carte montrait les rues pour la dernière fois ; `nil` si les modèles ont rendu leur mémoire.
     private var lastNeeded: CFTimeInterval?
     private let painter = StillPainter(priority: .userInitiated)
 
     init() {
-        let images = NSCache<MiniaturePicture, CGImage>()
-        images.totalCostLimit = 60_000_000
-        self.images = images
-        orders = MiniatureOrders { KotlinBoolean(bool: images.object(forKey: $0) != nil) }
+        let album = Album()
+        self.album = album
+        orders = MiniatureOrders { KotlinBoolean(bool: album[$0] != nil) }
     }
 
     /// Un passage de la carte sur ses véhicules : `show` demande leurs images, puis celles qui manquent se peignent.
@@ -34,7 +32,7 @@ final class MiniatureStore {
     /// bonne ; `nil` s'il n'y en a aucune.
     func miniature(_ picture: MiniaturePicture, for view: MiniatureView, shown: Miniature?) -> Miniature? {
         guard let chosen = orders.choose(view: view, picture: picture, shown: shown?.picture), chosen != shown?.picture,
-              let image = images.object(forKey: chosen) else { return shown }
+              let image = album[chosen] else { return shown }
         return (image, chosen)
     }
 
@@ -48,7 +46,7 @@ final class MiniatureStore {
                 try renderer.picture(vehicle.miniature(picture: picture), width: side, height: side)
             } onPainted: { [weak self] image in
                 guard let self else { return }
-                if let image { images.setObject(image, forKey: picture, cost: image.bytesPerRow * image.height) }
+                album[picture] = image
                 orders.finish(picture: picture, isPainted: image != nil)
                 paint()
             }
@@ -69,6 +67,27 @@ final class MiniatureStore {
     func rest() {
         lastNeeded = nil
         orders = orders.afresh()
+        album.forgetRoughOnes()
         painter.rest()
     }
+}
+
+/// Les images déjà peintes.
+private final class Album {
+    /// Jusqu'à une soixantaine de mégaoctets : les dernières chassent les autres.
+    private let exact = NSCache<MiniaturePicture, CGImage>()
+    /// Les ébauches restent toutes : quand la carte tourne vite, les images qui défilent les chasseraient juste avant qu'elles servent.
+    private var rough: [MiniaturePicture: CGImage] = [:]
+
+    init() { exact.totalCostLimit = 60_000_000 }
+
+    subscript(picture: MiniaturePicture) -> CGImage? {
+        get { picture.isRough ? rough[picture] : exact.object(forKey: picture) }
+        set {
+            guard let newValue else { return }
+            if picture.isRough { rough[picture] = newValue } else { exact.setObject(newValue, forKey: picture, cost: newValue.bytesPerRow * newValue.height) }
+        }
+    }
+
+    func forgetRoughOnes() { rough.removeAll() }
 }
