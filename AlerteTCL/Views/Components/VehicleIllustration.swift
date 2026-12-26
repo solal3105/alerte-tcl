@@ -8,13 +8,16 @@ import Shared
 struct VehicleIllustration: View {
     let model: VehicleModel
     let place: VehicleDrawing.Place
+    /// Sa ligne est perturbée et il en a l'air embêté. Dessiné pour la page d'une ligne seulement.
+    var isWorried = false
 
     var body: some View {
         let scale = CGFloat(place.scale)
+        let version = isWorried ? "-embete" : place.isLarge ? "-grand" : ""
         Color.clear
             .frame(width: CGFloat(place.width), height: CGFloat(place.height))
             .overlay(alignment: .bottom) {
-                Image("Vehicules/\(model.key)\(place.isLarge ? "-grand" : "")")
+                Image("Vehicules/\(model.key)\(version)")
                     .resizable()
                     .interpolation(.high)
                     .frame(width: VehicleDrawing.shared.WIDTH * scale, height: VehicleDrawing.shared.HEIGHT * scale)

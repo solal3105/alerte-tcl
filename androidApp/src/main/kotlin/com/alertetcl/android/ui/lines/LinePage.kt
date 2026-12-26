@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.alertetcl.android.notifications.rememberNotificationRequest
 import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.cuts.CutLineBlock
@@ -102,7 +103,8 @@ internal fun LinePage(
     if (DemoShowcase.current == "alertes-options") LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); showOptions = true }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
+        // En haut, la place du signe, qui dépasse du badge
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // En-tête : le badge avec son signe, le nom, les terminus et la cloche.
@@ -123,22 +125,19 @@ internal fun LinePage(
                 onUnfollow = { following.unfollow(line) }
             )
         }
-        if (blocks.none { it.phase == NetworkCuts.Phase.NOW }) {
-            // Le véhicule de la ligne n'apparaît que lorsqu'elle circule : jamais à côté d'une perturbation.
-            val quiet = state.sign == null || state.sign == NetworkCuts.Sign.LATER
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp).openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        val current = blocks.firstOrNull { it.phase == NetworkCuts.Phase.NOW }
+        if (current == null) {
+            LineNews(
+                line, isDisrupted = !state.runsNormally,
+                Modifier.padding(horizontal = 16.dp).openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp)
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LineStatusTitle(state.sign, state.status)
                     Text(
                         LinesHub.calmText(state), fontSize = 16.sp,
-                        color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                        color = if (state.runsNormally) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                     )
                 }
-                if (quiet) VehicleIllustration(VehicleModel.ofLine(line), VehicleDrawing.Place.LINE_PAGE)
             }
         }
         blocks.forEach { block ->
@@ -146,7 +145,7 @@ internal fun LinePage(
             val showOnMap = if (block.phase != NetworkCuts.Phase.NOW && NetworkCuts.previewCut(block.cut, nowEpoch) != null) {
                 { onShowCut(block.cut) }
             } else null
-            Box(Modifier.padding(horizontal = 16.dp)) { CutLineBlock(block, onShowOnMap = showOnMap) }
+            Box(Modifier.padding(horizontal = 16.dp)) { CutLineBlock(block, hasVehicle = block === current, onShowOnMap = showOnMap) }
         }
         lineAlerts.ongoing.forEach { TCLAlertCard(it, isUpcoming = false, nowEpoch = nowEpoch) }
         if (summary != null && summary.directions.isNotEmpty()) {
@@ -218,6 +217,16 @@ private fun FollowButton(followed: Boolean, onFollow: () -> Unit, onChoose: () -
 }
 
 // ── Briques ──────────────────────────────────────────────────────────────
+
+/** Ce qui se passe sur une ligne et, à côté, son véhicule : content quand elle circule, embêté quand elle est perturbée. */
+@Composable
+internal fun LineNews(line: String, isDisrupted: Boolean, modifier: Modifier = Modifier, text: @Composable () -> Unit) {
+    PictureAndText(
+        modifier, isPictureLast = true,
+        picture = { VehicleIllustration(VehicleModel.ofLine(line), VehicleDrawing.Place.LINE_PAGE, isWorried = isDisrupted) },
+        text = text
+    )
+}
 
 /** Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la carte et le mot, en couleur. */
 @Composable

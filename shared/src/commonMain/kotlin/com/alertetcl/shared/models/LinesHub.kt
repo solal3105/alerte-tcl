@@ -24,7 +24,10 @@ object LinesHub {
         val status: String,
         /** Phrase de « Mes lignes » : « Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus. » */
         val text: String
-    )
+    ) {
+        /** Rien ne la perturbe en ce moment ; elle peut l'être plus tard dans la journée. */
+        val runsNormally: Boolean get() = sign == null || sign == NetworkCuts.Sign.LATER
+    }
 
     /**
      * État de la ligne [line] : sa coupure en cours la plus grave, sinon une alerte TCL en cours que la lecture

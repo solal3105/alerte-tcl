@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.lines.ExpandableMessage
+import com.alertetcl.android.ui.lines.LineNews
 import com.alertetcl.android.ui.lines.LineSignRow
 import com.alertetcl.android.ui.lines.LineStatusTitle
 import com.alertetcl.android.ui.lines.LinesGroup
@@ -76,39 +78,50 @@ internal fun CutNoticeRow(stopCut: NetworkCuts.StopCut, nowEpoch: Long) {
 /**
  * Bloc d'une coupure sur la page d'une ligne : son état, ce qui ne circule pas et quand, où sur un petit
  * schéma, et le message de TCL.
+ *
+ * @param hasVehicle le véhicule de la ligne est à côté : la première des coupures en cours.
  */
 @Composable
-internal fun CutLineBlock(block: NetworkCuts.LineBlock, onShowOnMap: (() -> Unit)?) {
-    Surface(shape = RoundedCornerShape(20.dp), color = linesCardColor, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LineStatusTitle(block.sign, block.status ?: "Coupure annoncée")
-            Text(block.headline, fontSize = 16.sp)
-            block.detail?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            block.note?.let { note ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(14.dp).padding(top = 2.dp))
-                    Text(note, fontSize = 13.sp, color = Tokens.warning)
-                }
-            }
-            if (block.diagram.isNotEmpty()) {
-                Box(Modifier.padding(top = 8.dp)) { CutDiagram(block.diagram, block.cut.ligne, block.phase == NetworkCuts.Phase.NOW) }
-            }
-            if (block.cut.message.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(linesFillColor).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text("Message de TCL", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ExpandableMessage(block.cut.message)
-                }
-            }
-            if (onShowOnMap != null) {
-                FilledTonalButton(onClick = onShowOnMap, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
-                    Icon(Icons.Filled.Map, null, modifier = Modifier.size(18.dp))
-                    Text("Voir sur la carte", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-                }
+internal fun CutLineBlock(block: NetworkCuts.LineBlock, hasVehicle: Boolean, onShowOnMap: (() -> Unit)?) {
+    Column(
+        modifier = Modifier.openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (hasVehicle) LineNews(block.cut.ligne, isDisrupted = true) { CutNews(block) } else CutNews(block)
+        block.note?.let { note ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(14.dp).padding(top = 2.dp))
+                Text(note, fontSize = 13.sp, color = Tokens.warning)
             }
         }
+        if (block.diagram.isNotEmpty()) {
+            Box(Modifier.padding(top = 8.dp)) { CutDiagram(block.diagram, block.cut.ligne, block.phase == NetworkCuts.Phase.NOW) }
+        }
+        if (block.cut.message.isNotEmpty()) {
+            Column(
+                modifier = Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(linesFillColor).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text("Message de TCL", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ExpandableMessage(block.cut.message)
+            }
+        }
+        if (onShowOnMap != null) {
+            FilledTonalButton(onClick = onShowOnMap, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) {
+                Icon(Icons.Filled.Map, null, modifier = Modifier.size(18.dp))
+                Text("Voir sur la carte", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+/** L'état de la ligne, ce qui ne circule pas et jusqu'à quand. */
+@Composable
+private fun CutNews(block: NetworkCuts.LineBlock) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LineStatusTitle(block.sign, block.status ?: "Coupure annoncée")
+        Text(block.headline, fontSize = 16.sp)
+        block.detail?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

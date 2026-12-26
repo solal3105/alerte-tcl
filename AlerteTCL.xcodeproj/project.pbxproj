@@ -106,6 +106,7 @@
 		D3D1448ACB3E700503F82277 /* NothingFound.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0448ACB3E700503F82277 /* NothingFound.swift */; };
 		D3D1EAC2FFD4FE66079C4E77 /* StillPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0EAC2FFD4FE66079C4E77 /* StillPainter.swift */; };
 		D3D17F350DCA9C6B8D1FB706 /* IntroPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D07F350DCA9C6B8D1FB706 /* IntroPictures.swift */; };
+		D3D17E3B5D0DA5804225F5D0 /* PictureAndText.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D07E3B5D0DA5804225F5D0 /* PictureAndText.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -247,6 +248,7 @@
 		D3D0448ACB3E700503F82277 /* NothingFound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NothingFound.swift; sourceTree = "<group>"; };
 		D3D0EAC2FFD4FE66079C4E77 /* StillPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StillPainter.swift; sourceTree = "<group>"; };
 		D3D07F350DCA9C6B8D1FB706 /* IntroPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntroPictures.swift; sourceTree = "<group>"; };
+		D3D07E3B5D0DA5804225F5D0 /* PictureAndText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureAndText.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -427,6 +429,7 @@
 				D3D054E413B47CC29AEBE62B /* FilmView.swift */,
 				D3D0448ACB3E700503F82277 /* NothingFound.swift */,
 				D3D0EAC2FFD4FE66079C4E77 /* StillPainter.swift */,
+				D3D07E3B5D0DA5804225F5D0 /* PictureAndText.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -700,6 +703,7 @@
 				D3D1448ACB3E700503F82277 /* NothingFound.swift in Sources */,
 				D3D1EAC2FFD4FE66079C4E77 /* StillPainter.swift in Sources */,
 				D3D17F350DCA9C6B8D1FB706 /* IntroPictures.swift in Sources */,
+				D3D17E3B5D0DA5804225F5D0 /* PictureAndText.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

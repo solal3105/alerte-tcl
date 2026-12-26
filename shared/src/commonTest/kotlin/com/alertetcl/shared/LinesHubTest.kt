@@ -76,6 +76,8 @@ class LinesHubTest {
         assertNull(t1.sign)
         assertEquals("Circule normalement.", t1.text)
         assertEquals(mapOf("C" to NetworkCuts.Sign.STOPPED, "D" to NetworkCuts.Sign.LATER, "C13" to NetworkCuts.Sign.DISRUPTED), LinesHub.signs(file, alerts, now))
+        // Le véhicule de la page d'une ligne : embêté sur le C et le C13, pas sur le D, qui ne sera coupé que ce soir
+        assertEquals(listOf(false, true, false, true), listOf(c, d, c13, t1).map { it.runsNormally })
     }
 
     @Test

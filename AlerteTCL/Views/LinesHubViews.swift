@@ -148,7 +148,6 @@ struct LinesHubView: View {
     /// Hauteur de la feuille : la recherche la déploie, pour garder la place des résultats au-dessus du clavier.
     @Binding var detent: PresentationDetent
     @EnvironmentObject private var viewModel: AlertViewModel
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var query = ""
     @State private var searching = false
     @State private var editing = false
@@ -202,10 +201,10 @@ struct LinesHubView: View {
             }
         }
         if followed.isEmpty {
-            // La mascotte montre à quoi sert la cloche ; un très grand texte prend toute la largeur
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(spacing: 14))
-            layout {
+            // La mascotte montre à quoi sert la cloche
+            PictureAndText {
                 FilmView(film: .bell)
+            } text: {
                 Text("Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

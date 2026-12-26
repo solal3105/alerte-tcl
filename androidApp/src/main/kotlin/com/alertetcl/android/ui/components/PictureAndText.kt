@@ -10,9 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
-/** Une image et, à côté, ce qui se lit. Avec un très grand texte, l'image passe au-dessus et lui laisse toute la largeur. */
+/**
+ * Une image et, à côté, ce qui se lit. Avec un très grand texte, l'image passe au-dessus et lui laisse toute la largeur
+ * (parité iOS PictureAndText).
+ *
+ * @param isPictureLast l'image est à droite du texte.
+ */
 @Composable
-fun PictureAndText(modifier: Modifier = Modifier, picture: @Composable () -> Unit, text: @Composable () -> Unit) {
+fun PictureAndText(modifier: Modifier = Modifier, isPictureLast: Boolean = false, picture: @Composable () -> Unit, text: @Composable () -> Unit) {
     if (LocalDensity.current.fontScale >= 1.5f) {
         Column(modifier, Arrangement.spacedBy(14.dp)) {
             picture()
@@ -20,8 +25,9 @@ fun PictureAndText(modifier: Modifier = Modifier, picture: @Composable () -> Uni
         }
     } else {
         Row(modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            picture()
+            if (!isPictureLast) picture()
             Box(Modifier.weight(1f)) { text() }
+            if (isPictureLast) picture()
         }
     }
 }
