@@ -21,6 +21,8 @@ struct LiveMapView: View {
     @State private var showLines = false
     @State private var linesPath: [LinesRoute] = []
     @State private var linesDetent: PresentationDetent = .medium
+    /// Arrêt trouvé par la recherche de cette feuille : sa fiche s'ouvre une fois la feuille fermée.
+    @State private var foundStop: MergedStop?
     @State private var showDataSourceErrors = false
     @State private var hasStartedLoading = false
     /// Vrai pendant que l'onglet Transport est affiché : caché, il n'anime plus les véhicules et n'en
@@ -107,7 +109,7 @@ struct LiveMapView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showLines) {
+        .sheet(isPresented: $showLines, onDismiss: openFoundStop) {
             LinesStack(path: $linesPath) {
                 LinesHubView(stops: stopsViewModel.searchStops, onStop: openStopFromSearch, detent: $linesDetent)
             }
@@ -281,15 +283,19 @@ struct LiveMapView: View {
     /// Un arrêt trouvé par la recherche : la feuille se ferme, la carte le cadre et sa fiche s'ouvre.
     private func openStopFromSearch(_ key: String) {
         guard let stop = stopsViewModel.mergedStops.first(where: { $0.id == key }) else { return }
+        foundStop = stop
         showLines = false
         withAnimation(.easeInOut(duration: 0.8)) {
             mapRegion = region(around: stop)
         }
-        // La fiche de l'arrêt attend que la feuille ait fini de se fermer.
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            selectedMergedStop = stop
-        }
+    }
+
+    /// La fiche attend que la feuille et son clavier aient vraiment disparu : ouverte pendant qu'ils se ferment, iOS arrêtait
+    /// parfois l'application.
+    private func openFoundStop() {
+        guard let foundStop else { return }
+        selectedMergedStop = foundStop
+        self.foundStop = nil
     }
 
     // MARK: - Aperçu d'une coupure annoncée
