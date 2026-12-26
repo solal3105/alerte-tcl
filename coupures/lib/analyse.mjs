@@ -379,8 +379,13 @@ const RE_JOURS_DE_A = new RegExp(`\\b(?:(${EXCEPTE})\\s+)?du (${NOMS_JOURS}) au 
 const RE_SEMAINE = new RegExp(`\\b(?:(${EXCEPTE})\\s+)?(?:le|les|en)\\s+(week-?ends?|semaine)\\b`, "g");
 const JOURS_SEMAINE = { semaine: [1, 2, 3, 4, 5], weekend: [6, 0] };
 const HEURE = "(\\d{1,2})\\s?h\\s?(\\d{2})?";
-const RE_HEURES_ENTRE = new RegExp(`\\b(?:de|entre)\\s+${HEURE}\\s+(?:a|et)\\s+${HEURE}`);
-const RE_HEURE_DEBUT = new RegExp(`\\ba partir de\\s+${HEURE}`);
+// Des plages d'heures, une ou plusieurs par jour : « de 12h à 14h », « entre 21h et 23h », « à partir de
+// 21h jusqu'à 1h », puis seules « à partir de 21h20 » et « jusqu'à 6h du matin » (« La ligne A ne
+// circule pas jusqu'à 6h du matin, puis de 12h à 14h, puis de 20h à 22h »).
+const RE_HEURES_ENTRE = new RegExp(`\\b(?:de|entre|a partir de)\\s+${HEURE}\\s+(?:a|et(?:\\s+jusqu['’]?a)?|jusqu['’]?a)\\s+${HEURE}`, "g");
+const RE_HEURE_DEBUT = new RegExp(`\\ba partir de\\s+${HEURE}`, "g");
+// Une fin « environ » reste celle de la période publiée : dans le doute, la coupure reste.
+const RE_HEURE_FIN = new RegExp(`\\bjusqu['’]?a\\s+${HEURE}(?!\\s*environ)`, "g");
 // Un moment de la journée sans heure : la fenêtre reste approximative.
 const RE_MOMENT_SANS_HEURE = /en soiree|en journee|le (?:matin|soir)|certains soirs/;
 // Une phrase de service normal : « Les 7 et 8 décembre, la ligne circule normalement », « pas de
@@ -466,13 +471,11 @@ export function lireCalendrier(a) {
   });
   // Les heures ne se lisent que dans les phrases qui annoncent la coupure.
   const t = phrases.filter((_, i) => natures[i] === "coupure").join(" ");
-  const entre = t.match(RE_HEURES_ENTRE), aPartir = t.match(RE_HEURE_DEBUT);
-  const heureDebut = entre ? heureLue(entre[1], entre[2]) : aPartir ? heureLue(aPartir[1], aPartir[2]) : null;
-  const heureFin = entre ? heureLue(entre[3], entre[4]) : null;
+  const plages = plagesHoraires(t);
   // TCL cite des jours dont aucun ne tombe dans la période publiée (la T3 « le 9, 10, 25 et 27
   // novembre » publiée pour le 23) : la période fait foi, et l'application signale l'écart.
   const contradiction = citees > 0 && !dates.size;
-  const restreinte = dates.size || jours.size || heureDebut;
+  const restreinte = dates.size || jours.size || plages.length;
   if (!restreinte && !sauf.size && !joursSauf.size) return { fenetres: publiee, precis: false, restreint: false, contradiction };
 
   const cites = [];
@@ -482,18 +485,35 @@ export function lireCalendrier(a) {
   const coupes = cites.filter((j) => !sauf.has(j) && !joursSauf.has(jourDeSemaine(j)));
   // Des exceptions qui ne laissent aucun jour coupé ont été mal comprises : la coupure reste.
   if (!coupes.length && !restreinte) return { fenetres: publiee, precis: false, restreint: false, contradiction };
-  const debutJour = heureDebut ?? a.debut.slice(11, 19);
-  const finJour = heureFin ?? a.fin.slice(11, 19);
+  const heures = (plages.length ? plages : [[null, null]])
+    .map(([d, f]) => [d ?? a.debut.slice(11, 19), f ?? a.fin.slice(11, 19)]);
   const fenetres = [];
   for (const j of coupes.length ? coupes : cites) {
-    const debut = `${j} ${debutJour}`;
-    const fin = `${finJour < "03:00:00" || finJour <= debutJour ? ajouterJours(j, 1) : j} ${finJour}`;
-    const w = { debut: debut > a.debut ? debut : a.debut, fin: fin < a.fin ? fin : a.fin };
-    if (w.debut < w.fin) fenetres.push(w);
+    for (const [debutJour, finJour] of heures) {
+      const debut = `${j} ${debutJour}`;
+      const fin = `${finJour < "03:00:00" || finJour <= debutJour ? ajouterJours(j, 1) : j} ${finJour}`;
+      const w = { debut: debut > a.debut ? debut : a.debut, fin: fin < a.fin ? fin : a.fin };
+      if (w.debut < w.fin) fenetres.push(w);
+    }
   }
+  fenetres.sort((x, y) => x.debut.localeCompare(y.debut));
   // Rien ne tombe dans la période publiée : le texte parle d'autre chose, la période fait foi.
   if (!fenetres.length) return { fenetres: publiee, precis: false, restreint: false, contradiction };
-  return { fenetres, precis: Boolean(heureDebut) || !RE_MOMENT_SANS_HEURE.test(t), restreint: true, contradiction };
+  return { fenetres, precis: plages.length > 0 || !RE_MOMENT_SANS_HEURE.test(t), restreint: true, contradiction };
+}
+
+// Plages d'heures d'une journée coupée, [début, fin], l'un ou l'autre nul quand le texte ne le dit pas
+// (début ou fin de la période publiée). Une plage complète est lue d'abord ; « à partir de 21h » suivi
+// plus loin de « jusqu'à 23h » n'en fait qu'une.
+function plagesHoraires(t) {
+  const plages = [...t.matchAll(RE_HEURES_ENTRE)].map((m) => [heureLue(m[1], m[2]), heureLue(m[3], m[4])]);
+  const reste = t.replace(RE_HEURES_ENTRE, " ");
+  const debuts = [...reste.matchAll(RE_HEURE_DEBUT)], fins = [...reste.matchAll(RE_HEURE_FIN)];
+  const seules = debuts.length === 1 && fins.length === 1 && debuts[0].index < fins[0].index
+    ? [[heureLue(debuts[0][1], debuts[0][2]), heureLue(fins[0][1], fins[0][2])]]
+    : [...debuts.map((m) => [heureLue(m[1], m[2]), null]), ...fins.map((m) => [null, heureLue(m[1], m[2])])];
+  // Le titre répète souvent le texte : une plage citée deux fois n'en fait qu'une.
+  return [...new Map([...plages, ...seules].map((p) => [p.join("|"), p])).values()];
 }
 
 // Arrêts du parcours encore desservis. Un arrêt fermé l'est sous tous ses lieux de même nom :
