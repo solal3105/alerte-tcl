@@ -38,6 +38,7 @@ struct AlerteTCLApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        SharedMemory.shared.cleanWithoutWaiting()
         let steps = Intro.shared.steps(
             seenRevision: Int32(UserDefaults.standard.integer(forKey: Self.introSeenKey)),
             asksPosition: LocationService.shared.authorizationStatus == .notDetermined

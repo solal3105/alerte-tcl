@@ -250,8 +250,9 @@ module partagé garde : des milliers d'arrêts, de lignes ou de stations tiennen
 et ce qui se répète n'est gardé qu'une fois (`StopMergingEngine`, `KeptList`, `LinePath`). Les heures d'une fiche horaire tiennent
 en un seul tableau (`TimetableTrips`) : un grand arrêt en garde près d'un demi-million, et avec un objet par heure sa fiche figeait
 l'écran en s'ouvrant. De même pour les arbres de la prévision Vélo'v (`FlatForest`) et ses marqueurs, gardés en nombres pour les 96
-échéances et faits à la demande (`VelovForecastMarkers`). L'heure de Lyon se lit avec `LYON_TIME` : chercher le fuseau à chaque heure
-affichée faisait relire son fichier à l'iPhone des dizaines de fois par seconde.
+échéances et faits à la demande (`VelovForecastMarkers`). Le reste du ménage se fait sans arrêter l'application (`SharedMemory`) ; ne pas
+l'espacer davantage : à une minute, la mémoire occupée montait d'une cinquantaine de Mo sans gain mesurable. L'heure de Lyon se
+lit avec `LYON_TIME` : chercher le fuseau à chaque heure affichée faisait relire son fichier à l'iPhone des dizaines de fois par seconde.
 
 ### Trajet Vélo'v
 
