@@ -156,13 +156,13 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
         currentRegion.value?.let { vm.loadInRegion(it) }
     }
 
-    // Retour au premier plan : recharger immédiatement plutôt que d'attendre
-    // le prochain tick du countdown (parité iOS scenePhase).
+    // Retour au premier plan : relire tout de suite ce qui a vieilli, sans attendre la minute (parité iOS
+    // scenePhase). Les arceaux et les places de deux-roues, qui ne changent pas, restent gardés.
     val parkingLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(parkingLifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
-                currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }
+                currentRegion.value?.let { vm.loadInRegion(it) }
             }
         }
         parkingLifecycleOwner.lifecycle.addObserver(observer)
