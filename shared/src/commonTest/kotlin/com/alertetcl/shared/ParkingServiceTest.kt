@@ -36,7 +36,7 @@ class ParkingServiceTest {
         val features = page.joinToString { (gid, rack) ->
             """{"geometry":{"type":"Point","coordinates":[${rack.longitude},${rack.latitude}]},"properties":{"gid":$gid,"capacite":10}}"""
         }
-        respond("""{"features":[$features]}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        respond("""{"features":[$features],"numberMatched":${inside.size}}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
     }) {
         install(HttpTimeout)
         install(ContentNegotiation) { json(HttpClientProvider.json) }

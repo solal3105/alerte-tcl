@@ -1,6 +1,5 @@
 package com.alertetcl.shared.services
 
-import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.Passage
@@ -10,9 +9,11 @@ import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.dto.PassagesResponse
-import com.alertetcl.shared.network.dto.StopsResponse
+import com.alertetcl.shared.network.dto.StopFeature
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.wholeLayer
+import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.util.parsePassageEpoch
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
@@ -48,27 +49,20 @@ class TransitStopService {
     @Throws(Exception::class)
     suspend fun fetchStops(): List<MergedStop> = withContext(Dispatchers.Default) { StopMergingEngine.merge(stops.get()) }
 
-    private suspend fun download(): List<TransitStop> {
-        val resp = safeRequest {
-            client.get("$stopsEndpoint?f=application/json&limit=10000") {
-                timeout { requestTimeoutMillis = NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS * 1000 }
+    private suspend fun download(): List<TransitStop> =
+        client.wholeLayer("$stopsEndpoint?f=application/json&limit=10000", NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS) { f: StopFeature ->
+            LatLng.fromGeoJSON(f.geometry.coordinates)?.let { place ->
+                TransitStop(
+                    id = f.properties.id,
+                    nom = f.properties.nom,
+                    commune = f.properties.commune ?: "",
+                    latitude = place.latitude,
+                    longitude = place.longitude,
+                    desserte = f.properties.desserte ?: "",
+                    pmr = f.properties.pmr ?: false
+                )
             }
         }
-        if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: StopsResponse = safeDecode { resp.body() }
-        return body.features.mapNotNull { f ->
-            val place = LatLng.fromGeoJSON(f.geometry.coordinates) ?: return@mapNotNull null
-            TransitStop(
-                id = f.properties.id,
-                nom = f.properties.nom,
-                commune = f.properties.commune ?: "",
-                latitude = place.latitude,
-                longitude = place.longitude,
-                desserte = f.properties.desserte ?: "",
-                pmr = f.properties.pmr ?: false
-            )
-        }
-    }
 
     @Throws(Exception::class)
     suspend fun fetchPassagesForStop(stopId: Int): List<Passage> {

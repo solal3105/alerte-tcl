@@ -88,7 +88,8 @@ Avant de déclarer une tâche terminée, confirmer :
 ### Pagination du endpoint `/bus-lines`
 
 Le endpoint GeoServer `/bus-lines` retourne **1727 features** mais avec une limite par défaut de 1000.
-Toujours paginer via `startIndex` jusqu'à avoir récupéré `numberMatched` features (`BusLineService`, module partagé).
+Toujours paginer via `startIndex` jusqu'à avoir récupéré `numberMatched` features : `wholeLayer` (module partagé) lit ainsi toutes
+les couches de Grand Lyon (tracés, arrêts, qui approchent des 10 000 demandés d'un coup, stationnement, chantiers).
 Sans pagination, les lignes 15, 52, 89, C5, C7, C12, S4A (et d'autres) sont silencieusement absentes.
 
 ### Tracés et arrêts gardés sur le téléphone

@@ -7,9 +7,10 @@ import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.dto.BusTerminiResponse
-import com.alertetcl.shared.network.dto.LineTracesResponse
+import com.alertetcl.shared.network.dto.LineTraceFeature
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.platform.BundledResources
 import com.alertetcl.shared.util.AppLogger
 import io.ktor.client.call.body
@@ -56,27 +57,10 @@ class BusLineService {
     @Throws(Exception::class)
     suspend fun fetchBusLines(): List<NetworkLine> = lines.get()
 
-    /** Grand Lyon en donne 22 Mo, page par page : chacune est rangée avant de demander la suivante. */
-    private suspend fun download(): List<NetworkLine> {
-        val traces = mutableListOf<NetworkLine>()
-        var read = 0
-        do {
-            val resp = safeRequest {
-                client.get("$baseURL?limit=$PAGE_SIZE&startIndex=$read&f=json") {
-                    timeout { requestTimeoutMillis = NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS * 1000 }
-                }
-            }
-            if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-            val page: LineTracesResponse = safeDecode { resp.body() }
-            for (feature in page.features) {
-                traces += NetworkLine(feature.properties.ligne ?: continue, isTram = false, feature.geometry.coordinates)
-            }
-            read += page.features.size
-            val total = page.numberMatched ?: 0
-            check(page.features.isNotEmpty() || read >= total) { "$read tracés sur $total" }
-        } while (read < total)
-        return traces.joined()
-    }
+    private suspend fun download(): List<NetworkLine> =
+        client.wholeLayer("$baseURL?limit=$PAGE_SIZE&f=json", NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS) { trace: LineTraceFeature ->
+            trace.properties.ligne?.let { NetworkLine(it, isTram = false, trace.geometry.coordinates) }
+        }.joined()
 
     /** Returns a map of `"${ligne}|A"` / `"${ligne}|R"` → terminus name.
      *  Uses the /bus-termini proxy endpoint (geometry-stripped, ≈50 KB vs 22 MB). */
@@ -116,7 +100,7 @@ class BusLineService {
     companion object {
         val shared = BusLineService()
 
-        /** Une page de 500 tracés fait déjà 6 Mo de texte à garder en mémoire le temps de la lire. */
+        /** Grand Lyon donne 22 Mo de tracés : une page de 500 fait déjà 6 Mo de texte à garder en mémoire le temps de la lire. */
         private const val PAGE_SIZE = 500
     }
 }
@@ -153,20 +137,11 @@ class TransitLineService {
         (current + embedded().orEmpty().filter { it.name == "RX" }).joined()
     }
 
-    private suspend fun fetchSection(url: String): List<NetworkLine> {
-        val resp = safeRequest {
-            client.get("$url?limit=30&f=json") {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
-            }
+    private suspend fun fetchSection(url: String): List<NetworkLine> =
+        client.wholeLayer("$url?limit=30&f=json", NetworkConfiguration.SHARED_TIMEOUT_SECONDS) { trace: LineTraceFeature ->
+            val (name, family) = trace.properties.run { ligne to familleTransport }
+            if (name == null || family == null) null else NetworkLine(name, isTram(family), trace.geometry.coordinates)
         }
-        if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: LineTracesResponse = safeDecode { resp.body() }
-        return body.features.mapNotNull { feature ->
-            val name = feature.properties.ligne ?: return@mapNotNull null
-            val family = feature.properties.familleTransport ?: return@mapNotNull null
-            NetworkLine(name, isTram(family), feature.geometry.coordinates)
-        }
-    }
 
     companion object { val shared = TransitLineService() }
 }

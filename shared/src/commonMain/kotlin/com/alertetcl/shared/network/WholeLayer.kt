@@ -1,0 +1,34 @@
+package com.alertetcl.shared.network
+
+import com.alertetcl.shared.network.dto.LayerPage
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.get
+import io.ktor.http.HttpStatusCode
+
+/**
+ * Tout ce que contient une couche de Grand Lyon, page par page à partir de [firstPage] : [item] range chacune avant de demander la
+ * suivante. S'en tenir à la première ferait disparaître, sans un mot, ce qui la dépasse.
+ */
+internal suspend inline fun <reified Feature, Item : Any> HttpClient.wholeLayer(
+    firstPage: String,
+    timeoutSeconds: Long,
+    item: (Feature) -> Item?
+): List<Item> {
+    val items = mutableListOf<Item>()
+    var read = 0
+    do {
+        val response = safeRequest {
+            get(if (read == 0) firstPage else "$firstPage&startIndex=$read") {
+                timeout { requestTimeoutMillis = timeoutSeconds * 1000 }
+            }
+        }
+        if (response.status != HttpStatusCode.OK) throw ApiError.HttpError(response.status.value)
+        val page: LayerPage<Feature> = safeDecode { response.body() }
+        page.features.mapNotNullTo(items, item)
+        read += page.features.size
+        check(page.features.isNotEmpty() || read >= page.numberMatched) { "$read éléments reçus sur ${page.numberMatched}" }
+    } while (read < page.numberMatched)
+    return items
+}

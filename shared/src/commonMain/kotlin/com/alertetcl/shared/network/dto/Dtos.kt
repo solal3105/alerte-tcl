@@ -9,6 +9,12 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
+// ─── Couches de Grand Lyon ───────────────────────────────────────────────────
+
+/** Une page d'une couche, et combien d'éléments la couche entière compte (voir `wholeLayer`). */
+@Serializable
+class LayerPage<Feature>(val features: List<Feature> = emptyList(), val numberMatched: Int = 0)
+
 // ─── Alerts ──────────────────────────────────────────────────────────────────
 
 @Serializable
@@ -29,9 +35,6 @@ data class AlertDto(
 )
 
 // ─── Stops ───────────────────────────────────────────────────────────────────
-
-@Serializable
-data class StopsResponse(val features: List<StopFeature> = emptyList())
 
 @Serializable
 data class StopFeature(
@@ -69,13 +72,7 @@ data class PassageDto(
 
 // ─── Bus / Transit lines ─────────────────────────────────────────────────────
 
-/** Les tracés d'une couche de Grand Lyon : bus, métro et funiculaires, ou trams. */
-@Serializable
-data class LineTracesResponse(
-    val features: List<LineTraceFeature> = emptyList(),
-    val numberMatched: Int? = null
-)
-
+/** Un tracé d'une ligne de bus, de métro, de funiculaire ou de tram. */
 @Serializable
 data class LineTraceFeature(
     val geometry: MultiLineGeometry,
@@ -105,12 +102,6 @@ data class MultiLineGeometry(
 )
 
 // ─── Parking ─────────────────────────────────────────────────────────────────
-
-@Serializable
-data class ParkingResponse(
-    val features: List<ParkingFeature> = emptyList(),
-    val numberMatched: Int? = null
-)
 
 @Serializable
 data class ParkingFeature(
@@ -150,9 +141,6 @@ data class ParkingProperties(
 )
 
 // ─── Travaux ─────────────────────────────────────────────────────────────────
-
-@Serializable
-data class TravauxResponse(val features: List<TravauxFeature> = emptyList())
 
 @Serializable
 data class TravauxFeature(

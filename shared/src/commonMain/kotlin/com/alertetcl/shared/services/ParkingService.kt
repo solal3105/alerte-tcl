@@ -2,26 +2,17 @@ package com.alertetcl.shared.services
 
 import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.geo.MapTiles
-import com.alertetcl.shared.models.AvailabilityColor
 import com.alertetcl.shared.models.Parking
 import com.alertetcl.shared.models.ParkingState
 import com.alertetcl.shared.models.ParkingType
-import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.dto.ParkingFeature
-import com.alertetcl.shared.network.dto.ParkingResponse
-import com.alertetcl.shared.network.safeDecode
-import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.TileCache
 import com.alertetcl.shared.util.parseIsoEpoch
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
-import io.ktor.client.statement.HttpResponse
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
@@ -57,7 +48,7 @@ class ParkingService internal constructor(private val client: HttpClient) {
                 }
             }
         }
-        val (parkings, _) = fetchPage(type, bbox = null, limit = null, startIndex = 0)
+        val parkings = fetch(type)
         mutex.withLock { simpleCache[type] = parkings to Clock.System.now().epochSeconds }
         return parkings
     }
@@ -70,49 +61,16 @@ class ParkingService internal constructor(private val client: HttpClient) {
         val (kept, missing) = tileCache.read(MapTiles.covering(region))
         if (missing.isEmpty()) return kept
 
-        // Page après page : GeoServer n'en donne que PAGE_LIMIT à la fois
-        val bbox = MapTiles.boundingBox(missing)
-        val received = mutableListOf<Parking>()
-        var startIndex = 0
-        do {
-            val (parkings, featureCount) = fetchPage(type, bbox = bbox, limit = PAGE_LIMIT, startIndex = startIndex)
-            received += parkings
-            startIndex += featureCount
-        } while (featureCount == PAGE_LIMIT)
-
+        val received = fetch(type, "&bbox=${MapTiles.boundingBox(missing)}&limit=$PAGE_LIMIT")
         val byTile = received.groupBy { MapTiles.at(it.latitude, it.longitude) }
         missing.forEach { tileCache.keep(it, byTile[it].orEmpty()) }
         // Le rectangle demandé déborde sur des carrés déjà gardés
         return (kept + received).distinctBy { it.id }
     }
 
-    /**
-     * Récupère une page. Renvoie les parkings décodés et le nombre brut de features reçues :
-     * la pagination doit se baser sur ce dernier, certaines features pouvant être ignorées au décodage.
-     */
-    private suspend fun fetchPage(
-        type: ParkingType,
-        bbox: String?,
-        limit: Int?,
-        startIndex: Int
-    ): Pair<List<Parking>, Int> {
-        val sb = StringBuilder("$baseURL/${collectionName(type)}/items?f=application/json&sortby=gid")
-        if (!bbox.isNullOrEmpty()) sb.append("&bbox=$bbox")
-        if (limit != null) sb.append("&limit=$limit")
-        if (startIndex > 0) sb.append("&startIndex=$startIndex")
-
-        val response: HttpResponse = safeRequest {
-            client.get(sb.toString()) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
-            }
-        }
-
-        if (response.status != HttpStatusCode.OK)
-            throw ApiError.HttpError(response.status.value)
-
-        val body: ParkingResponse = safeDecode { response.body() }
-
-        return body.features.mapNotNull { decodeParking(it, type) } to body.features.size
+    private suspend fun fetch(type: ParkingType, area: String = ""): List<Parking> {
+        val layer = "$baseURL/${collectionName(type)}/items?f=application/json&sortby=gid$area"
+        return client.wholeLayer(layer, NetworkConfiguration.SHARED_TIMEOUT_SECONDS) { place: ParkingFeature -> decodeParking(place, type) }
     }
 
     private fun decodeParking(feature: ParkingFeature, type: ParkingType): Parking? {
