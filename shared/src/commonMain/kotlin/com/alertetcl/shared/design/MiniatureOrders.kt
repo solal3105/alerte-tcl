@@ -3,12 +3,13 @@ package com.alertetcl.shared.design
 /**
  * Les miniatures de la carte : laquelle montrer, et lesquelles peindre, la plus attendue d'abord. La carte redit à chaque passage ce
  * qu'elle voudrait montrer : pendant qu'elle tourne, le peintre ne perd pas son temps sur des vues déjà dépassées, et chaque
- * véhicule a la sienne à son tour. Quand il n'a plus rien à faire, il fait le tour de chaque modèle : la carte peut alors tourner
- * plus vite que lui, elle trouve toujours une image proche.
+ * véhicule a la sienne à son tour.
  *
+ * @param turns vrai si la carte se tourne du doigt. Quand le peintre n'a plus rien à faire, il fait alors le tour de chaque modèle :
+ * elle peut tourner plus vite que lui, chaque véhicule trouve toujours une image proche.
  * @param isPainted vrai si cette image est en mémoire.
  */
-class MiniatureOrders(private val isPainted: (MiniaturePicture) -> Boolean) {
+class MiniatureOrders(private val turns: Boolean, private val isPainted: (MiniaturePicture) -> Boolean) {
     private val wanted = mutableMapOf<MiniaturePicture, Double>()
     private val ahead = linkedSetOf<MiniaturePicture>()
     private val surrounded = mutableSetOf<MiniaturePicture>()
@@ -58,14 +59,14 @@ class MiniatureOrders(private val isPainted: (MiniaturePicture) -> Boolean) {
     }
 
     /** Le peintre s'arrête : ce qu'il n'a pas rendu ne viendra plus, tout est à redemander. */
-    fun afresh() = MiniatureOrders(isPainted)
+    fun afresh() = MiniatureOrders(turns, isPainted)
 
     private fun ask(picture: MiniaturePicture, flaw: Double) {
         if (picture !in started && picture !in impossible) wanted[picture] = maxOf(flaw, wanted[picture] ?: 0.0)
     }
 
     private fun surround(picture: MiniaturePicture) {
-        if (surrounded.add(picture.rough.copy(direction = 0))) ahead += picture.around.filterNot(isPainted)
+        if (turns && surrounded.add(picture.rough.copy(direction = 0))) ahead += picture.around.filterNot(isPainted)
     }
 
     private companion object {

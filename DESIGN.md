@@ -517,10 +517,10 @@ s'inclinant) la première fois qu'on en a besoin, hors du fil de l'interface, et
 ensuite comme n'importe quel marqueur. Sous le doigt qui tourne ou incline la carte, l'iPhone redresse à chaque image d'écran
 celle qu'il montre (`MiniatureView.stretch`) : elle suit sans à-coups, même si la suivante n'est pas encore peinte. MapLibre ne sait
 pas déformer une image : Android la tourne et l'agrandit au plus près avant de passer à la suivante. Redressée au-delà de vingt-cinq
-degrés, une image s'écraserait : elle s'arrête là, et le moteur a peint d'avance, dès qu'il n'avait rien d'autre à faire, une ébauche
-de chaque modèle tous les quinze degrés (`MiniatureOrders`). Aussi vite que la carte tourne, chaque véhicule trouve donc une image
-proche de ce qu'on doit voir ; une image nette qui convient à peu près reste préférée à une ébauche. En quittant les rues, les
-modèles et leurs ébauches rendent leur mémoire.
+degrés, une image s'écraserait : elle s'arrête là. Sur iPhone, où la carte tourne sous les doigts, le moteur a peint d'avance, dès
+qu'il n'avait rien d'autre à faire, une ébauche de chaque modèle tous les quinze degrés (`MiniatureOrders`) : aussi vite qu'elle
+tourne, chaque véhicule trouve une image proche de ce qu'on doit voir. Une image nette qui convient à peu près reste préférée à une
+ébauche. En quittant les rues, les modèles et leurs ébauches rendent leur mémoire.
 
 ### Mascotte
 

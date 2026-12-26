@@ -55,13 +55,15 @@ final class VehicleRenderer {
         commands.commit()
         commands.waitUntilCompleted()
         guard commands.status == .completed else { throw Failure.device }
-        var pixels = Data(count: width * height * 4)
+        // Des lignes d'un multiple de 64 octets : l'interface montre alors l'image telle quelle, sans la recopier d'abord
+        let rowBytes = (width * 4 + 63) / 64 * 64
+        var pixels = Data(count: rowBytes * height)
         pixels.withUnsafeMutableBytes { bytes in
             guard let start = bytes.baseAddress else { return }
-            texture.getBytes(start, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            texture.getBytes(start, bytesPerRow: rowBytes, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB), let source = CGDataProvider(data: pixels as CFData), let picture = CGImage(
-            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes, space: space,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
             provider: source, decode: nil, shouldInterpolate: true, intent: .defaultIntent
         ) else { throw Failure.image }

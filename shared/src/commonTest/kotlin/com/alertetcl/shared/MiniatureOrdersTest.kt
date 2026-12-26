@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 class MiniatureOrdersTest {
     private val painted = mutableSetOf<MiniaturePicture>()
-    private val orders = MiniatureOrders { it in painted }
+    private val orders = MiniatureOrders(turns = true) { it in painted }
 
     private fun picture(direction: Int, model: VehicleModel = VehicleModel.BUS) = MiniaturePicture(model, StageLight.DAY, pixels = 300, direction = direction, elevation = 45)
 
@@ -76,6 +76,14 @@ class MiniatureOrdersTest {
         assertEquals(listOf(picture(40)), generateSequence { paintNext() }.toList(), "le tour n'est fait qu'une fois")
         show(40, model = VehicleModel.TRAM)
         assertEquals(1 + ahead.size, generateSequence { paintNext() }.count(), "un autre modèle a le sien")
+    }
+
+    @Test
+    fun aMapThatDoesNotTurnNeedsNoTour() {
+        val orders = MiniatureOrders(turns = false) { it in painted }
+        orders.choose(MiniatureCamera(heading = 0.0, pitch = 0.0, shrink = 0.0).view(10.0, 0.0, 0.0), picture(10), shown = null)
+        assertEquals(picture(10), orders.next())
+        assertNull(orders.next())
     }
 
     @Test

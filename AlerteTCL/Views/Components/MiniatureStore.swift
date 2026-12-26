@@ -18,7 +18,7 @@ final class MiniatureStore {
     init() {
         let album = Album()
         self.album = album
-        orders = MiniatureOrders { KotlinBoolean(bool: album[$0] != nil) }
+        orders = MiniatureOrders(turns: true) { KotlinBoolean(bool: album[$0] != nil) }
     }
 
     /// Un passage de la carte sur ses véhicules : `show` demande leurs images, puis celles qui manquent se peignent.
