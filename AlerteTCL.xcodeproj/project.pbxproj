@@ -37,7 +37,6 @@
 		4FCD05DF2F1704F700390BE1 /* TransitStopService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCD05DE2F1704F700390BE1 /* TransitStopService.swift */; };
 		4FCD05E12F17051200390BE1 /* TransitStop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCD05E02F17051200390BE1 /* TransitStop.swift */; };
 		4FCD05E32F17056D00390BE1 /* TransitStopViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */; };
-		C07C0000000000000000A004 /* NetworkCutsMapLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A003 /* NetworkCutsMapLayer.swift */; };
 		C07C0000000000000000A002 /* NetworkCutViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A001 /* NetworkCutViews.swift */; };
 		C07C0000000000000000A006 /* LinePageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A005 /* LinePageView.swift */; };
 		C07C0000000000000000A008 /* VelovMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A007 /* VelovMapView.swift */; };
@@ -168,7 +167,6 @@
 		4FCD05DE2F1704F700390BE1 /* TransitStopService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransitStopService.swift; sourceTree = "<group>"; };
 		4FCD05E02F17051200390BE1 /* TransitStop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransitStop.swift; sourceTree = "<group>"; };
 		4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransitStopViews.swift; sourceTree = "<group>"; };
-		C07C0000000000000000A003 /* NetworkCutsMapLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkCutsMapLayer.swift; sourceTree = "<group>"; };
 		C07C0000000000000000A001 /* NetworkCutViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkCutViews.swift; sourceTree = "<group>"; };
 		C07C0000000000000000A005 /* LinePageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinePageView.swift; sourceTree = "<group>"; };
 		C07C0000000000000000A007 /* VelovMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelovMapView.swift; sourceTree = "<group>"; };
@@ -371,7 +369,6 @@
 				4FD3050C2F1E68CB00EAFA92 /* WidgetViews.swift */,
 				4FD305042F1E60C600EAFA92 /* DataSourceErrorsSheet.swift */,
 				4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */,
-				C07C0000000000000000A003 /* NetworkCutsMapLayer.swift */,
 				C07C0000000000000000A001 /* NetworkCutViews.swift */,
 				4F38BD2F2F15B17000E05786 /* TravauxMapView.swift */,
 				4FAB0E1F2F500000000AB001 /* AboutView.swift */,
@@ -637,7 +634,6 @@
 				AAA0000F /* NotificationPermissionView.swift in Sources */,
 				4F38BD2A2F15B0BB00E05786 /* TravauxService.swift in Sources */,
 				4FCD05E32F17056D00390BE1 /* TransitStopViews.swift in Sources */,
-				C07C0000000000000000A004 /* NetworkCutsMapLayer.swift in Sources */,
 				C07C0000000000000000A002 /* NetworkCutViews.swift in Sources */,
 				4F38BD242F159CBE00E05786 /* TransitLineService.swift in Sources */,
 				4FD3050D2F1E68CB00EAFA92 /* WidgetViews.swift in Sources */,

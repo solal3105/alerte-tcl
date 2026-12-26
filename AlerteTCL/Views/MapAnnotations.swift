@@ -43,8 +43,8 @@ final class MergedStopAnnotation: NSObject, MKAnnotation {
 // MARK: - Ordre des marqueurs
 
 /// Ordre des marqueurs de la carte Transport, du dessous vers le dessus : les arrêts (métro, puis tram,
-/// au-dessus des bus), les repères des coupures, les véhicules, et le véhicule suivi tout en haut. Les
-/// tracés, lignes et coupures, restent sous tous les marqueurs. Le même ordre que les couches Android.
+/// au-dessus des bus), les véhicules, et le véhicule suivi tout en haut. Les tracés des lignes, pleins ou
+/// en pointillés là où elles sont coupées, restent sous tous les marqueurs. Le même ordre que les couches Android.
 enum MapMarkerOrder {
     static func stop(_ tier: StopTier) -> MKAnnotationViewZPriority {
         switch tier {
@@ -55,7 +55,6 @@ enum MapMarkerOrder {
         }
     }
 
-    static let cutMarker = MKAnnotationViewZPriority(rawValue: 400)
     static let vehicle = MKAnnotationViewZPriority(rawValue: 600)
     static let focusedVehicle = MKAnnotationViewZPriority(rawValue: 900)
 }
