@@ -95,12 +95,9 @@ import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.DemoShowcase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
-import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -124,9 +121,6 @@ private sealed class TimetableScreen {
     data class StopTimes(val timetable: LineTimetable, val stopIndexes: List<Int>, val stopName: String) : TimetableScreen()
     data class Trip(val timetable: LineTimetable, val tripIndex: Int, val stopIndex: Int) : TimetableScreen()
 }
-
-private fun serviceDateNow(): LocalDate =
-    TimetableTime.serviceDate(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()))
 
 private val longDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRENCH)
 
@@ -336,7 +330,7 @@ private fun StopTimesScreen(
 ) {
     val accent = lineColor(timetable.line)
     val accentText = colorFromHex(LineColors.textHex(timetable.line))
-    val today = remember { serviceDateNow() }
+    val today = remember { TimetableTime.serviceDate(System.currentTimeMillis()) }
     // Fiche périmée : on montre le dernier jour connu, avec un avertissement dans la liste.
     var date by remember(timetable) {
         mutableStateOf(

@@ -272,10 +272,6 @@ final class LiveVehiclesViewModel: ObservableObject {
         return (favorites, others)
     }
     
-    func vehicleTypeForLine(_ line: String) -> VehicleType? {
-        vehicles.first { $0.lineName == line }?.vehicleType
-    }
-    
     func loadBusLines() async {
         do {
             busLines = try await BusLineService.companion.shared.fetchBusLines()

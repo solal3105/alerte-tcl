@@ -286,7 +286,7 @@ struct TCLAlertCard: View {
                 Spacer(minLength: 4)
                 if let debut = alert.debut {
                     Text(AlertDates.shared.startLabel(
-                        epochSeconds: Int64(debut.timeIntervalSince1970), nowEpochSeconds: now, timeZoneId: TimeZone.current.identifier
+                        epochSeconds: Int64(debut.timeIntervalSince1970), nowEpochSeconds: now
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -300,7 +300,7 @@ struct TCLAlertCard: View {
             }
             if let fin = alert.fin {
                 Label(
-                    AlertDates.shared.endLabel(epochSeconds: Int64(fin.timeIntervalSince1970), nowEpochSeconds: now, timeZoneId: TimeZone.current.identifier),
+                    AlertDates.shared.endLabel(epochSeconds: Int64(fin.timeIntervalSince1970), nowEpochSeconds: now),
                     systemImage: "clock"
                 )
                 .font(.caption)

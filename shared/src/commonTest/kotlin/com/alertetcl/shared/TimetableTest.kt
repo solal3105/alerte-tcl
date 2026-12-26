@@ -11,6 +11,7 @@ import com.alertetcl.shared.models.TimetableTime
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.network.HttpClientProvider
+import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import com.alertetcl.shared.models.TransportMode
@@ -112,6 +113,18 @@ class TimetableTest {
         assertEquals(LocalDate(2026, 9, 15), TimetableTime.serviceDate(LocalDateTime(2026, 9, 15, 4, 0)))
         assertEquals(1440 + 90, TimetableTime.serviceMinutes(LocalDateTime(2026, 9, 15, 1, 30)))
         assertEquals(8 * 60 + 5, TimetableTime.serviceMinutes(LocalDateTime(2026, 9, 15, 8, 5)))
+    }
+
+    /** Le 25 octobre 2026 à 3 h, les pendules reculent d'une heure : la nuit du 24 est encore à l'heure d'été. */
+    @Test
+    fun instantsAreReadInLyonTime() {
+        fun epoch(utc: String) = Instant.parse(utc).epochSeconds
+        val night = 1440 + 70
+        assertEquals(epoch("2026-10-24T23:10:00Z"), TimetableTime.epochSeconds("2026-10-24", night))
+        assertEquals(epoch("2026-10-25T07:00:00Z"), TimetableTime.epochSeconds("2026-10-25", 8 * 60))
+        assertEquals("2026-10-24", TimetableTime.serviceDateIso(epoch("2026-10-24T23:10:00Z") * 1000))
+        assertEquals(night, TimetableTime.serviceMinutes(epoch("2026-10-24T23:10:00Z") * 1000))
+        assertEquals(8 * 60, TimetableTime.serviceMinutes(epoch("2026-10-25T07:00:00Z") * 1000))
     }
 
     @Test

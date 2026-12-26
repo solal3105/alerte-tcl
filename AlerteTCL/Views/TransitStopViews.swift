@@ -100,7 +100,7 @@ struct LineBoardCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     PassageHeadline(status: first, nowMs: nowMs, size: 30)
                         .layoutPriority(1)
-                    if let detail = PassageTexts.shared.headlineDetail(board: board, nowEpochMs: nowMs, timeZoneId: StopApproach.shared.TIME_ZONE) {
+                    if let detail = PassageTexts.shared.headlineDetail(board: board, nowEpochMs: nowMs) {
                         Text(detail)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -125,7 +125,7 @@ struct LineBoardCard: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Montre ce véhicule sur la carte")
                 }
-                if let then = PassageTexts.shared.thenLine(board: board, timeZoneId: StopApproach.shared.TIME_ZONE) {
+                if let then = PassageTexts.shared.thenLine(board: board) {
                     Text(then)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -172,7 +172,7 @@ struct PassageHeadline: View {
 
     var body: some View {
         // La source est posée devant le texte sans compter dans l'alignement : la ligne de base reste celle du texte.
-        Text(status.headline(nowEpochMs: nowMs, timeZoneId: StopApproach.shared.TIME_ZONE))
+        Text(status.headline(nowEpochMs: nowMs))
             .font(.system(size: size, weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(status.phase.isLive ? Color.primary : Color.secondary)
@@ -458,7 +458,7 @@ struct MergedStopDetailSheet: View {
         StopApproach.shared.approaching(
             vehicles: liveVM.vehicles.filter { $0.lineName == timetable.line }.map(\.shared), timetable: timetable,
             stopIds: stopIds, stopName: mergedStop.nom,
-            nowEpochMs: Int64(Date().timeIntervalSince1970 * 1000), timeZoneId: StopApproach.shared.TIME_ZONE, limit: 3
+            nowEpochMs: Int64(Date().timeIntervalSince1970 * 1000), limit: 3
         )
     }
 
@@ -536,8 +536,7 @@ struct MergedStopDetailSheet: View {
                         board: StopBoard.shared.board(
                             group: group, approaching: direction?.approaching ?? [], timetable: direction?.timetable,
                             stopIndexes: direction?.stopIndexes ?? [], nowEpochMs: nowMs,
-                            cutWindows: NetworkCuts.shared.windowsAt(cuts: stopCuts, line: group.line, directionCode: group.directionCode),
-                            timeZoneId: StopApproach.shared.TIME_ZONE
+                            cutWindows: NetworkCuts.shared.windowsAt(cuts: stopCuts, line: group.line, directionCode: group.directionCode)
                         ),
                         nowMs: nowMs,
                         cut: NetworkCuts.shared.noticeFor(cuts: stopCuts, line: group.line, directionCode: group.directionCode),

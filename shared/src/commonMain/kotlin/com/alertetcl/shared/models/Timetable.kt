@@ -1,10 +1,10 @@
 package com.alertetcl.shared.models
 
+import com.alertetcl.shared.util.LYON_TIME
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
@@ -44,24 +44,23 @@ object TimetableTime {
     fun serviceMinutes(now: LocalDateTime): Int =
         now.hour * 60 + now.minute + (if (now.hour < SERVICE_DAY_START_HOUR) MINUTES_PER_DAY else 0)
 
-    // Variantes sans types kotlinx.datetime, pour l'appel depuis Swift.
+    // Les mêmes à un instant donné : c'est l'heure de Lyon qui compte, pas celle du téléphone.
 
-    private fun localNow(epochMillis: Long, timeZoneId: String): LocalDateTime =
-        Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.of(timeZoneId))
+    private fun local(epochMillis: Long): LocalDateTime = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(LYON_TIME)
 
-    /** Journée de service courante au format `yyyy-MM-dd`. */
-    fun serviceDateIso(epochMillis: Long, timeZoneId: String): String =
-        serviceDate(localNow(epochMillis, timeZoneId)).toString()
+    fun serviceDate(epochMillis: Long): LocalDate = serviceDate(local(epochMillis))
 
-    fun serviceMinutes(epochMillis: Long, timeZoneId: String): Int =
-        serviceMinutes(localNow(epochMillis, timeZoneId))
+    /** Journée de service au format `yyyy-MM-dd`. */
+    fun serviceDateIso(epochMillis: Long): String = serviceDate(epochMillis).toString()
+
+    fun serviceMinutes(epochMillis: Long): Int = serviceMinutes(local(epochMillis))
 
     /** Instant (epoch, secondes) d'une heure de fiche [minutes] de la journée de service [isoDate]. */
-    fun epochSeconds(isoDate: String, minutes: Int, timeZoneId: String): Long {
+    fun epochSeconds(isoDate: String, minutes: Int): Long {
         val date = LocalDate.parse(isoDate).plus(minutes / MINUTES_PER_DAY, DateTimeUnit.DAY)
         val inDay = minutes % MINUTES_PER_DAY
         return LocalDateTime(date.year, date.monthNumber, date.dayOfMonth, inDay / 60, inDay % 60)
-            .toInstant(TimeZone.of(timeZoneId)).epochSeconds
+            .toInstant(LYON_TIME).epochSeconds
     }
 
     /** Date `yyyy-MM-dd` décalée de [days] jours. */

@@ -1,7 +1,7 @@
 package com.alertetcl.shared.models
 
+import com.alertetcl.shared.util.LYON_TIME
 import kotlinx.datetime.Instant
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
@@ -182,7 +182,7 @@ internal class VelovForecastModel @Throws(IllegalArgumentException::class) const
 
     /** Calendrier d'un instant à l'heure de Lyon, comme à l'entraînement. */
     private fun moment(epochMs: Long): Moment {
-        val local = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(LYON)
+        val local = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(LYON_TIME)
         return Moment(
             hour = local.hour,
             decimalHour = local.hour + local.minute / 60.0,
@@ -240,7 +240,6 @@ internal class VelovForecastModel @Throws(IllegalArgumentException::class) const
     }
 
     private companion object {
-        val LYON = TimeZone.of("Europe/Paris")
         const val STEP_HOURS = VelovForecast.STEP_MINUTES / 60.0
         const val HOURS_PER_DAY = 24
         const val DAY_TYPES = 3

@@ -1,8 +1,8 @@
 package com.alertetcl.shared.models
 
 import com.alertetcl.shared.design.Film
+import com.alertetcl.shared.util.LYON_TIME
 import kotlinx.datetime.Clock
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 /** Ce qu'une carte dit quand ses données n'arrivent pas. La nuit, Grand Lyon coupe ses serveurs : ce n'est pas une panne. */
@@ -17,7 +17,7 @@ enum class DataOutage(val message: String, val title: String = "Données tempora
         const val RETRY = "Réessayer"
 
         /** D'après l'erreur reçue, telle que le réseau ou le téléphone l'écrit, et l'heure qu'il est à Lyon. */
-        fun of(error: String): DataOutage = of(error, Clock.System.now().toLocalDateTime(TimeZone.of(StopApproach.TIME_ZONE)).hour)
+        fun of(error: String): DataOutage = of(error, Clock.System.now().toLocalDateTime(LYON_TIME).hour)
 
         internal fun of(error: String, hour: Int): DataOutage {
             fun says(vararg words: String) = words.any { error.contains(it, ignoreCase = true) }

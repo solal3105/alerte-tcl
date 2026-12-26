@@ -96,17 +96,15 @@ private enum TimetableFormat {
 
     static func date(iso: String) -> Date? { isoDay.date(from: iso) }
 
-    /// Journée de service courante (avant 4 h du matin, la veille), calculée par le module partagé.
-    /// Journée de service courante au format `yyyy-MM-dd`.
-    static func serviceDateIso() -> String { iso(serviceDate()) }
-
-    static func serviceDate() -> Date {
-        let iso = TimetableTime.shared.serviceDateIso(epochMillis: Int64(Date().timeIntervalSince1970 * 1000), timeZoneId: TimeZone.current.identifier)
-        return date(iso: iso) ?? Calendar.current.startOfDay(for: Date())
+    /// Journée de service courante (avant 4 h du matin, la veille) au format `yyyy-MM-dd`, calculée par le module partagé.
+    static func serviceDateIso() -> String {
+        TimetableTime.shared.serviceDateIso(epochMillis: Int64(Date().timeIntervalSince1970 * 1000))
     }
 
+    static func serviceDate() -> Date { date(iso: serviceDateIso()) ?? Calendar.current.startOfDay(for: Date()) }
+
     static func serviceMinutes() -> Int {
-        Int(TimetableTime.shared.serviceMinutes(epochMillis: Int64(Date().timeIntervalSince1970 * 1000), timeZoneId: TimeZone.current.identifier))
+        Int(TimetableTime.shared.serviceMinutes(epochMillis: Int64(Date().timeIntervalSince1970 * 1000)))
     }
 
     static func kotlinInts(_ values: [Int]) -> [KotlinInt] { values.map { KotlinInt(int: Int32($0)) } }
@@ -470,14 +468,14 @@ private struct TimetableDayList: View {
         StopBoard.shared.upcoming(
             passages: livePassages, approaching: approaching, timetable: timetable,
             stopIndexes: TimetableFormat.kotlinInts(stopIndexes), nowEpochMs: nowMs, cutWindows: [],
-            timeZoneId: StopApproach.shared.TIME_ZONE, limit: 3, shortDestination: { _ in nil }
+            limit: 3, shortDestination: { _ in nil }
         )
     }
 
     /// La grille de la journée en cours lue avec ces passages ; nil pour un autre jour.
     private func gridState(_ upcoming: [PassageStatus], at nowMs: Int64) -> TimetableGridState? {
         guard model.isServiceDay else { return nil }
-        return StopBoard.shared.grid(departures: model.departures, upcoming: upcoming, nowEpochMs: nowMs, timeZoneId: StopApproach.shared.TIME_ZONE)
+        return StopBoard.shared.grid(departures: model.departures, upcoming: upcoming, nowEpochMs: nowMs)
     }
 
     var body: some View {
@@ -616,7 +614,7 @@ private struct TimetableDayList: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             PassageHeadline(status: status, nowMs: nowMs, size: 17)
                 .layoutPriority(1)
-            if let detail = PassageTexts.shared.rowDetail(status: status, nowEpochMs: nowMs, timeZoneId: StopApproach.shared.TIME_ZONE) {
+            if let detail = PassageTexts.shared.rowDetail(status: status, nowEpochMs: nowMs) {
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -652,7 +650,7 @@ private struct TimetableDayList: View {
         approaching = StopApproach.shared.approaching(
             vehicles: vehicles.filter { $0.lineName == timetable.line }.map(\.shared), timetable: timetable,
             stopIds: stopIds.map { KotlinInt(value: $0) }, stopName: stopName,
-            nowEpochMs: Int64(Date().timeIntervalSince1970 * 1000), timeZoneId: StopApproach.shared.TIME_ZONE, limit: 3
+            nowEpochMs: Int64(Date().timeIntervalSince1970 * 1000), limit: 3
         )
     }
 

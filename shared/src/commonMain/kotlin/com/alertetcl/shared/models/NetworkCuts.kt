@@ -3,12 +3,12 @@ package com.alertetcl.shared.models
 import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.geo.LinePath
 import com.alertetcl.shared.geo.fastDistance2D
+import com.alertetcl.shared.util.LYON_TIME
 import com.alertetcl.shared.util.parseIsoEpoch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -23,8 +23,6 @@ import kotlin.math.cos
  * DESIGN.md (« Coupures du réseau »). Les vues ne recalculent rien : elles dessinent ce que ces fonctions rendent.
  */
 object NetworkCuts {
-    const val TIME_ZONE = "Europe/Paris"
-
     /** Au-delà, la lecture des alertes ne tourne plus : mieux vaut ne rien montrer qu'une coupure peut-être levée. */
     const val MAX_AGE_SECONDS = 6 * 3600L
 
@@ -719,7 +717,7 @@ object NetworkCuts {
 
     private fun capitalize(text: String): String = text.replaceFirstChar { it.uppercase() }
     private fun opposite(direction: String): String = if (direction == "A") "R" else "A"
-    private fun local(epoch: Long): LocalDateTime = Instant.fromEpochSeconds(epoch).toLocalDateTime(TimeZone.of(TIME_ZONE))
+    private fun local(epoch: Long): LocalDateTime = Instant.fromEpochSeconds(epoch).toLocalDateTime(LYON_TIME)
 
     /** Journée de service : avant 4 h du matin, c'est encore la veille. */
     private fun serviceDate(epoch: Long): LocalDate {

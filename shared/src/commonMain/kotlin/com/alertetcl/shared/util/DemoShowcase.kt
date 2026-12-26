@@ -16,7 +16,6 @@ import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VelovStation
 import kotlinx.datetime.Clock
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.minutes
 
@@ -138,7 +137,7 @@ object DemoShowcase {
     fun passages(stopId: Int): List<Passage> {
         fun at(minutesFromNow: Int): String {
             val t = Clock.System.now().plus(minutesFromNow.minutes)
-                .toLocalDateTime(TimeZone.of("Europe/Paris"))
+                .toLocalDateTime(LYON_TIME)
             fun p(n: Int) = n.toString().padStart(2, '0')
             return "${t.year}-${p(t.monthNumber)}-${p(t.dayOfMonth)} ${p(t.hour)}:${p(t.minute)}:${p(t.second)}"
         }

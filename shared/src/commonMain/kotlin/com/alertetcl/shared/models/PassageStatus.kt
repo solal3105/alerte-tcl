@@ -42,8 +42,7 @@ data class PassageStatus(
     private fun remainingSeconds(nowEpochMs: Long): Long = arrivalEpoch - nowEpochMs / 1000
 
     /** Heure exacte « HH:mm ». */
-    fun time(timeZoneId: String = StopApproach.TIME_ZONE): String =
-        TimetableTime.format(TimetableTime.serviceMinutes(arrivalEpoch * 1000, timeZoneId))
+    fun time(): String = TimetableTime.format(TimetableTime.serviceMinutes(arrivalEpoch * 1000))
 
     /** Vrai quand le gros texte est une heure (départ lointain ou du lendemain) plutôt qu'un délai ou un mot. */
     fun headlineIsTime(nowEpochMs: Long): Boolean =
@@ -54,10 +53,10 @@ data class PassageStatus(
      * Le gros texte : un délai (« 4 min »), un mot (« À l'approche ») ou, pour un départ
      * à plus d'une heure, l'heure. Jamais une heure passée. « ~ » quand la position du véhicule date.
      */
-    fun headline(nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String = when (phase) {
+    fun headline(nowEpochMs: Long): String = when (phase) {
         PassagePhase.APPROACHING -> PassageTexts.APPROACHING
         PassagePhase.DEPARTED -> PassageTexts.DEPARTED
-        PassagePhase.LIVE, PassagePhase.SCHEDULED -> if (headlineIsTime(nowEpochMs)) time(timeZoneId) else {
+        PassagePhase.LIVE, PassagePhase.SCHEDULED -> if (headlineIsTime(nowEpochMs)) time() else {
             val approximate = approach?.vehicle?.positionFreshness(nowEpochMs) == PositionFreshness.AGING
             "${if (approximate) "~" else ""}${max(1L, remainingSeconds(nowEpochMs) / 60)} min"
         }
@@ -67,16 +66,15 @@ data class PassageStatus(
      * La petite ligne sous le gros texte : l'heure exacte quand elle est à venir (« 22:54 », « prévu
      * 23:33 »), « demain » ou « prévu » quand le gros texte est déjà une heure, rien sinon.
      */
-    fun caption(nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String? = when {
+    fun caption(nowEpochMs: Long): String? = when {
         headlineIsTime(nowEpochMs) -> if (isTomorrow) PassageTexts.TOMORROW else if (phase == PassagePhase.SCHEDULED) PassageTexts.SCHEDULED else null
         remainingSeconds(nowEpochMs) < 0 -> null
-        phase == PassagePhase.SCHEDULED -> "${PassageTexts.SCHEDULED} ${time(timeZoneId)}"
-        else -> time(timeZoneId)
+        phase == PassagePhase.SCHEDULED -> "${PassageTexts.SCHEDULED} ${time()}"
+        else -> time()
     }
 
     /** Heure courte pour « Ensuite » : « 23:35 », « demain 05:12 ». */
-    fun shortTime(timeZoneId: String = StopApproach.TIME_ZONE): String =
-        if (isTomorrow) "${PassageTexts.TOMORROW} ${time(timeZoneId)}" else time(timeZoneId)
+    fun shortTime(): String = if (isTomorrow) "${PassageTexts.TOMORROW} ${time()}" else time()
 
     /**
      * Où est le véhicule par rapport à l'arrêt de l'usager, compté depuis le dernier arrêt qu'il a
@@ -121,23 +119,23 @@ object PassageTexts {
      * course qui s'arrête avant le terminus, « vers St Germain Gare » pour une course de l'autre branche,
      * « Dernier passage ». Null quand il n'y a rien à ajouter.
      */
-    fun headlineDetail(board: LineBoard, nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String? {
+    fun headlineDetail(board: LineBoard, nowEpochMs: Long): String? {
         val first = board.first ?: return null
         return listOfNotNull(
-            first.caption(nowEpochMs, timeZoneId),
+            first.caption(nowEpochMs),
             first.shortDestination?.let { if (first.isBranch) "vers $it" else "jusqu'à $it" },
             LAST_OF_DAY.takeIf { board.firstIsLast }
         ).joinToString(" · ").ifEmpty { null }
     }
 
     /** Un passage de la liste « En direct » d'une fiche horaire : l'heure exacte, puis où est le véhicule. */
-    fun rowDetail(status: PassageStatus, nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String? =
-        listOfNotNull(status.caption(nowEpochMs, timeZoneId), status.location).joinToString(" · ").ifEmpty { null }
+    fun rowDetail(status: PassageStatus, nowEpochMs: Long): String? =
+        listOfNotNull(status.caption(nowEpochMs), status.location).joinToString(" · ").ifEmpty { null }
 
     /** « Ensuite 23:35 · dernier 00:12 », « Dernier 00:12 », null quand il n'y a rien après le premier passage. */
-    fun thenLine(board: LineBoard, timeZoneId: String = StopApproach.TIME_ZONE): String? {
-        val last = board.lastDeparture?.let { "$LAST ${it.shortTime(timeZoneId)}" }
+    fun thenLine(board: LineBoard): String? {
+        val last = board.lastDeparture?.let { "$LAST ${it.shortTime()}" }
         if (board.following.isEmpty()) return last?.replaceFirstChar { it.uppercase() }
-        return "$THEN ${(board.following.map { it.shortTime(timeZoneId) } + listOfNotNull(last)).joinToString(" · ")}"
+        return "$THEN ${(board.following.map { it.shortTime() } + listOfNotNull(last)).joinToString(" · ")}"
     }
 }

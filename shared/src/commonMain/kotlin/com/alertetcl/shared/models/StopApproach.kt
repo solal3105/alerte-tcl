@@ -33,8 +33,6 @@ data class ApproachingVehicle(
  * rattachée à un passage annoncé.
  */
 object StopApproach {
-    const val TIME_ZONE = "Europe/Paris"
-
     /**
      * Un véhicule dont le dernier arrêt est prévu dans plus d'une heure n'est pas en route : sa course
      * n'a pas commencé (dépôt) ou ses horaires sont incohérents, comme ce bus à trois arrêts annoncé deux
@@ -52,12 +50,11 @@ object StopApproach {
         stopIds: List<Int>,
         stopName: String,
         nowEpochMs: Long,
-        timeZoneId: String = TIME_ZONE,
         limit: Int = 3
     ): List<ApproachingVehicle> {
         val targets = timetable.stopIndexes(stopIds.toSet(), stopName).toSet()
         if (targets.isEmpty()) return emptyList()
-        val serviceDate = LocalDate.parse(TimetableTime.serviceDateIso(nowEpochMs, timeZoneId))
+        val serviceDate = TimetableTime.serviceDate(nowEpochMs)
         val nowSec = nowEpochMs / 1000
         val result = ArrayList<ApproachingVehicle>()
         for (vehicle in vehicles) {
@@ -68,7 +65,7 @@ object StopApproach {
             val lastId = last.numericId ?: continue
             val lastIndexes = timetable.stops.indices.filter { timetable.stops[it].id == lastId }
             if (lastIndexes.isEmpty()) continue
-            val approach = fromIdentifiedTrip(vehicle, last, lastIndexes, targets, timetable, serviceDate, timeZoneId)
+            val approach = fromIdentifiedTrip(vehicle, last, lastIndexes, targets, timetable, serviceDate)
                 ?: fromStopOrder(vehicle, lastIndexes, targets, timetable)
                 ?: continue
             result.add(approach)
@@ -84,11 +81,10 @@ object StopApproach {
         lastIndexes: List<Int>,
         targets: Set<Int>,
         timetable: LineTimetable,
-        serviceDate: LocalDate,
-        timeZoneId: String
+        serviceDate: LocalDate
     ): ApproachingVehicle? {
         val aimedEpoch = last.aimedArrivalTimeEpoch ?: last.aimedDepartureTimeEpoch ?: return null
-        val aimedMinutes = TimetableTime.serviceMinutes(aimedEpoch * 1000, timeZoneId)
+        val aimedMinutes = TimetableTime.serviceMinutes(aimedEpoch * 1000)
         val candidates = timetable.departures(lastIndexes, serviceDate).filter { abs(it.minutes - aimedMinutes) <= 1 }
         for (departure in candidates) {
             val calls = timetable.calls(departure.tripIndex, departure.shiftMinutes)
