@@ -285,7 +285,8 @@ garde ; aucune 3D ne tourne sur la carte, et les modèles rendent leur mémoire 
 netteté : `MapMiniature` (testé). Carte inclinée ou tournée (demande de Solal du 26 décembre 2026) : `MiniatureCamera` (testé)
 calcule la vue de chaque véhicule d'après sa place à l'écran, l'image à montrer, ce qui la redresse (`stretch` ; Android, où
 MapLibre ne déforme pas une image, n'en garde que `turn` et `scale`), sa taille et la place de son numéro ; `MiniatureOrders`
-(testé) dit laquelle peindre d'abord.
+(testé) dit laquelle montrer et laquelle peindre d'abord. Une image trop loin de la vue voulue deviendrait une lame une fois
+redressée : douze ébauches font le tour de chaque modèle, peintes d'avance, et `stretch` s'arrête à 25 degrés.
 L'iPhone les met à jour à chaque image du geste (`mapViewDidChangeVisibleRegion`), Android trente fois par seconde ; la rotation
 reste désactivée sur Android. Trajets par les rues : `StreetRoutes` (testé),
 préparés hors de l'interface pour les seules lignes à l'écran ; `AnimatedVehicle` les suit d'une position reçue à la

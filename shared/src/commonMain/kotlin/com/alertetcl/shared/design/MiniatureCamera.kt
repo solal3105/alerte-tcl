@@ -63,7 +63,10 @@ class MiniatureCamera(private val heading: Double, pitch: Double, private val sh
 }
 
 /** Une longueur du véhicule telle qu'on la voit : vers la droite et vers le haut de l'écran, en largeurs de véhicule. */
-internal class Axis(val x: Double, val y: Double)
+internal class Axis(val x: Double, val y: Double) {
+    operator fun plus(other: Axis) = Axis(x + other.x, y + other.y)
+    operator fun times(factor: Double) = Axis(x * factor, y * factor)
+}
 
 /** Un véhicule de la carte vu de [MiniatureCamera]. */
 class MiniatureView internal constructor(
@@ -98,22 +101,26 @@ class MiniatureView internal constructor(
     }
 
     /** De combien cette image se trompe de vue, en degrés. */
-    fun gap(picture: MiniaturePicture): Double {
-        val turn = (direction - picture.direction).mod(360.0)
-        return max(minOf(turn, 360 - turn), abs(elevation.coerceIn(LOWEST.toDouble(), HIGHEST.toDouble()) - picture.elevation))
-    }
+    fun gap(picture: MiniaturePicture): Double =
+        max(abs(turn(picture)), abs(elevation.coerceIn(LOWEST.toDouble(), HIGHEST.toDouble()) - picture.elevation))
+
+    /** De combien il a tourné depuis cette image, en degrés, dans le sens des aiguilles d'une montre. */
+    private fun turn(picture: MiniaturePicture): Double = (direction - picture.direction + 180).mod(360.0) - 180
 
     /**
      * Ce qui redresse [picture] pour qu'elle montre exactement cette vue : ses trois longueurs y tombent là où on les voit, au plus
-     * juste pour celles qui comptent le plus. Entre deux images, le véhicule tourne et s'incline ainsi sans à-coups.
+     * juste pour celles qui comptent le plus. Entre deux images, le véhicule tourne et s'incline ainsi sans à-coups. Une image
+     * tournée de trop deviendrait une lame : au-delà de [FURTHEST], il attend la suivante.
      */
     fun stretch(picture: MiniaturePicture): Stretch {
         val sin = sin(picture.direction * RADIANS)
         val cos = cos(picture.direction * RADIANS)
         val down = sin(picture.elevation * RADIANS)
+        val turn = turn(picture)
+        val late = (turn - turn.coerceIn(-FURTHEST, FURTHEST)) * RADIANS
         val fit = Fit()
-        fit.add(Axis(sin, cos * down), ahead, MapMiniature.LENGTH / 2)
-        fit.add(Axis(cos, -sin * down), aside, 0.5)
+        fit.add(Axis(sin, cos * down), ahead * cos(late) + aside * -sin(late), MapMiniature.LENGTH / 2)
+        fit.add(Axis(cos, -sin * down), aside * cos(late) + ahead * sin(late), 0.5)
         fit.add(Axis(0.0, cos(picture.elevation * RADIANS)), above, HEIGHT)
         return fit.stretch()
     }
@@ -155,13 +162,37 @@ class MiniatureView internal constructor(
         const val LOWEST = 10
         const val HIGHEST = 65
 
+        /** De combien de degrés une image peut tourner en restant jolie. */
+        const val FURTHEST = 25.0
+
         /** La hauteur d'un véhicule, en largeurs de véhicule. */
         const val HEIGHT = 1.2
     }
 }
 
 /** Une miniature à peindre : [model] tourné vers [direction] et vu de [elevation], en degrés, sur [pixels] points de côté. */
-data class MiniaturePicture(val model: VehicleModel, val light: StageLight, val pixels: Int, val direction: Int, val elevation: Int)
+data class MiniaturePicture(val model: VehicleModel, val light: StageLight, val pixels: Int, val direction: Int, val elevation: Int) {
+    /**
+     * Son ébauche, à montrer en attendant : plus petite, et de la vue la plus proche parmi celles du tour du véhicule ([around]).
+     */
+    internal val rough: MiniaturePicture
+        get() = copy(
+            pixels = ROUGH_PIXELS, direction = ((direction.toDouble() / ROUGH_STEP).roundToInt() * ROUGH_STEP).mod(360),
+            elevation = if (elevation < (LOW + HIGH) / 2) LOW else HIGH
+        )
+
+    /** Les ébauches qui font le tour du véhicule : avec elles, il n'est jamais loin d'une image, aussi vite que la carte tourne. */
+    internal val around: List<MiniaturePicture> get() = rough.let { rough -> (0 until 360 step ROUGH_STEP).map { rough.copy(direction = it) } }
+
+    private companion object {
+        const val ROUGH_PIXELS = 200
+        const val ROUGH_STEP = 30
+
+        /** Carte inclinée, et carte à plat. */
+        const val LOW = 25
+        const val HIGH = 45
+    }
+}
 
 /**
  * Une image étirée, penchée ou tournée autour du véhicule, y vers le bas : le point (x, y) va en (a·x + c·y, b·x + d·y).

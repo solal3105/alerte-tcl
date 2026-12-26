@@ -347,12 +347,9 @@ struct LiveMapRepresentable: UIViewRepresentable {
             let place = viewpoint.pitch == 0 ? .zero : mapView.offsetFromCenter(of: annotation.coordinate)
             let view = camera.view(bearing: annotation.bearing, right: place.x, up: -place.y)
             let side = MapMiniature.shared.side(zoom: viewpoint.zoom)
-            let shown = annotation.miniature?.picture
-            let wanted = view.picture(model: annotation.model, light: viewpoint.light, side: side, density: viewpoint.density, shown: shown)
-            if wanted != shown, let image = miniatures.image(of: wanted, gap: shown.map(view.gap)) {
-                annotation.miniature = (image, wanted)
-            }
-            // En attendant la bonne image, il redresse celle qu'il montre
+            let shown = annotation.miniature
+            let wanted = view.picture(model: annotation.model, light: viewpoint.light, side: side, density: viewpoint.density, shown: shown?.picture)
+            annotation.miniature = miniatures.miniature(wanted, for: view, shown: shown)
             guard let (image, picture) = annotation.miniature else { return .marker }
             return .miniature(image, picture: picture, side: side, view: view)
         }

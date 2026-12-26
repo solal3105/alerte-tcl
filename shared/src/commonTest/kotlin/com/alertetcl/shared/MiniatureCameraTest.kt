@@ -10,6 +10,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -118,6 +119,29 @@ class MiniatureCameraTest {
             val front = stretch.scale * (cos(turn) * x - sin(turn) * y) to stretch.scale * (sin(turn) * x + cos(turn) * y)
             assertClose(view.front(picture), front, 0.09, "$bearing° en ($right, $up)")
         }
+    }
+
+    @Test
+    fun aPictureFarFromTheViewStaysNice() {
+        for (pitch in listOf(0.0, 30.0, 60.0)) for (bearing in 0 until 360 step 10) {
+            val view = camera(pitch).view(bearing.toDouble(), 80.0, 100.0)
+            val exact = view.picture()
+            fun thinness(gap: Int) = view.stretch(exact.copy(direction = (exact.direction + gap).mod(360))).run {
+                // Le plus court des deux axes de l'ellipse que devient un cercle
+                val (sum, area) = (a * a + b * b + c * c + d * d) to abs(a * d - b * c)
+                (sqrt(sum + 2 * area) - sqrt((sum - 2 * area).coerceAtLeast(0.0))) / 2 / view.size
+            }
+            assertTrue((-180..180 step 5).all { thinness(it) > 0.4 }, "$bearing° sur une carte inclinée à $pitch° : ${(-180..180 step 5).minOf(::thinness)}")
+        }
+    }
+
+    @Test
+    fun aVehicleWaitsForItsNextPictureWithoutAJolt() {
+        val flat = camera(pitch = 0.0)
+        val shown = flat.view(90.0, 0.0, 0.0).picture()
+        val fronts = (90..260).map { flat.view(it.toDouble(), 0.0, 0.0).front(shown) }
+        fronts.zipWithNext().forEach { (before, after) -> assertClose(before, after, 0.03) }
+        assertClose(fronts[25], fronts[90], 0.01, "il ne tourne plus")
     }
 
     @Test

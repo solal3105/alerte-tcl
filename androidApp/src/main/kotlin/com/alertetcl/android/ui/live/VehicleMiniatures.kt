@@ -120,12 +120,11 @@ internal class VehicleMiniatures(private val style: Style, private val store: Mi
         val before = shown[vehicle.id]
         val light = if (isDark) StageLight.NIGHT else StageLight.DAY
         val wanted = view.picture(before?.model ?: VehicleModel.of(vehicle), light, side, density.toDouble(), before)
-        if (wanted == before) return before
-        // En attendant la bonne image, il garde celle qu'il montre
-        val image = store.image(wanted, before?.let(view::gap)) ?: return before
-        post(wanted.name) { image }
-        shown[vehicle.id] = wanted
-        return wanted
+        val picture = store.choose(wanted, view, before)
+        val image = picture?.takeIf { it != before }?.let(store::image) ?: return before
+        post(picture.name) { image }
+        shown[vehicle.id] = picture
+        return picture
     }
 
     private fun post(name: String, image: () -> Bitmap): String {

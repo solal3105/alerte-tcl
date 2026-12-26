@@ -5,6 +5,7 @@ import android.util.LruCache
 import com.alertetcl.shared.design.MapMiniature
 import com.alertetcl.shared.design.MiniatureOrders
 import com.alertetcl.shared.design.MiniaturePicture
+import com.alertetcl.shared.design.MiniatureView
 
 /**
  * Les miniatures de la carte (`MapMiniature`) : le moteur 3D les peint une par une, quand la carte les demande, sans jamais
@@ -15,7 +16,7 @@ internal class MiniatureStore {
     private val images = object : LruCache<MiniaturePicture, Bitmap>(60_000_000) {
         override fun sizeOf(key: MiniaturePicture, value: Bitmap) = value.byteCount
     }
-    private var orders = MiniatureOrders()
+    private var orders = MiniatureOrders { images[it] != null }
     private var painter: StillPainter? = null
 
     /** Quand la carte montrait les rues pour la dernière fois, en secondes ; nul si les modèles ont rendu leur mémoire. */
@@ -29,15 +30,13 @@ internal class MiniatureStore {
     }
 
     /**
-     * Cette image, ou rien tant qu'elle n'est pas peinte.
-     *
-     * @param gap de combien se trompe celle qu'on montre en attendant ; rien si on n'en montre aucune.
+     * Ce que montre un véhicule qui voudrait [picture] et montrait [shown] : l'image la plus proche de [view] en attendant la bonne ;
+     * rien s'il n'y en a aucune.
      */
-    fun image(picture: MiniaturePicture, gap: Double?): Bitmap? {
-        images[picture]?.let { return it }
-        orders.ask(picture, gap)
-        return null
-    }
+    fun choose(picture: MiniaturePicture, view: MiniatureView, shown: MiniaturePicture?): MiniaturePicture? = orders.choose(view, picture, shown)
+
+    /** Cette image, une fois peinte. */
+    fun image(picture: MiniaturePicture): Bitmap? = images[picture]
 
     private fun paint() {
         val orders = orders
@@ -64,7 +63,7 @@ internal class MiniatureStore {
     /** La carte n'est plus à l'écran : les modèles rendent leur mémoire. */
     fun rest() {
         lastNeeded = null
-        orders = MiniatureOrders()
+        orders = orders.afresh()
         painter?.close()
         painter = null
     }

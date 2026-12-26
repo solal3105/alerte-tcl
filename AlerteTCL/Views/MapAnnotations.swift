@@ -16,8 +16,8 @@ final class VehicleAnnotation: NSObject, MKAnnotation {
     private(set) lazy var model = VehicleModel.companion.of(vehicle: vehicle.shared)
     /// Son cap en degrés depuis le nord, 0 si on ne le sait pas.
     var bearing: Double
-    /// La miniature qu'il montre dans les rues, et de quel côté elle le montre.
-    var miniature: (image: CGImage, picture: MiniaturePicture)?
+    /// La miniature qu'il montre dans les rues.
+    var miniature: Miniature?
     /// Cache direct de la vue UIKit associée — élimine le lookup `mapView.view(for:)`
     /// dans la boucle d'animation (10 Hz × N véhicules). `weak` pour ne pas
     /// bloquer le recyclage des vues par MapKit.

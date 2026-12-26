@@ -1,6 +1,9 @@
 import Shared
 import UIKit
 
+/// L'image que montre une miniature, et de quel côté elle montre le véhicule.
+typealias Miniature = (image: CGImage, picture: MiniaturePicture)
+
 /// Les miniatures de la carte (`MapMiniature`) : le moteur 3D les peint une par une, quand la carte les demande, sans jamais
 /// faire attendre l'interface. Elle les déplace et les redresse ensuite comme n'importe quelle image. Parité Android
 /// MiniatureStore.
@@ -8,14 +11,16 @@ import UIKit
 final class MiniatureStore {
     /// Les images déjà peintes, jusqu'à une soixantaine de mégaoctets.
     private let images: NSCache<MiniaturePicture, CGImage>
-    private var orders = MiniatureOrders()
+    private var orders: MiniatureOrders
     /// Quand la carte montrait les rues pour la dernière fois ; `nil` si les modèles ont rendu leur mémoire.
     private var lastNeeded: CFTimeInterval?
     private let painter = StillPainter(priority: .userInitiated)
 
     init() {
-        images = NSCache()
+        let images = NSCache<MiniaturePicture, CGImage>()
         images.totalCostLimit = 60_000_000
+        self.images = images
+        orders = MiniatureOrders { KotlinBoolean(bool: images.object(forKey: $0) != nil) }
     }
 
     /// Un passage de la carte sur ses véhicules : `show` demande leurs images, puis celles qui manquent se peignent.
@@ -25,12 +30,12 @@ final class MiniatureStore {
         paint()
     }
 
-    /// Cette image ; `nil` tant qu'elle n'est pas peinte.
-    /// - Parameter gap: de combien se trompe celle qu'on montre en attendant ; `nil` si on n'en montre aucune.
-    func image(of picture: MiniaturePicture, gap: Double?) -> CGImage? {
-        if let image = images.object(forKey: picture) { return image }
-        orders.ask(picture: picture, gap: gap.map { KotlinDouble(double: $0) })
-        return nil
+    /// Ce que montre un véhicule qui voudrait `picture` et montrait `shown` : l'image la plus proche de `view` en attendant la
+    /// bonne ; `nil` s'il n'y en a aucune.
+    func miniature(_ picture: MiniaturePicture, for view: MiniatureView, shown: Miniature?) -> Miniature? {
+        guard let chosen = orders.choose(view: view, picture: picture, shown: shown?.picture), chosen != shown?.picture,
+              let image = images.object(forKey: chosen) else { return shown }
+        return (image, chosen)
     }
 
     private func paint() {
@@ -63,7 +68,7 @@ final class MiniatureStore {
     /// La carte n'est plus à l'écran : les modèles rendent leur mémoire.
     func rest() {
         lastNeeded = nil
-        orders = MiniatureOrders()
+        orders = orders.afresh()
         painter.rest()
     }
 }

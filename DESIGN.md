@@ -515,8 +515,10 @@ Rien ne tourne en 3D sur la carte. Le moteur peint une image par modèle et par 
 s'inclinant) la première fois qu'on en a besoin, hors du fil de l'interface, et la garde (`MiniatureStore`) ; la carte la déplace
 ensuite comme n'importe quel marqueur. Sous le doigt qui tourne ou incline la carte, l'iPhone redresse à chaque image d'écran
 celle qu'il montre (`MiniatureView.stretch`) : elle suit sans à-coups, même si la suivante n'est pas encore peinte. MapLibre ne sait
-pas déformer une image : Android la tourne et l'agrandit au plus près avant de passer à la suivante. En quittant les rues, les
-modèles rendent leur mémoire.
+pas déformer une image : Android la tourne et l'agrandit au plus près avant de passer à la suivante. Redressée au-delà de vingt-cinq
+degrés, une image s'écraserait : elle s'arrête là, et le moteur a peint d'avance, dès qu'il n'avait rien d'autre à faire, une ébauche
+de chaque modèle tous les trente degrés (`MiniatureOrders`). Aussi vite que la carte tourne, chaque véhicule trouve donc une image
+proche de ce qu'on doit voir. En quittant les rues, les modèles rendent leur mémoire.
 
 ### Mascotte
 
