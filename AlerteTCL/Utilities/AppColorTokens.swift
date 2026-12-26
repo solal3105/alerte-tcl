@@ -8,11 +8,11 @@ import Shared
 // pour être identiques sur iOS et Android. Les vues n'emploient jamais une couleur système nommée.
 
 extension Color {
-    /// Couleur d'un jeton, qui suit le mode clair ou sombre du téléphone.
+    /// Couleur d'un jeton, qui suit le mode clair ou sombre du téléphone. Le jeton se lit une fois, ici : le système, lui, redemande la
+    /// couleur à chaque dessin.
     init(token: ThemedColor) {
-        self.init(uiColor: UIColor { traits in
-            UIColor(Color(hex: traits.userInterfaceStyle == .dark ? token.dark : token.light))
-        })
+        let light = UIColor(Color(hex: token.light)), dark = UIColor(Color(hex: token.dark))
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
 
     /// Jeton facultatif : neutre quand la valeur n'est pas renseignée.
