@@ -71,10 +71,10 @@ enum VehicleLook {
     case dot
     case marker
     /// - Parameters:
-    ///   - stretch: ce qui redresse l'image pour qu'elle montre exactement `view`.
+    ///   - picture: ce que montre l'image, que la vue redresse.
     ///   - side: le côté de l'image au milieu de l'écran (`MapMiniature`).
     ///   - view: comment on voit le véhicule là où il est.
-    case miniature(CGImage, stretch: CGAffineTransform, side: CGFloat, view: MiniatureView)
+    case miniature(CGImage, picture: MiniaturePicture, side: CGFloat, view: MiniatureView)
 
     fileprivate enum Kind { case dot, marker, miniature }
 
@@ -127,6 +127,7 @@ final class VehicleAnnotationView: MKAnnotationView {
     private var shownLine: String?
     private var shownType: VehicleType?
     private var shownStyle: UIUserInterfaceStyle?
+    private var shownView: MiniatureView?
     private var haloSize = CGSize.zero
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
@@ -162,8 +163,11 @@ final class VehicleAnnotationView: MKAnnotationView {
         shownLine = nil
     }
 
-    /// - Parameter heading: vers où il va sur l'écran, en degrés depuis le haut ; `nil` si on ne le sait pas.
-    func apply(vehicle: Vehicle, heading: Double?, look: VehicleLook) {
+    /// - Parameters:
+    ///   - heading: vers où il va sur l'écran, en degrés depuis le haut ; `nil` si on ne le sait pas.
+    ///   - glides: vrai si sa miniature a jusqu'au prochain top de l'horloge pour y venir ; faux quand la carte bouge, elle la suit
+    ///     alors sur-le-champ.
+    func apply(vehicle: Vehicle, heading: Double?, look: VehicleLook, glides: Bool = false) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if look.kind != shownKind || vehicle.lineName != shownLine || vehicle.vehicleType != shownType
@@ -181,19 +185,33 @@ final class VehicleAnnotationView: MKAnnotationView {
             arrowLayer.isHidden = heading == nil
             arrowLayer.position = CGPoint(x: center.x + Layout.orbit * sin(angle), y: center.y - Layout.orbit * cos(angle))
             arrowLayer.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-        case .miniature(let image, let stretch, let side, let view):
+        case .miniature(let image, let picture, let side, let view):
+            let before = glides ? shownView : nil
             bodyLayer.contents = image
             bodyLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            bodyLayer.setAffineTransform(stretch)
-            labelLayer.position = CGPoint(
-                x: center.x, y: center.y + view.foot * side + MapMiniature.shared.LABEL_GAP + Layout.labelHeight / 2
-            )
+            place(bodyLayer, "transform", at: view.transform(of: picture), from: before?.transform(of: picture))
+            let label = CGPoint(x: center.x, y: center.y + view.foot * side + MapMiniature.shared.LABEL_GAP + Layout.labelHeight / 2)
+            place(labelLayer, "position", at: NSValue(cgPoint: label), from: before == nil ? nil : NSValue(cgPoint: labelLayer.position))
+            shownView = view
             // Un cercle posé sur la chaussée
             let width = MapMiniature.shared.HALO * view.size * side
             haloSize = CGSize(width: width, height: width * view.flatness)
         }
         updateHalo()
         CATransaction.commit()
+    }
+
+    /// Pose un morceau de la miniature ; s'il vient de quelque part, il y glisse au rythme où elle avance, sans à-coups.
+    private func place(_ layer: CALayer, _ key: String, at end: NSValue, from start: NSValue?) {
+        layer.setValue(end, forKey: key)
+        guard let start, start != end else {
+            layer.removeAnimation(forKey: key)
+            return
+        }
+        let glide = CABasicAnimation(keyPath: key)
+        glide.fromValue = start
+        glide.duration = AnimationClock.interval
+        layer.add(glide, forKey: key)
     }
 
     /// Ce qui ne change qu'avec la ligne, le zoom et le thème : la taille du marqueur, son disque et son numéro.
@@ -209,7 +227,9 @@ final class VehicleAnnotationView: MKAnnotationView {
         // Une miniature se redresse autour du point de la chaussée où se tient le véhicule
         bodyLayer.anchorPoint = CGPoint(x: 0.5, y: kind == .miniature ? MapMiniature.shared.GROUND : 0.5)
         bodyLayer.position = center
+        for layer in [bodyLayer, labelLayer] { layer.removeAllAnimations() }
         bodyLayer.setAffineTransform(.identity)
+        shownView = nil
         if kind != .miniature {
             let body = isDot ? MarkerImageCache.vehicleDot(lineName: vehicle.lineName)
                              : MarkerImageCache.vehicleBody(lineName: vehicle.lineName, type: vehicle.vehicleType)
@@ -264,6 +284,14 @@ final class VehicleAnnotationView: MKAnnotationView {
         super.prepareForReuse()
         shownKind = nil
         layer.removeAnimation(forKey: "fondu")
+    }
+}
+
+private extension MiniatureView {
+    /// Ce qui redresse l'image de `picture` pour qu'elle montre exactement cette vue.
+    func transform(of picture: MiniaturePicture) -> NSValue {
+        let stretch = stretch(picture: picture)
+        return NSValue(caTransform3D: CATransform3DMakeAffineTransform(CGAffineTransform(a: stretch.a, b: stretch.b, c: stretch.c, d: stretch.d, tx: 0, ty: 0)))
     }
 }
 

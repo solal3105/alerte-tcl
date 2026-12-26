@@ -31,9 +31,11 @@ class MiniatureCamera(private val heading: Double, pitch: Double, private val sh
     /**
      * Le véhicule qui va vers [bearing], en degrés depuis le nord.
      *
-     * @param right sa place à l'écran, depuis le milieu et dans l'unité de [shrink] ; [up] de même, vers le haut.
+     * @param right sa place à l'écran, depuis le milieu et dans l'unité de [shrink] ; [up] de même, vers le haut. Là où la carte ne
+     * sait pas la dire, derrière nous par exemple, on le voit comme au milieu.
      */
     fun view(bearing: Double, right: Double, up: Double): MiniatureView {
+        if (!right.isFinite() || !up.isFinite()) return view(bearing, right = 0.0, up = 0.0)
         val size = (1 - up * shrink).coerceIn(SMALLEST, LARGEST)
         val sideways = right * shrink * down / level
         val away = level + (1 - size) * down * down / level
@@ -164,4 +166,11 @@ data class MiniaturePicture(val model: VehicleModel, val light: StageLight, val 
 /**
  * Une image étirée, penchée ou tournée autour du véhicule, y vers le bas : le point (x, y) va en (a·x + c·y, b·x + d·y).
  */
-class Stretch internal constructor(val a: Double, val b: Double, val c: Double, val d: Double)
+class Stretch internal constructor(val a: Double, val b: Double, val c: Double, val d: Double) {
+    /**
+     * Au plus proche, pour une carte qui ne sait pas déformer une image : de combien de degrés la tourner, dans le sens des
+     * aiguilles d'une montre, et de combien l'agrandir.
+     */
+    val turn: Double = atan2(b - c, a + d) / RADIANS
+    val scale: Double = hypot(a + d, b - c) / 2
+}

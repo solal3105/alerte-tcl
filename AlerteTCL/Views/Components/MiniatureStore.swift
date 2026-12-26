@@ -36,6 +36,7 @@ final class MiniatureStore {
     private func paint() {
         // En arrière-plan, le téléphone interdit la carte graphique
         guard UIApplication.shared.applicationState != .background else { return }
+        let orders = orders
         while let picture = orders.next() {
             let side = Int(picture.pixels)
             painter.paint(picture.model) { vehicle, renderer in

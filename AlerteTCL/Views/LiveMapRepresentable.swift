@@ -285,6 +285,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             let rotation: Double
             /// L'inclinaison de la carte, en degrés ; 0 vue d'aplomb.
             let pitch: Double
+            let center: CLLocationCoordinate2D
             /// D'où se voient ses miniatures ; `nil` quand elle ne montre pas les rues.
             let camera: MiniatureCamera?
             let light: StageLight
@@ -294,8 +295,10 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
             /// Faux si ses miniatures se voient comme depuis `other` : à plat, faire glisser la carte ne les tourne pas.
             func movesVehicles(since other: Viewpoint?) -> Bool {
-                guard let other, pitch == 0, other.pitch == 0 else { return true }
-                return abs(zoom - other.zoom) > 0.001 || abs(rotation - other.rotation) > 0.01
+                guard let other else { return true }
+                let slides = center.latitude != other.center.latitude || center.longitude != other.center.longitude
+                return pitch > 0 && slides || abs(pitch - other.pitch) > 0.01 || abs(rotation - other.rotation) > 0.01
+                    || abs(zoom - other.zoom) > 0.001
             }
         }
 
@@ -305,30 +308,32 @@ struct LiveMapRepresentable: UIViewRepresentable {
         private var viewpoint: Viewpoint? {
             guard let mapView else { return nil }
             let isDark = mapView.traitCollection.userInterfaceStyle == .dark && !lastAppliedSatellite
-            let (zoom, rotation) = (mapView.zoomLevel, mapView.camera.heading)
-            let pitch = mapView.camera.pitch < 0.5 ? 0 : mapView.camera.pitch
+            let (zoom, camera) = (mapView.zoomLevel, mapView.camera)
+            let pitch = camera.pitch < 0.5 ? 0 : camera.pitch
+            let showsStreets = zoom >= MapStyle.shared.ZOOM_MINIATURES
             return Viewpoint(
-                zoom: zoom, rotation: rotation, pitch: pitch,
-                camera: zoom < MapStyle.shared.ZOOM_MINIATURES ? nil : MiniatureCamera(heading: rotation, pitch: pitch, shrink: pitch == 0 ? 0 : mapView.shrink),
+                zoom: zoom, rotation: camera.heading, pitch: pitch, center: camera.centerCoordinate,
+                camera: showsStreets ? MiniatureCamera(heading: camera.heading, pitch: pitch, shrink: pitch == 0 ? 0 : mapView.shrink) : nil,
                 light: isDark ? .night : .day, density: Double(mapView.traitCollection.displayScale)
             )
         }
 
         private func showVehicles(from viewpoint: Viewpoint) {
+            let glides = !viewpoint.movesVehicles(since: shownViewpoint)
             shownViewpoint = viewpoint
             // Un seul envoi à l'écran pour tous les véhicules : avec un envoi chacun, l'interface attendait à chaque fois
             CATransaction.begin()
             miniatures.pass {
-                for annotation in vehicleAnnotations.values { show(annotation, on: annotation.annotationView, from: viewpoint) }
+                for annotation in vehicleAnnotations.values { show(annotation, on: annotation.annotationView, from: viewpoint, glides: glides) }
             }
             CATransaction.commit()
         }
 
-        private func show(_ annotation: VehicleAnnotation, on view: VehicleAnnotationView?, from viewpoint: Viewpoint) {
+        private func show(_ annotation: VehicleAnnotation, on view: VehicleAnnotationView?, from viewpoint: Viewpoint, glides: Bool = false) {
             // MapKit a pu donner la vue d'un véhicule sorti de l'écran à un autre
             guard let view, view.annotation === annotation else { return }
             let heading = annotation.bearing == 0 ? nil : annotation.bearing - viewpoint.rotation
-            view.apply(vehicle: annotation.vehicle, heading: heading, look: look(of: annotation, heading: heading, from: viewpoint))
+            view.apply(vehicle: annotation.vehicle, heading: heading, look: look(of: annotation, heading: heading, from: viewpoint), glides: glides)
         }
 
         private func look(of annotation: VehicleAnnotation, heading: Double?, from viewpoint: Viewpoint) -> VehicleLook {
@@ -349,8 +354,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             }
             // En attendant la bonne image, il redresse celle qu'il montre
             guard let (image, picture) = annotation.miniature else { return .marker }
-            let stretch = view.stretch(picture: picture)
-            return .miniature(image, stretch: CGAffineTransform(a: stretch.a, b: stretch.b, c: stretch.c, d: stretch.d, tx: 0, ty: 0), side: side, view: view)
+            return .miniature(image, picture: picture, side: side, view: view)
         }
 
         // MARK: Couleurs de lignes

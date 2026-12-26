@@ -107,6 +107,28 @@ class MiniatureCameraTest {
     }
 
     @Test
+    fun withoutStretchingTheImageAtLeastTurns() {
+        for (bearing in 0..90) for ((right, up) in listOf(0.0 to 0.0, -150.0 to 300.0, 150.0 to -300.0)) {
+            val view = camera(pitch = 50.0).view(bearing.toDouble(), right, up)
+            val picture = view.picture()
+            val stretch = view.stretch(picture)
+            val turn = stretch.turn * PI / 180
+            val direction = picture.direction * PI / 180
+            val (x, y) = sin(direction) to -cos(direction) * sin(picture.elevation * PI / 180)
+            val front = stretch.scale * (cos(turn) * x - sin(turn) * y) to stretch.scale * (sin(turn) * x + cos(turn) * y)
+            assertClose(view.front(picture), front, 0.09, "$bearing° en ($right, $up)")
+        }
+    }
+
+    @Test
+    fun whereTheMapCannotPlaceThemTheyAreSeenAsInTheMiddle() {
+        val tilted = camera(pitch = 60.0)
+        val middle = tilted.view(30.0, 0.0, 0.0).picture()
+        assertEquals(middle, tilted.view(30.0, Double.NaN, 10.0).picture())
+        assertEquals(middle, tilted.view(30.0, 10.0, Double.NEGATIVE_INFINITY).picture())
+    }
+
+    @Test
     fun anImageKeepsUntilTheNextOneIsClearlyBetter() {
         val flat = camera(pitch = 0.0)
         val shown = flat.view(90.0, 0.0, 0.0).picture()

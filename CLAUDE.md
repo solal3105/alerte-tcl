@@ -283,8 +283,9 @@ carte Transport sont des miniatures. Ce sont des images fixes : `StillVehicle` (
 `MiniatureStore` (sur chaque plateforme) peint l'image d'un modèle dans une vue la première fois qu'on la demande, puis la
 garde ; aucune 3D ne tourne sur la carte, et les modèles rendent leur mémoire peu après qu'elle a quitté les rues. Taille et
 netteté : `MapMiniature` (testé). Carte inclinée ou tournée (demande de Solal du 26 décembre 2026) : `MiniatureCamera` (testé)
-calcule la vue de chaque véhicule d'après sa place à l'écran, l'image à montrer, ce qui la redresse (`stretch`, iPhone seulement :
-MapLibre ne déforme pas une image), sa taille et la place de son numéro ; `MiniatureOrders` (testé) dit laquelle peindre d'abord.
+calcule la vue de chaque véhicule d'après sa place à l'écran, l'image à montrer, ce qui la redresse (`stretch` ; Android, où
+MapLibre ne déforme pas une image, n'en garde que `turn` et `scale`), sa taille et la place de son numéro ; `MiniatureOrders`
+(testé) dit laquelle peindre d'abord.
 L'iPhone les met à jour à chaque image du geste (`mapViewDidChangeVisibleRegion`), Android trente fois par seconde ; la rotation
 reste désactivée sur Android. Trajets par les rues : `StreetRoutes` (testé),
 préparés hors de l'interface pour les seules lignes à l'écran ; `AnimatedVehicle` les suit d'une position reçue à la

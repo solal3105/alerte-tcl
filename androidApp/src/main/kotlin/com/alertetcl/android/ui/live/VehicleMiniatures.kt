@@ -58,7 +58,7 @@ internal fun addMiniatureLayers(style: Style, source: String, density: Float) {
             .withFilter(Expression.all(showsMiniature, Expression.eq(Expression.get("sel"), Expression.literal(1))))
     )
     style.addLayer(
-        layer(MINIATURES_LAYER, "picture").withProperties(size(Expression.toNumber(Expression.get("pixels"))), PropertyFactory.iconOffset(Expression.get("lift")))
+        layer(MINIATURES_LAYER, "picture").withProperties(size(Expression.toNumber(Expression.get("pixels"))), PropertyFactory.iconOffset(Expression.get("lift")), PropertyFactory.iconRotate(Expression.toNumber(Expression.get("turn"))))
             .withFilter(showsMiniature)
     )
     style.addLayer(
@@ -87,6 +87,7 @@ internal class VehicleMiniatures(private val style: Style, private val store: Mi
         }
         val view = camera.view(place, bearing)
         val picture = picture(vehicle, view, camera.side) ?: return
+        val stretch = view.stretch(picture)
         val line = vehicle.lineName
         val palette = LinePalette.version.value
         val label = post("miniature-numero $palette $line") { labelBitmap(line) }
@@ -95,7 +96,7 @@ internal class VehicleMiniatures(private val style: Style, private val store: Mi
         val lift = (0.5 - MapMiniature.GROUND) * picture.pixels / density
         val drop = (view.foot * camera.side + MapMiniature.LABEL_GAP) / shrunk - LABEL_RING_DP
         json.append(",\"picture\":\"").append(picture.name).append("\",\"pixels\":").append(picture.pixels)
-            .append(",\"nearness\":").append((view.size / shrunk).toFloat())
+            .append(",\"nearness\":").append((stretch.scale / shrunk).toFloat()).append(",\"turn\":").append(stretch.turn.toFloat())
             .append(",\"lift\":[0,").append(lift.toFloat()).append("],\"drop\":[0,").append(drop.toFloat())
             .append("],\"label\":\"").append(label.jsonEscape()).append('"')
         if (isSelected) {

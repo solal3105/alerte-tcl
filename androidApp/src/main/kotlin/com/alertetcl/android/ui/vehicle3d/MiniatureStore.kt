@@ -40,6 +40,7 @@ internal class MiniatureStore {
     }
 
     private fun paint() {
+        val orders = orders
         while (true) {
             val picture = orders.next() ?: return
             val painter = painter ?: StillPainter().also { painter = it }
