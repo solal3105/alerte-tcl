@@ -1,10 +1,11 @@
 import SwiftUI
 import Shared
 
-// MARK: - Coupures du réseau : briques de la page d'une ligne et des repères de la carte
+// MARK: - Coupures du réseau : briques de la page d'une ligne
 //
 // Tout ce qui est écrit ou décidé ici vient de `NetworkCuts` (module partagé) : ces vues ne font que
-// dessiner. Règles dans DESIGN.md (« Coupures du réseau »). La carte est dans `NetworkCutsMapLayer`.
+// dessiner. Règles dans DESIGN.md (« Coupures du réseau »). Sur la carte, la ligne coupée passe en
+// pointillés (`LiveMapRepresentable`).
 
 /// « Voir sur la carte » d'une coupure annoncée : la carte Transport la montre comme elle sera.
 /// Absent (nil) hors de la carte Transport, et le bouton n'apparaît pas.
@@ -112,7 +113,7 @@ struct CutLineBlockView: View {
 }
 
 /// Schéma de la ligne : arrêts desservis en anneaux à la couleur de la ligne, tronçon coupé en
-/// pointillé gris et arrêts barrés quand c'est maintenant, en tirets à sa couleur quand c'est à venir.
+/// pointillés à sa couleur comme sur la carte, et arrêts barrés quand c'est maintenant.
 private struct CutDiagram: View {
     let stops: [NetworkCuts.DiagramStop]
     let line: String
@@ -159,17 +160,15 @@ private struct CutDiagram: View {
     private func segment(from a: CGFloat, to b: CGFloat, stop: NetworkCuts.DiagramStop, lineColor: Color) -> some View {
         let gap: CGFloat = stop.gapAfter ? 18 : 0
         let mid = (a + b) / 2
-        let style: StrokeStyle = !stop.cutAfter
-            ? StrokeStyle(lineWidth: 4, lineCap: .round)
-            : isNow
-                ? StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.1, 7])
-                : StrokeStyle(lineWidth: 4, lineCap: .butt, dash: [7, 5])
-        let color = stop.cutAfter && isNow ? Color.appCutTrace : lineColor
+        let width: CGFloat = 4
+        let style = stop.cutAfter
+            ? StrokeStyle(lineWidth: width, lineCap: .round, dash: MapStyle.shared.CUT_DOT_PATTERN.map { max(0.1, CGFloat($0.doubleValue) * width) })
+            : StrokeStyle(lineWidth: width, lineCap: .round)
         Path { p in
             p.move(to: CGPoint(x: a, y: Self.rowY)); p.addLine(to: CGPoint(x: mid - gap / 2, y: Self.rowY))
             p.move(to: CGPoint(x: mid + gap / 2, y: Self.rowY)); p.addLine(to: CGPoint(x: b, y: Self.rowY))
         }
-        .stroke(color, style: style)
+        .stroke(lineColor, style: style)
         if stop.gapAfter {
             Text("…")
                 .font(.caption)
@@ -195,28 +194,9 @@ private struct CutDiagram: View {
     }
 }
 
-// MARK: - Repères de la carte
+// MARK: - Signe et sélection
 
-/// Badge carré d'une ligne sur un repère de coupure et dans sa feuille : plus compact que `LineBadge`,
-/// il reste lisible posé sur le plan. Dimensions dans `MapStyle` (module partagé), les mêmes sur Android.
-struct CutMarkerBadge: View {
-    let line: String
-    var height: CGFloat = CGFloat(MapStyle.shared.CUT_MARKER_BADGE)
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: height * 0.2, style: .continuous)
-        Text(line)
-            .font(.system(size: height * CGFloat(MapStyle.shared.cutMarkerFontScale(line: line)), weight: .heavy))
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .foregroundStyle(LineColorHelper.textColor(for: line))
-            .frame(width: CGFloat(MapStyle.shared.cutMarkerBadgeWidth(line: line, height: Double(height))), height: height)
-            .background(LineColorHelper.backgroundColor(for: line), in: shape)
-            .overlay { if LineColorHelper.needsBorder(for: line) { shape.strokeBorder(Color.appNeutralBorder, lineWidth: 1) } }
-    }
-}
-
-/// Signe d'un repère : rond rouge barré (ne circule pas), rond orange « ! » (perturbé sans qu'on sache
+/// Signe d'une coupure : rond rouge barré (ne circule pas), rond orange « ! » (perturbé sans qu'on sache
 /// où ni quand), rond orange à l'horloge (coupé plus tard dans la journée), cerclé pour se détacher.
 struct CutSignDot: View {
     let sign: NetworkCuts.Sign
@@ -250,79 +230,8 @@ struct CutSignDot: View {
     }
 }
 
-/// Repère d'une coupure sur la carte : le badge de la ligne et son signe en haut à droite, ou, pour
-/// plusieurs lignes au même endroit, deux badges et « +N » dans une même pastille. Rendu en image par
-/// `NetworkCutsMapLayer` ; la marge autour garde le centre de l'image au centre des badges.
-struct CutMarkerView: View {
-    let marker: NetworkCuts.CutMarker
-
-    private var ring: CGFloat { CGFloat(MapStyle.shared.CUT_MARKER_RING) }
-    private var overflow: CGFloat { CGFloat(MapStyle.shared.CUT_MARKER_SIGN_OVERFLOW) }
-
-    var body: some View {
-        HStack(spacing: ring) {
-            ForEach(marker.badges, id: \.self) { CutMarkerBadge(line: $0) }
-            if marker.more > 0 {
-                Text("+\(marker.more)")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 5)
-                    .frame(minWidth: CGFloat(MapStyle.shared.CUT_MARKER_BADGE), minHeight: CGFloat(MapStyle.shared.CUT_MARKER_BADGE))
-                    .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            }
-        }
-        .padding(ring)
-        .background(Color.appCutMarkerRing, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay(alignment: .topTrailing) { CutSignDot(sign: marker.sign).offset(x: overflow, y: -overflow) }
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.3), radius: 2, y: 1.5)
-        .padding(overflow + 6)
-    }
-}
-
-/// Repère groupé touché, présenté dans une feuille.
-struct CutMarkerSelection: Identifiable {
-    let marker: NetworkCuts.CutMarker
-    var id: String { marker.key }
-}
-
-/// Repère d'une seule ligne touché : la page de cette ligne, présentée dans une feuille.
+/// Ligne coupée touchée sur la carte : la page de cette ligne, présentée dans une feuille.
 struct CutLineSelection: Identifiable {
     let line: String
     var id: String { line }
-}
-
-/// Feuille d'un repère où passent plusieurs lignes : la cause quand TCL la donne, puis chaque ligne avec
-/// ce qui ne roule pas et jusqu'à quand. Toucher une ligne ouvre sa page dans la même feuille.
-struct CutMarkerSheet: View {
-    let marker: NetworkCuts.CutMarker
-    let nowEpoch: Int64
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if let cause = NetworkCuts.shared.markerCause(marker: marker) {
-                    Text(cause)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
-                        .padding(.bottom, 4)
-                }
-                LinesGroup(NetworkCuts.shared.markerRows(marker: marker, nowEpoch: nowEpoch)) { row in
-                    NavigationLink(value: LinesRoute.line(row.cut.ligne)) {
-                        LineSignRow(line: row.cut.ligne, sign: row.sign, title: row.title, text: row.text)
-                            .padding(.leading, 16)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.top, 10)
-            }
-            .padding(.bottom, 24)
-        }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle(NetworkCuts.shared.markerTitle(marker: marker))
-        .navigationBarTitleDisplayMode(.inline)
-    }
 }

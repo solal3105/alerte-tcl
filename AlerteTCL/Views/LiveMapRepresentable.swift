@@ -34,8 +34,8 @@ struct LiveMapRepresentable: UIViewRepresentable {
     let cutsNow: Int64
     /// Aperçu d'une coupure annoncée : seule elle est dessinée, coupée, et les véhicules s'effacent.
     let cutPreview: NetworkCut?
-    /// Toucher un repère de coupure : la fiche de la ligne, ou la liste des lignes d'un repère groupé.
-    let onCutMarkerTap: (NetworkCuts.CutMarker) -> Void
+    /// Toucher une ligne en pointillés (coupée en ce moment) : la page de cette ligne.
+    let onCutLineTap: (String) -> Void
     /// Faux quand un autre onglet est affiché : la carte reste en mémoire mais n'anime plus ses
     /// véhicules, qui ne bougeaient que pour une carte cachée en prenant le fil principal dix fois par seconde.
     let isShown: Bool
@@ -57,9 +57,12 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         mapView.register(VehicleAnnotationView.self,   forAnnotationViewWithReuseIdentifier: VehicleAnnotationView.identifier)
         mapView.register(MergedStopAnnotationView.self, forAnnotationViewWithReuseIdentifier: MergedStopAnnotationView.identifier)
-        mapView.register(CutMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: CutMarkerAnnotationView.identifier)
 
         applyMapStyle(to: mapView, satellite: isSatellite)
+
+        let cutTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleCutTap(_:)))
+        cutTap.delegate = context.coordinator
+        mapView.addGestureRecognizer(cutTap)
 
         context.coordinator.mapView = mapView
         context.coordinator.setInitialRegion(region)
@@ -130,8 +133,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
             )
         }
 
-        coord.syncCutOverlays()
-
         // Les tooltips de ponctualité sont gérés dans `regionDidChangeAnimated`
         // (quand le zoom change vraiment), pas ici — évite de réintroduire une
         // dépendance sur `currentZoomLevel` qui publie à haute fréquence.
@@ -155,7 +156,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
 
-    final class Coordinator: NSObject, MKMapViewDelegate {
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         let owner: LiveMapRepresentable
         /// Identifiant du véhicule sélectionné (filtre de ligne lancé depuis la carte).
         var focusedVehicleId: String?
@@ -174,19 +175,17 @@ struct LiveMapRepresentable: UIViewRepresentable {
         // Diff state
         private var vehicleAnnotations:   [String: VehicleAnnotation]    = [:]
         private var stopAnnotations:      [String: MergedStopAnnotation] = [:]
-        private var busOverlaysById:      [String: MKPolyline]           = [:]
-        private var transitOverlaysById:  [String: MKPolyline]           = [:]
+        /// Morceaux du tracé de chaque ligne (un seul quand rien ne la coupe), par tracé et coupures en cours.
+        private var busOverlaysById:      [String: [MKPolyline]]         = [:]
+        private var transitOverlaysById:  [String: [MKPolyline]]         = [:]
         private var overlayColors:        [ObjectIdentifier: (UIColor, CGFloat)] = [:]
+        /// Morceaux en pointillés (la ligne n'y roule pas en ce moment), avec leur ligne pour le toucher.
+        private var dottedOverlays:       [ObjectIdentifier: (polyline: MKPolyline, line: String)] = [:]
 
         // Coupures du réseau
-        private let cutsLayer = NetworkCutsMapLayer()
-        private var mapCuts: [NetworkCuts.MapCut] = []
+        /// Coupures dessinées maintenant, par ligne (en majuscules).
+        private var cutsByLine: [String: [NetworkCuts.MapCut]] = [:]
         private var cutsState: (file: NetworkCutsFile?, now: Int64, preview: NetworkCut?)?
-        /// Coupures affichées avec leurs tracés, recalculées quand l'ensemble affiché change.
-        private var placedCuts: [NetworkCuts.PlacedCut] = []
-        private var placedKey = ""
-        /// Ensemble et région des derniers repères posés : rien à refaire tant qu'ils ne changent pas.
-        private var markersState: (key: String, region: MKCoordinateRegion)?
         /// Marque de chaque arrêt (ligne qui ne passe plus), calculée à la demande pour les arrêts affichés.
         private var stopMarks: [String: NetworkCuts.StopMark] = [:]
 
@@ -286,12 +285,12 @@ struct LiveMapRepresentable: UIViewRepresentable {
             for annotation in stopAnnotations.values {
                 (mapView.view(for: annotation) as? MergedStopAnnotationView)?.apply(stop: annotation.stop, showBadges: showBadges, mark: stopMark(annotation.stop))
             }
-            let overlays = Array(busOverlaysById.values) + Array(transitOverlaysById.values)
+            let overlays = (Array(busOverlaysById.values) + Array(transitOverlaysById.values)).flatMap { $0 }
             busOverlaysById.removeAll()
             transitOverlaysById.removeAll()
             overlayColors.removeAll()
+            dottedOverlays.removeAll()
             mapView.removeOverlays(overlays)
-            cutsLayer.refreshMarkerColors(on: mapView)
         }
 
         // MARK: Diff annotations
@@ -365,49 +364,21 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         // MARK: Coupures du réseau
 
-        /// Nouvelle lecture des coupures, nouvelle minute ou aperçu : recalcule le dessin et les marques d'arrêts.
+        /// Nouvelle lecture des coupures, nouvelle minute ou aperçu : recalcule les lignes en pointillés (au
+        /// prochain `syncPolylineOverlays`, qui ne redessine que les lignes dont les coupures changent) et les
+        /// marques d'arrêts.
         func updateCuts(file: NetworkCutsFile?, now: Int64, preview: NetworkCut?) {
             if let state = cutsState, state.file === file, state.now == now, state.preview === preview { return }
             cutsState = (file, now, preview)
-            mapCuts = preview.map { [NetworkCuts.shared.previewCut(cut: $0, nowEpoch: now)].compactMap { $0 } }
+            let mapCuts = preview.map { [NetworkCuts.shared.previewCut(cut: $0, nowEpoch: now)].compactMap { $0 } }
                 ?? NetworkCuts.shared.mapCuts(file: file, nowEpoch: now)
+            cutsByLine = Dictionary(grouping: mapCuts) { $0.line.uppercased() }
             stopMarks.removeAll()
             guard let mapView else { return }
             let showBadges = currentZoomLevel >= MapStyle.shared.ZOOM_STOP_BADGES
             for annotation in stopAnnotations.values {
                 (mapView.view(for: annotation) as? MergedStopAnnotationView)?.apply(stop: annotation.stop, showBadges: showBadges, mark: stopMark(annotation.stop))
             }
-        }
-
-        /// Pose les coupures visibles à ce zoom (les bus de loin seulement si on les a demandés) et leurs
-        /// repères sur la partie affichée de la carte.
-        func syncCutOverlays() {
-            guard let mapView else { return }
-            let vm = owner.viewModel
-            let filtered = vm.selectedLines.union([vm.selectedLine].compactMap { $0 })
-            let shown = cutsState?.preview != nil ? mapCuts : mapCuts.filter {
-                NetworkCuts.shared.isShown(cut: $0, zoom: currentZoomLevel, busTracesShown: vm.showBusTraces, filteredLines: filtered)
-            }
-            // Les tracés des lignes arrivent parfois après les coupures : leur nombre fait partie de la clé.
-            let key = shown.map { "\($0.cut.id)|\($0.style)|\($0.label)" }.joined(separator: ",")
-                + "|\(vm.transitLines.count)|\(vm.busLines.count)"
-            if key != placedKey {
-                placedKey = key
-                placedCuts = shown.map { NetworkCuts.PlacedCut(mapCut: $0, lineTraces: $0.needsLineTraces ? lineTraces($0.line) : []) }
-                cutsLayer.syncTraces(placedCuts, on: mapView)
-            }
-            guard mapView.bounds.width > 0 else { return }
-            if let state = markersState, state.key == key, state.region.isApproximatelyEqual(to: mapView.region) { return }
-            markersState = (key, mapView.region)
-            cutsLayer.syncMarkers(placedCuts, on: mapView)
-        }
-
-        /// Tracé de la ligne [line], pour une ligne entière coupée que le fichier ne dessine pas, ou les repères d'une alerte non placée.
-        private func lineTraces(_ line: String) -> [[LatLng]] {
-            let vm = owner.viewModel
-            let coordinates = vm.transitLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
-                + vm.busLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
-            return coordinates.map { $0.map { LatLng(latitude: $0.latitude, longitude: $0.longitude) } }
         }
 
         /// Marque d'un arrêt : aucune pendant un aperçu, qui montre un autre moment que maintenant.
@@ -427,6 +398,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             syncOverlayGroup(
                 incoming:  busLines,
                 idKey:     { $0.id },
+                nameKey:   { $0.name },
                 coordsKey: { $0.clLocationCoordinates },
                 colorKey:  { (UIColor($0.lineColor), $0.lineWidth) },
                 cache:     &busOverlaysById,
@@ -435,6 +407,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             syncOverlayGroup(
                 incoming:  transitLines,
                 idKey:     { $0.id },
+                nameKey:   { $0.name },
                 coordsKey: { $0.clLocationCoordinates },
                 colorKey:  { (UIColor($0.lineColor), $0.lineWidth) },
                 cache:     &transitOverlaysById,
@@ -442,43 +415,112 @@ struct LiveMapRepresentable: UIViewRepresentable {
             )
         }
 
+        /// Une ligne coupée en ce moment se dessine en morceaux, pleins et en pointillés (`NetworkCuts.routePieces`) :
+        /// ses coupures font partie de la clé de chaque tracé, qui se redessine quand elles changent.
         private func syncOverlayGroup<Line>(
             incoming: [Line],
             idKey: (Line) -> String,
+            nameKey: (Line) -> String,
             coordsKey: (Line) -> [CLLocationCoordinate2D],
             colorKey: (Line) -> (UIColor, CGFloat),
-            cache: inout [String: MKPolyline],
+            cache: inout [String: [MKPolyline]],
             mapView: MKMapView
         ) {
-            let incomingIDs = Set(incoming.map(idKey))
-            let currentIDs  = Set(cache.keys)
+            func key(_ line: Line) -> String {
+                let cuts = cutsByLine[nameKey(line).uppercased()] ?? []
+                return cuts.isEmpty ? idKey(line) : "\(idKey(line))|\(cuts.map(\.cut.id).joined(separator: ","))"
+            }
+            let incomingIDs = Set(incoming.map(key))
 
             // Retraits
-            let toRemoveIDs = currentIDs.subtracting(incomingIDs)
-            for id in toRemoveIDs {
-                if let poly = cache.removeValue(forKey: id) {
+            for id in Set(cache.keys).subtracting(incomingIDs) {
+                guard let polys = cache.removeValue(forKey: id) else { continue }
+                for poly in polys {
                     overlayColors.removeValue(forKey: ObjectIdentifier(poly))
-                    mapView.removeOverlay(poly)
+                    dottedOverlays.removeValue(forKey: ObjectIdentifier(poly))
                 }
+                mapView.removeOverlays(polys)
             }
 
-            // Ajouts (les lignes ne changent que lors d'un refetch rare → pas d'update en place)
-            var toAdd: [MKPolyline] = []
+            // Ajouts (les lignes ne changent que lors d'un refetch rare, ou quand leurs coupures changent)
+            var solid: [MKPolyline] = []
+            var dotted: [MKPolyline] = []
             for line in incoming {
-                let id = idKey(line)
+                let id = key(line)
                 if cache[id] != nil { continue }
-                var coords = coordsKey(line)
+                let coords = coordsKey(line)
                 guard coords.count >= 2 else { continue }
-                let poly = MKPolyline(coordinates: &coords, count: coords.count)
-                cache[id] = poly
-                overlayColors[ObjectIdentifier(poly)] = colorKey(line)
-                toAdd.append(poly)
+                let name = nameKey(line)
+                let cuts = cutsByLine[name.uppercased()] ?? []
+                let pieces: [(coords: [CLLocationCoordinate2D], cut: Bool)] = cuts.isEmpty
+                    ? [(coords, false)]
+                    : NetworkCuts.shared.routePieces(route: coords.map { LatLng(latitude: $0.latitude, longitude: $0.longitude) }, cuts: cuts).map { piece in
+                        (piece.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }, piece.cut)
+                    }
+                var polys: [MKPolyline] = []
+                for piece in pieces where piece.coords.count >= 2 {
+                    var points = piece.coords
+                    let poly = MKPolyline(coordinates: &points, count: points.count)
+                    overlayColors[ObjectIdentifier(poly)] = colorKey(line)
+                    if piece.cut {
+                        dottedOverlays[ObjectIdentifier(poly)] = (poly, name)
+                        dotted.append(poly)
+                    } else {
+                        solid.append(poly)
+                    }
+                    polys.append(poly)
+                }
+                cache[id] = polys
             }
-            if !toAdd.isEmpty {
-                // Les polylignes doivent être sous les annotations : MapKit les
-                // empile dans l'ordre d'ajout, donc ajouter .belowLabels.
-                mapView.addOverlays(toAdd, level: .aboveRoads)
+            // Les polylignes restent sous les annotations. Les pointillés passent sous les tracés pleins :
+            // là où une autre ligne roule sur la même voie, c'est elle qu'on voit.
+            if !solid.isEmpty { mapView.addOverlays(solid, level: .aboveRoads) }
+            for poly in dotted { mapView.insertOverlay(poly, at: 0, level: .aboveRoads) }
+        }
+
+        // MARK: Toucher une ligne coupée
+
+        /// À cette distance du doigt (points d'écran), une ligne en pointillés est touchée.
+        private static let cutTapTolerance: CGFloat = 22
+
+        /// Le toucher d'une ligne coupée s'ajoute à ceux de la carte (arrêts, véhicules), sans les gêner.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        /// Un toucher près d'une ligne en pointillés, hors d'un marqueur, ouvre la page de la ligne la plus proche.
+        @objc func handleCutTap(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .ended, let mapView, !dottedOverlays.isEmpty else { return }
+            let point = gesture.location(in: mapView)
+            var hit = mapView.hitTest(point, with: nil)
+            while let view = hit {
+                if view is MKAnnotationView { return }
+                hit = view.superview
             }
+            var best: (line: String, distance: CGFloat)?
+            for (polyline, line) in dottedOverlays.values {
+                let distance = Self.distance(from: point, to: polyline, on: mapView)
+                if distance <= Self.cutTapTolerance, distance < best?.distance ?? .infinity { best = (line, distance) }
+            }
+            if let best { owner.onCutLineTap(best.line) }
+        }
+
+        /// Distance en points d'écran entre [point] et la polyligne [polyline].
+        private static func distance(from point: CGPoint, to polyline: MKPolyline, on mapView: MKMapView) -> CGFloat {
+            let mapPoints = polyline.points()
+            var previous: CGPoint?
+            var best = CGFloat.infinity
+            for i in 0..<polyline.pointCount {
+                let current = mapView.convert(mapPoints[i].coordinate, toPointTo: mapView)
+                if let a = previous {
+                    let dx = current.x - a.x, dy = current.y - a.y
+                    let lengthSquared = dx * dx + dy * dy
+                    let t = lengthSquared == 0 ? 0 : max(0, min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared))
+                    best = min(best, hypot(a.x + t * dx - point.x, a.y + t * dy - point.y))
+                }
+                previous = current
+            }
+            return best
         }
 
         // MARK: Re-apply tooltips après changement de zoom
@@ -500,8 +542,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
                     )
                 }
             }
-
-            syncCutOverlays()
 
             // Badges de ligne sur les arrêts.
             let prevBadges = prevZoom >= MapStyle.shared.ZOOM_STOP_BADGES
@@ -550,22 +590,12 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 view.apply(stop: stop.stop, showBadges: currentZoomLevel >= MapStyle.shared.ZOOM_STOP_BADGES, mark: stopMark(stop.stop))
                 return view
 
-            case let cut as CutMarkerAnnotation:
-                let view = mapView.dequeueReusableAnnotationView(
-                    withIdentifier: CutMarkerAnnotationView.identifier,
-                    for: cut
-                ) as? CutMarkerAnnotationView ?? CutMarkerAnnotationView(annotation: cut, reuseIdentifier: CutMarkerAnnotationView.identifier)
-                view.annotation = cut
-                view.apply(cut.marker)
-                return view
-
             default:
                 return nil
             }
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            if let cut = overlay as? CutPolyline { return cutsLayer.renderer(for: cut) }
             guard let poly = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
             let renderer = MKPolylineRenderer(polyline: poly)
             if let (color, width) = overlayColors[ObjectIdentifier(poly)] {
@@ -574,6 +604,10 @@ struct LiveMapRepresentable: UIViewRepresentable {
             } else {
                 renderer.strokeColor = UIColor(Color(hex: AppColors.shared.routeUnknown))
                 renderer.lineWidth = 3
+            }
+            // Coupée en ce moment : des points de l'épaisseur du tracé (trait nul aux bouts ronds), à sa couleur.
+            if dottedOverlays[ObjectIdentifier(poly)] != nil {
+                renderer.lineDashPattern = MapStyle.shared.CUT_DOT_PATTERN.map { NSNumber(value: max(0.1, $0.doubleValue * Double(renderer.lineWidth))) }
             }
             renderer.lineCap = .round
             renderer.lineJoin = .round
@@ -587,8 +621,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 owner.onVehicleTap(v.vehicle)
             case let s as MergedStopAnnotation:
                 owner.selectedMergedStop = s.stop
-            case let c as CutMarkerAnnotation:
-                owner.onCutMarkerTap(c.marker)
             default:
                 break
             }

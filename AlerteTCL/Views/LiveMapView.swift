@@ -39,11 +39,9 @@ struct LiveMapView: View {
     @State private var cutsNow = Int64(Date().timeIntervalSince1970)
     /// Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     @State private var cutPreview: NetworkCut?
-    /// Page de la ligne d'un repère de coupure touché.
+    /// Page d'une ligne coupée touchée sur la carte.
     @State private var cutLine: CutLineSelection?
-    /// Repère où passent plusieurs lignes coupées : la liste de ces lignes.
-    @State private var cutGroup: CutMarkerSelection?
-    /// Pages ouvertes depuis la feuille d'un repère (la page d'une ligne, ses arrêts).
+    /// Pages ouvertes depuis la page de cette ligne (ses arrêts).
     @State private var cutPath: [LinesRoute] = []
     
     /// En mode démo la fiche arrêt s'ouvre en pleine hauteur pour montrer les passages.
@@ -75,13 +73,9 @@ struct LiveMapView: View {
                 networkCuts: alertViewModel.networkCuts,
                 cutsNow: cutsNow,
                 cutPreview: cutPreview,
-                onCutMarkerTap: { marker in
+                onCutLineTap: { line in
                     cutPath = []
-                    if marker.isGroup {
-                        cutGroup = CutMarkerSelection(marker: marker)
-                    } else if let line = marker.cuts.first?.line {
-                        cutLine = CutLineSelection(line: line)
-                    }
+                    cutLine = CutLineSelection(line: line)
                 },
                 isShown: isShown
             )
@@ -122,11 +116,6 @@ struct LiveMapView: View {
         .onChange(of: linesPath) { _, path in if !path.isEmpty { linesDetent = .large } }
         .sheet(item: $cutLine) { selection in
             LinesStack(path: $cutPath) { LinePage(line: selection.line) }
-                .linesSheet(alertViewModel: alertViewModel, vehicles: viewModel.vehicles, showCut: showCutPreview)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $cutGroup) { group in
-            LinesStack(path: $cutPath) { CutMarkerSheet(marker: group.marker, nowEpoch: cutsNow) }
                 .linesSheet(alertViewModel: alertViewModel, vehicles: viewModel.vehicles, showCut: showCutPreview)
                 .presentationDetents([.medium, .large])
         }
@@ -216,7 +205,6 @@ struct LiveMapView: View {
             linesLink = nil
             selectedMergedStop = nil
             cutLine = nil
-            cutGroup = nil
             openLines(link)
         }
         // Le flux est aussi arrêté en arrière-plan (ci-dessous) ; au retour, il ne repart que si l'onglet est affiché.
@@ -332,7 +320,6 @@ struct LiveMapView: View {
     private func showCutPreview(_ cut: NetworkCut) {
         showLines = false
         cutLine = nil
-        cutGroup = nil
         selectedMergedStop = nil
         withAnimation { cutPreview = cut }
         let points = cut.traces.flatMap(\.points)
