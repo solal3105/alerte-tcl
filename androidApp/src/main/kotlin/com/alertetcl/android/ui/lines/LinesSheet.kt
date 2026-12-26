@@ -62,7 +62,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.components.SheetHeader
-import com.alertetcl.android.ui.cuts.CutMarkerPage
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.LinesHub
@@ -77,7 +76,7 @@ import kotlinx.coroutines.launch
 
 // « Lignes et horaires » : la feuille ouverte par la capsule de la carte Transport (recherche d'une ligne
 // ou d'un arrêt, « Mes lignes », coupures annoncées, toutes les lignes), la page de chaque ligne
-// (`LinePage.kt`) et la feuille d'un repère de coupure. Tout ce qui est écrit ou décidé vient de
+// (`LinePage.kt`). Tout ce qui est écrit ou décidé vient de
 // [LinesHub] et [NetworkCuts] (module partagé) : ces vues ne font que dessiner. Parité iOS :
 // LinesHubViews.swift. Règles dans DESIGN.md (« Lignes et horaires »).
 
@@ -87,8 +86,6 @@ sealed class LinesPage {
     data object Hub : LinesPage()
     data class Line(val line: String) : LinesPage()
     data object Upcoming : LinesPage()
-    /** Un repère de la carte où passent plusieurs lignes coupées. */
-    data class Marker(val marker: NetworkCuts.CutMarker) : LinesPage()
 }
 
 /**
@@ -130,7 +127,6 @@ fun LinesSheet(
                 // Le nom est en grand dans l'en-tête de la page ; la barre garde le retour et « Fermer ».
                 is LinesPage.Line -> ""
                 LinesPage.Upcoming -> "Coupures annoncées"
-                is LinesPage.Marker -> NetworkCuts.markerTitle(page.marker)
             },
             onClose = onDismiss,
             leading = if (stack.size > 1) {
@@ -148,7 +144,6 @@ fun LinesSheet(
                     nowEpoch = nowEpoch, onTimetable = onTimetable, onShowCut = onShowCut
                 )
                 LinesPage.Upcoming -> UpcomingCutsPage(file, followed, nowEpoch, onOpen = open)
-                is LinesPage.Marker -> CutMarkerPage(page.marker, nowEpoch, onLine = { open(LinesPage.Line(it)) })
             }
         }
     }

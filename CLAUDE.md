@@ -290,8 +290,10 @@ coupures/test/*.test.mjs`), publiée sur la branche orpheline `coupures` et rela
 lecture : `coupures/README.md`. Côté applications, `NetworkCutsService` lit le fichier et `NetworkCuts`
 (module partagé, testé par `NetworkCutsTest`) décide de tout ce qui s'affiche : dessin de la carte,
 marques des arrêts, blocs de la page d'une ligne, page « Coupures annoncées », phrases. `StopBoard` retire
-les horaires prévus pendant une coupure (`cutWindows`). Les vues (`NetworkCutViews.swift`,
-`NetworkCutsMapLayer.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
+les horaires prévus pendant une coupure (`cutWindows`). La carte ne dessine qu'une coupure en cours, placée et
+à des heures connues : la ligne y passe en pointillés à sa couleur (`NetworkCuts.mapCuts` et
+`routePieces`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
+`LiveMapRepresentable.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
 dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé de déviation.
 
 ### Lignes et horaires
@@ -301,7 +303,7 @@ horaires » en bas à gauche de la carte Transport (refonte du 1er décembre 202
 Horaires) : recherche d'une ligne ou d'un arrêt, « Mes lignes » (les lignes suivies avec la cloche, c'est-à-dire
 les abonnements `LineSubscriptions` ; l'étoile des favoris ne sert qu'aux filtres), « Coupures annoncées »
 et toutes les lignes, puis la page de chaque ligne (état, coupures, alertes, horaires par sens, à venir,
-cloche). Le repère d'une coupure ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
+cloche). Une ligne en pointillés touchée sur la carte ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
 extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
 `LinesHubTest`) et de `NetworkCuts` ; vues : `LinesHubViews.swift` et `LinePageView.swift` sur iOS,
 `ui/lines/` sur Android ; règles dans `DESIGN.md` (« Lignes et horaires »).
@@ -319,8 +321,8 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   la carte : filtre à chaque fetch dans les vues modèles et relecture chaque seconde côté carte.
 - Grille de zoom partagée `MapStyle.ZOOM_*` (niveaux MapLibre ; iOS convertit via `MapStyle.zoomLevel`) :
   tout seuil de visibilité sur la carte s'y réfère, aucune valeur de zoom en dur dans les vues.
-- Ordre de la carte Transport, du bas vers le haut : tracés, coupures, arrêts, marques des arrêts,
-  repères des coupures, véhicules, véhicule touché (`MapMarkerOrder` sur iOS, `addLayerUnder` sur
+- Ordre de la carte Transport, du bas vers le haut : lignes coupées en pointillés, tracés, arrêts,
+  marques des arrêts, véhicules, véhicule touché (`MapMarkerOrder` sur iOS, `addLayerUnder` sur
   Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
   leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens

@@ -200,15 +200,15 @@ private struct CutDiagram: View {
 /// où ni quand), rond orange à l'horloge (coupé plus tard dans la journée), cerclé pour se détacher.
 struct CutSignDot: View {
     let sign: NetworkCuts.Sign
-    var diameter: CGFloat = CGFloat(MapStyle.shared.CUT_MARKER_SIGN)
+    let diameter: CGFloat
 
     var body: some View {
         Circle()
             .fill(sign == .stopped ? Color.appError : Color.appWarning)
             .overlay { glyph.fill(.white) }
             .frame(width: diameter, height: diameter)
-            .padding(CGFloat(MapStyle.shared.CUT_MARKER_RING))
-            .background(Color.appCutMarkerRing, in: Circle())
+            .padding(CGFloat(MapStyle.shared.CUT_SIGN_RING))
+            .background(Color.appCutSignRing, in: Circle())
     }
 
     /// Le dessin blanc du signe, dans un carré de côté [diameter].

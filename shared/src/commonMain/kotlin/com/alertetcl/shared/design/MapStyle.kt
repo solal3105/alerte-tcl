@@ -43,23 +43,8 @@ object MapStyle {
      */
     val CUT_DOT_PATTERN: List<Double> = listOf(0.0, 2.2)
 
-    /** Repère d'une coupure : badge carré de la ligne, de cette hauteur (points iOS, dp Android). */
-    const val CUT_MARKER_BADGE = 24.0
-    /** Liseré autour du badge (ou des badges d'un repère groupé) et autour du signe. */
-    const val CUT_MARKER_RING = 2.0
-    /** Diamètre du signe posé en haut à droite du repère, et son débord au-delà du liseré. */
-    const val CUT_MARKER_SIGN = 13.0
-    const val CUT_MARKER_SIGN_OVERFLOW = 5.0
-
-    /** Largeur du badge d'un repère : carré jusqu'à trois caractères, un peu plus large au-delà (« C20EX »). */
-    fun cutMarkerBadgeWidth(line: String, height: Double): Double =
-        if (line.length <= 3) height else height * (1 + 0.16 * (line.length - 3))
-
-    /** Taille du numéro dans ce badge, en fraction de sa hauteur. */
-    fun cutMarkerFontScale(line: String): Double = when (line.length) {
-        0, 1, 2 -> 0.5
-        3 -> 0.42
-        4 -> 0.34
-        else -> 0.29
-    }
+    /** Signe d'une coupure posé sur le badge d'une ligne de côté [badge] (points iOS, dp Android) : son diamètre. */
+    fun cutSignDiameter(badge: Double): Double = badge * 0.3 + 5.0
+    /** Liseré autour de ce signe. */
+    const val CUT_SIGN_RING = 2.0
 }

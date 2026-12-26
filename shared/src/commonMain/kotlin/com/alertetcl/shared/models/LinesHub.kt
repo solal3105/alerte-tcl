@@ -18,7 +18,7 @@ object LinesHub {
         val line: String,
         /** « Métro C », « Bus C13 ». */
         val name: String,
-        /** Le même signe que sur la carte ; null quand la ligne circule normalement. */
+        /** Le signe de sa coupure (`NetworkCuts.sign`) ; null quand la ligne circule normalement. */
         val sign: NetworkCuts.Sign?,
         /** « Ne circule pas », « En partie coupé », « Perturbé », « Circule normalement ». */
         val status: String,
