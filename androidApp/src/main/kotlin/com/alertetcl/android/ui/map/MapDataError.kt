@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.alertetcl.android.ui.vehicle3d.Mascot
+import com.alertetcl.android.ui.film.FilmView
 import com.alertetcl.shared.models.DataOutage
 
 /**
@@ -36,10 +36,10 @@ internal fun MapDataErrorCard(error: String, onRetry: () -> Unit, modifier: Modi
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Mascot(outage.mood)
+            FilmView(outage.film)
             Text(outage.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center)
             Text(
                 outage.message,

@@ -6,6 +6,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
 import android.util.LruCache
+import com.alertetcl.android.ui.gl.GlWindow
 import com.alertetcl.shared.design.MapMiniature
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.vehicle3d.Miniature

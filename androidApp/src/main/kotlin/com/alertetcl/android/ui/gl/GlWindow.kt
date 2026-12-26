@@ -1,4 +1,4 @@
-package com.alertetcl.android.ui.vehicle3d
+package com.alertetcl.android.ui.gl
 
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14

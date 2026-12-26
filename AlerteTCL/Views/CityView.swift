@@ -56,6 +56,8 @@ private struct CityChooserView: View {
     let onChoose: (CityTile) -> Void
 
     @ObservedObject private var locationService = LocationService.shared
+    /// La tuile dont le film passe : un seul bouge à la fois.
+    @State private var playing: CityTile = .parkingCar
 
     private let tiles: [CityTile] = CityTile.companion.all
     private var parkingTiles: [CityTile] { tiles.filter { $0.parkingType != nil } }
@@ -72,10 +74,11 @@ private struct CityChooserView: View {
                     // Les tuiles de stationnement deux par deux ; une tuile seule sur sa rangée s'étire.
                     ForEach(Array(stride(from: 0, to: parkingTiles.count, by: 2)), id: \.self) { index in
                         if index + 1 < parkingTiles.count {
-                            HStack(alignment: .top, spacing: 14) {
+                            HStack(spacing: 14) {
                                 tileCard(parkingTiles[index], wide: false)
                                 tileCard(parkingTiles[index + 1], wide: false)
                             }
+                            .fixedSize(horizontal: false, vertical: true)
                         } else {
                             tileCard(parkingTiles[index], wide: true)
                         }
@@ -91,7 +94,7 @@ private struct CityChooserView: View {
     }
 
     private func tileCard(_ tile: CityTile, wide: Bool) -> some View {
-        CityTileCard(tile: tile, wide: wide) { onChoose(tile) }
+        CityTileCard(tile: tile, wide: wide, isPlaying: tile == playing, onEnd: { playing = tile.next }) { onChoose(tile) }
     }
 }
 
@@ -123,9 +126,12 @@ private struct MapBackdrop: View {
     }
 }
 
+/// Une tuile : la mascotte en situation (`Film`), et ce qu'on trouve derrière.
 private struct CityTileCard: View {
     let tile: CityTile
     let wide: Bool
+    let isPlaying: Bool
+    let onEnd: () -> Void
     let onTap: () -> Void
 
     var body: some View {
@@ -133,16 +139,16 @@ private struct CityTileCard: View {
             Group {
                 if wide {
                     HStack(spacing: 14) {
-                        TileIcon(tile: tile)
+                        film
                         texts
                         Spacer(minLength: 0)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        TileIcon(tile: tile)
+                        film.frame(maxWidth: .infinity)
                         texts
                     }
-                    .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
             .padding(18)
@@ -151,6 +157,10 @@ private struct CityTileCard: View {
         }
         .buttonStyle(.plain)
         .glassSurface(RoundedRectangle(cornerRadius: 28))
+    }
+
+    private var film: some View {
+        FilmView(film: tile.film, isPlaying: isPlaying, onEnd: onEnd)
     }
 
     private var texts: some View {
@@ -164,18 +174,5 @@ private struct CityTileCard: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
         }
-    }
-}
-
-/// Pictogramme à l'accent sur un disque bleuté : une seule couleur pour tout l'accueil.
-private struct TileIcon: View {
-    let tile: CityTile
-
-    var body: some View {
-        Image(systemName: tile.icon)
-            .font(.system(size: 24, weight: .semibold))
-            .foregroundStyle(Color.appAccent)
-            .frame(width: 52, height: 52)
-            .background(Color.appAccent.opacity(0.12), in: Circle())
     }
 }

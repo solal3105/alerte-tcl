@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Choreographer
+import com.alertetcl.android.ui.gl.GlWindow
 import com.alertetcl.shared.vehicle3d.LiveVehicle
 import com.alertetcl.shared.vehicle3d.Model3D
 import com.alertetcl.shared.vehicle3d.StageLight

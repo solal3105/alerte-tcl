@@ -60,12 +60,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.components.BottomSheet
+import com.alertetcl.android.ui.components.NothingFound
+import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.cuts.CutMarkerPage
+import com.alertetcl.android.ui.film.FilmView
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
-import com.alertetcl.android.ui.vehicle3d.NothingFound
+import com.alertetcl.shared.design.Film
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCut
@@ -256,10 +259,13 @@ private fun MyLines(
     }
     if (followed.isEmpty()) {
         LinesCard {
-            Text(
-                "Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)
-            )
+            // La mascotte montre à quoi sert la cloche
+            PictureAndText(Modifier.padding(16.dp), picture = { FilmView(Film.BELL) }) {
+                Text(
+                    "Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.",
+                    fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         return
     }

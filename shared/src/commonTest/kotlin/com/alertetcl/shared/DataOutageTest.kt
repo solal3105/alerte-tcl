@@ -1,7 +1,7 @@
 package com.alertetcl.shared
 
+import com.alertetcl.shared.design.Film
 import com.alertetcl.shared.models.DataOutage
-import com.alertetcl.shared.vehicle3d.MascotMood
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -9,7 +9,7 @@ class DataOutageTest {
     @Test
     fun atNightTheServersSleepWhateverTheError() {
         for (hour in listOf(22, 23, 0, 5)) assertEquals(DataOutage.NIGHT, DataOutage.of("Erreur serveur (500)", hour))
-        assertEquals(MascotMood.ASLEEP, DataOutage.NIGHT.mood)
+        assertEquals(Film.ASLEEP, DataOutage.NIGHT.film)
     }
 
     @Test
@@ -20,6 +20,6 @@ class DataOutageTest {
         assertEquals(DataOutage.OFFLINE, DataOutage.of("Erreur réseau", 12))
         assertEquals(DataOutage.OFFLINE, DataOutage.of("La connexion Internet semble interrompue.", 12))
         assertEquals(DataOutage.UNKNOWN, DataOutage.of("Erreur de décodage", 12))
-        assertEquals(MascotMood.LOST, DataOutage.UNKNOWN.mood)
+        assertEquals(Film.LOST, DataOutage.UNKNOWN.film)
     }
 }

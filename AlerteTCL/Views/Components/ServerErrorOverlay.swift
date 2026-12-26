@@ -13,8 +13,7 @@ struct ServerErrorOverlay: View {
         VStack(spacing: 16) {
             // Très grande taille de texte : la mascotte laisse la place à ce qui se lit
             if !textSize.isAccessibilitySize {
-                Mascot(mood: outage.mood)
-                    .id(outage.mood)
+                FilmView(film: outage.film)
             }
 
             Text(outage.title)
@@ -31,7 +30,8 @@ struct ServerErrorOverlay: View {
                 .tint(Color.appAccent)
         }
         .frame(maxWidth: 320)
-        .padding(24)
+        .padding([.horizontal, .bottom], 24)
+        .padding(.top, textSize.isAccessibilitySize ? 24 : 8)
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .shadow(color: .black.opacity(0.15), radius: 16, x: 0, y: 6)

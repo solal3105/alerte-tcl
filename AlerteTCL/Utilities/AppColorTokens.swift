@@ -196,11 +196,6 @@ extension VelovChanceLevel {
     var trackColor: Color { Color(token: AppColors.shared.velovChanceTrack(level: self)) }
 }
 
-extension CityTile {
-    /// Pictogramme de la tuile : celui de son type de stationnement, un marteau pour les chantiers.
-    var icon: String { parkingType.flatMap(ParkingType.init(shared:))?.icon ?? "hammer.fill" }
-}
-
 extension Parking {
     /// Disponibilité : gris sans temps réel ou parking fermé, puis vert, orange, rouge selon le remplissage.
     var availabilityColor: Color {

@@ -1,13 +1,13 @@
 package com.alertetcl.shared.models
 
-import com.alertetcl.shared.vehicle3d.MascotMood
+import com.alertetcl.shared.design.Film
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 /** Ce qu'une carte dit quand ses données n'arrivent pas. La nuit, Grand Lyon coupe ses serveurs : ce n'est pas une panne. */
-enum class DataOutage(val message: String, val title: String = "Données temporairement indisponibles", val mood: MascotMood = MascotMood.LOST) {
-    NIGHT("Grand Lyon coupe ses serveurs la nuit. Revenez après 6\u00A0h.", "Les serveurs se reposent", MascotMood.ASLEEP),
+enum class DataOutage(val message: String, val title: String = "Données temporairement indisponibles", val film: Film = Film.LOST) {
+    NIGHT("Grand Lyon coupe ses serveurs la nuit. Revenez après 6\u00A0h.", "Les serveurs se reposent", Film.ASLEEP),
     SLOW("Le serveur de Grand Lyon prend son temps. Réessayez dans quelques instants."),
     MAINTENANCE("Le serveur de Grand Lyon est en maintenance. Revenez un peu plus tard."),
     OFFLINE("Vérifiez votre connexion internet."),

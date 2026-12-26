@@ -6,6 +6,11 @@ import android.graphics.Matrix
 import android.opengl.GLES11Ext
 import android.opengl.GLES30.*
 import android.opengl.GLUtils
+import com.alertetcl.android.ui.gl.glBytes
+import com.alertetcl.android.ui.gl.glCorners
+import com.alertetcl.android.ui.gl.glDrawCorners
+import com.alertetcl.android.ui.gl.glNew
+import com.alertetcl.android.ui.gl.glProgram
 import com.alertetcl.shared.vehicle3d.DrawState
 import com.alertetcl.shared.vehicle3d.Faces
 import com.alertetcl.shared.vehicle3d.Frame
@@ -18,8 +23,6 @@ import com.alertetcl.shared.vehicle3d.ShaderLayout
 import com.alertetcl.shared.vehicle3d.Stencil
 import com.alertetcl.shared.vehicle3d.VehicleShader
 import com.alertetcl.shared.vehicle3d.VertexFormat
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * Peint un véhicule avec OpenGL ES 3 : le module partagé dit quoi dessiner et dans quel ordre ([Frame]), et fournit les
@@ -34,11 +37,11 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
         Mesh.PIN to GpuMesh(PinMesh.vertices, PinMesh.indices),
         Mesh.MOUTH to GpuMesh(null, mouthIndices)
     )
-    private val corners = cornersArray()
+    private val corners = glCorners()
     private val lightMap = lightMapTexture(model)
     private val images = ModelImage.entries.associateWith { imageTexture(model.image(it), hasMipmaps = it !in SHADOWS) }
-    private val uniforms = generate(::glGenBuffers)
-    private var uniformBytes = buffer(0)
+    private val uniforms = glNew(::glGenBuffers)
+    private var uniformBytes = glBytes(0)
     private var mouthVersion = -1
     private var canvas: Canvas? = null
 
@@ -53,15 +56,15 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
     /** Peint l'image pour la garder, comme une photo de [side] points de côté. */
     fun picture(frame: Frame, side: Int): Bitmap {
         val canvas = paint(frame, side, side)
-        val photo = generate(::glGenRenderbuffers)
-        val target = generate(::glGenFramebuffers)
+        val photo = glNew(::glGenRenderbuffers)
+        val target = glNew(::glGenFramebuffers)
         glBindFramebuffer(GL_FRAMEBUFFER, target)
         glBindRenderbuffer(GL_RENDERBUFFER, photo)
         glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, side, side)
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, photo)
         drawCorners(programs.finish, canvas.image)
         glBindVertexArray(0)
-        val pixels = buffer(side * side * 4)
+        val pixels = glBytes(side * side * 4)
         glReadPixels(0, 0, side, side, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
         glDeleteFramebuffers(1, intArrayOf(target), 0)
         glDeleteRenderbuffers(1, intArrayOf(photo), 0)
@@ -89,7 +92,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
 
     private fun upload(frame: Frame) {
         val size = frame.uniformCount * Float.SIZE_BYTES
-        if (uniformBytes.capacity() < size) uniformBytes = buffer(size)
+        if (uniformBytes.capacity() < size) uniformBytes = glBytes(size)
         uniformBytes.clear()
         uniformBytes.asFloatBuffer().put(frame.uniforms, 0, frame.uniformCount)
         glBindBuffer(GL_UNIFORM_BUFFER, uniforms)
@@ -145,8 +148,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
     private fun drawCorners(program: Int, vararg textures: Int) {
         glUseProgram(program)
         textures.forEachIndexed(::bind)
-        glBindVertexArray(corners)
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
+        glDrawCorners(corners)
     }
 
     /** Les programmes du module partagé, compilés une fois pour tous les véhicules d'un même contexte OpenGL. */
@@ -158,11 +160,11 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
 
     /** La toile : ce qu'on y peint a quatre points par pixel, puis se réduit dans une image. */
     private class Canvas(val width: Int, val height: Int) {
-        private val color = generate(::glGenRenderbuffers)
-        private val depth = generate(::glGenRenderbuffers)
-        private val reduced = generate(::glGenFramebuffers)
-        val painted = generate(::glGenFramebuffers)
-        val image = generate(::glGenTextures)
+        private val color = glNew(::glGenRenderbuffers)
+        private val depth = glNew(::glGenRenderbuffers)
+        private val reduced = glNew(::glGenFramebuffers)
+        val painted = glNew(::glGenFramebuffers)
+        val image = glNew(::glGenTextures)
 
         init {
             glBindFramebuffer(GL_FRAMEBUFFER, painted)
@@ -204,14 +206,14 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
 
     /** Des sommets et leurs triangles, rangés dans la carte graphique ; sans [vertices], ils viendront à chaque changement. */
     private class GpuMesh(vertices: ByteArray?, indices: ByteArray) {
-        val array = generate(::glGenVertexArrays)
-        private val buffer = generate(::glGenBuffers)
+        val array = glNew(::glGenVertexArrays)
+        private val buffer = glNew(::glGenBuffers)
 
         init {
             glBindVertexArray(array)
             vertices?.let(::update)
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, generate(::glGenBuffers))
-            glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size, buffer(indices.size).put(indices).rewind(), GL_STATIC_DRAW)
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, glNew(::glGenBuffers))
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size, glBytes(indices.size).put(indices).rewind(), GL_STATIC_DRAW)
             glBindBuffer(GL_ARRAY_BUFFER, buffer)
             VehicleShader.attributes.forEachIndexed { i, attribute ->
                 val (type, size) = when (attribute.kind) {
@@ -228,7 +230,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
 
         fun update(vertices: ByteArray) {
             glBindBuffer(GL_ARRAY_BUFFER, buffer)
-            glBufferData(GL_ARRAY_BUFFER, vertices.size, buffer(vertices.size).put(vertices).rewind(), GL_DYNAMIC_DRAW)
+            glBufferData(GL_ARRAY_BUFFER, vertices.size, glBytes(vertices.size).put(vertices).rewind(), GL_DYNAMIC_DRAW)
         }
     }
 
@@ -237,10 +239,6 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
         const val DRAW_BLOCK = 1
         const val VEC4_BYTES = 4 * Float.SIZE_BYTES
         val SHADOWS = setOf(ModelImage.FRONT_SHADOW, ModelImage.REAR_SHADOW)
-
-        fun buffer(size: Int): ByteBuffer = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
-
-        fun generate(create: (Int, IntArray, Int) -> Unit): Int = IntArray(1).also { create(1, it, 0) }[0]
 
         fun enable(capability: Int, isOn: Boolean) = if (isOn) glEnable(capability) else glDisable(capability)
 
@@ -257,18 +255,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
         }
 
         fun program(vertex: String, fragment: String, textures: List<String>): Int {
-            val program = glCreateProgram()
-            for ((type, source) in listOf(GL_VERTEX_SHADER to vertex, GL_FRAGMENT_SHADER to fragment)) {
-                val shader = glCreateShader(type)
-                glShaderSource(shader, source)
-                glCompileShader(shader)
-                glAttachShader(program, shader)
-                glDeleteShader(shader)
-            }
-            glLinkProgram(program)
-            val isLinked = IntArray(1).also { glGetProgramiv(program, GL_LINK_STATUS, it, 0) }[0] == GL_TRUE
-            check(isLinked) { "Programme refusé par la carte graphique : ${glGetProgramInfoLog(program)}" }
-            glUseProgram(program)
+            val program = glProgram(vertex, fragment)
             textures.forEachIndexed { unit, name -> glUniform1i(glGetUniformLocation(program, name), unit) }
             for ((name, block) in listOf("Frame" to FRAME_BLOCK, "Draw" to DRAW_BLOCK)) {
                 val index = glGetUniformBlockIndex(program, name)
@@ -277,22 +264,10 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
             return program
         }
 
-        /** Un rectangle donné par ses quatre coins, pour le sol et pour l'image finale. */
-        fun cornersArray(): Int {
-            val array = generate(::glGenVertexArrays)
-            glBindVertexArray(array)
-            glBindBuffer(GL_ARRAY_BUFFER, generate(::glGenBuffers))
-            glBufferData(GL_ARRAY_BUFFER, 8, buffer(8).put(byteArrayOf(0, 0, 1, 0, 0, 1, 1, 1)).rewind(), GL_STATIC_DRAW)
-            glEnableVertexAttribArray(0)
-            glVertexAttribPointer(0, 2, GL_UNSIGNED_BYTE, false, 0, 0)
-            glBindVertexArray(0)
-            return array
-        }
-
         fun lightMapTexture(model: Model3D): Int {
-            val texture = generate(::glGenTextures)
+            val texture = glNew(::glGenTextures)
             glBindTexture(GL_TEXTURE_2D, texture)
-            val pixels = buffer(model.lightMap.size).put(model.lightMap).rewind()
+            val pixels = glBytes(model.lightMap.size).put(model.lightMap).rewind()
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, model.lightMapWidth, model.lightMapHeight, 0, GL_RGBA, GL_HALF_FLOAT, pixels)
             filter(GL_LINEAR, GL_LINEAR)
             return texture
@@ -300,10 +275,10 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
 
         /** Une image du modèle ; celles qu'il n'a pas sont transparentes. */
         fun imageTexture(file: ByteArray?, hasMipmaps: Boolean): Int {
-            val texture = generate(::glGenTextures)
+            val texture = glNew(::glGenTextures)
             glBindTexture(GL_TEXTURE_2D, texture)
             if (file == null) {
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, buffer(4))
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, glBytes(4))
             } else {
                 val bitmap = checkNotNull(BitmapFactory.decodeByteArray(file, 0, file.size)) { "Image illisible" }
                 GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0)

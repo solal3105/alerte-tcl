@@ -4,8 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import com.alertetcl.android.ui.vehicle3d.NothingFound
 import kotlinx.coroutines.delay
+import com.alertetcl.android.ui.components.NothingFound
 import com.alertetcl.shared.services.TransitStopService
 import com.alertetcl.shared.models.TimetableLive
 import com.alertetcl.shared.models.PassagePhase
