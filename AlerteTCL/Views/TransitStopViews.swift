@@ -301,12 +301,21 @@ struct MergedStopDetailSheet: View {
     /// Terminus par ligne et sens, pour déduire le sens d'une destination affichée.
     @State private var termini: [String: String] = [:]
     @State private var timetableRequest: StopTimetableRequest?
-    /// Fiches horaires par sens (l'ordre des arrêts), chargées une fois par fiche ouverte ; clé `PassageGroup.key`.
-    @State private var timetables: [String: LineTimetable] = [:]
-    /// Position de l'arrêt dans la fiche horaire de chaque sens.
-    @State private var stopIndexes: [String: [KotlinInt]] = [:]
+    /// Ce qu'on sait d'un sens une fois sa fiche horaire lue.
+    private struct Direction {
+        let timetable: LineTimetable
+        /// La place de l'arrêt dans cette fiche.
+        let stopIndexes: [KotlinInt]
+        /// Les véhicules en route vers l'arrêt.
+        let approaching: [ApproachingVehicle]
+    }
+    /// Les sens dont la fiche horaire est lue ; clé `PassageGroup.key`.
+    @State private var directions: [String: Direction] = [:]
+    /// Les fiches horaires arrivées depuis le dernier regroupement, demandées une fois par fiche ouverte.
+    @State private var newTimetables: [String: LineTimetable] = [:]
     @State private var timetableLookups: Set<String> = []
-    @State private var approaches: [String: [ApproachingVehicle]] = [:]
+    /// Les quais et les fiches horaires répondent chacun de leur côté, souvent au même instant : la fiche se redessine pour tous à la fois.
+    @State private var regrouping = Throttle(interval: .milliseconds(200))
 
     /// Un choix par ligne et par sens pour les widgets : le quai qui sert ce sens, le terminus du sens.
     /// Les sens viennent des dessertes des quais, donc connus même sans passage annoncé.
@@ -373,7 +382,7 @@ struct MergedStopDetailSheet: View {
             regroup()
         }
         // Nouvelles positions : les véhicules en route se recalculent dans chaque sens dont l'ordre des arrêts est connu.
-        .onChange(of: liveVM.vehicles) { _, _ in approaches = timetables.mapValues { approaching(by: $0) } }
+        .onChange(of: liveVM.vehicles) { _, _ in directions = directions.mapValues { direction(by: $0.timetable) } }
         .sheet(isPresented: $showWidgetSheet) {
             AddToWidgetSheet(stopName: mergedStop.nom, options: widgetOptions)
         }
@@ -389,25 +398,32 @@ struct MergedStopDetailSheet: View {
                     guard let received = try? await TransitStopService.companion.shared.fetchPassagesForStop(stopId: stopId) else { return }
                     passages[stopId] = received
                     let all = passages.values.joined().sorted { $0.heurepassage < $1.heurepassage }
-                    if all != allPassages {
-                        allPassages = all
-                        regroup()
-                    }
-                    if !all.isEmpty { isLoading = false }
+                    guard all != allPassages else { return }
+                    allPassages = all
+                    regrouping(regroup)
                 }
             }
         }
-        isLoading = false
+        // Tous ont répondu, sans aucun passage à montrer.
+        if isLoading {
+            regroup()
+            isLoading = false
+        }
     }
 
     /// Refait les groupes, quand les passages, les terminus ou les fiches horaires changent.
     private func regroup() {
+        if !newTimetables.isEmpty {
+            directions.merge(newTimetables.mapValues { direction(by: $0) }) { _, new in new }
+            newTimetables = [:]
+        }
         let dessertes = Dictionary(uniqueKeysWithValues: mergedStop.stops.map { (KotlinInt(value: $0.id), $0.desserte) })
         let known = StopPassages.shared.group(passages: allPassages, dessertes: dessertes, termini: termini)
         passageGroups = known.filter { group in
-            guard group.passages.isEmpty, let timetable = timetables[group.key] else { return true }
+            guard group.passages.isEmpty, let timetable = directions[group.key]?.timetable else { return true }
             return !StopBoard.shared.isArrivalOnly(timetable: timetable, stopIds: stopIds, stopName: mergedStop.nom)
         }
+        if !allPassages.isEmpty { isLoading = false }
         loadTimetables(for: known)
     }
 
@@ -421,14 +437,20 @@ struct MergedStopDetailSheet: View {
                     stopIds: stopIds,
                     stopName: mergedStop.nom, termini: termini
                 )
-                if let timetable {
-                    timetables[group.key] = timetable
-                    stopIndexes[group.key] = timetable.stopIndexesForIds(stopIds: stopIds, stopName: mergedStop.nom)
-                    approaches[group.key] = approaching(by: timetable)
-                    regroup()
-                }
+                guard let timetable else { return }
+                newTimetables[group.key] = timetable
+                // Tant qu'aucun passage n'est là, rien n'est montré : elles attendent avec lui.
+                if !isLoading { regrouping(regroup) }
             }
         }
+    }
+
+    private func direction(by timetable: LineTimetable) -> Direction {
+        Direction(
+            timetable: timetable,
+            stopIndexes: timetable.stopIndexesForIds(stopIds: stopIds, stopName: mergedStop.nom),
+            approaching: approaching(by: timetable)
+        )
     }
 
     /// Véhicules en route vers l'arrêt dans le sens de cette fiche horaire.
@@ -501,23 +523,25 @@ struct MergedStopDetailSheet: View {
         }
     }
 
-    /// Une carte par ligne et sens, recalculée chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
+    /// Une carte par ligne et sens, recalculée chaque seconde : aucun délai ne reste figé entre deux rafraîchissements. Seules celles qui sont à
+    /// l'écran existent : un grand pôle en compte une trentaine.
     private var boards: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
             let stopCuts = mergedStop.networkCuts(in: networkCuts, nowEpoch: nowMs / 1000)
-            VStack(spacing: 10) {
+            LazyVStack(spacing: 10) {
                 ForEach(passageGroups, id: \.key) { group in
+                    let direction = directions[group.key]
                     LineBoardCard(
                         board: StopBoard.shared.board(
-                            group: group, approaching: approaches[group.key] ?? [], timetable: timetables[group.key],
-                            stopIndexes: stopIndexes[group.key] ?? [], nowEpochMs: nowMs,
+                            group: group, approaching: direction?.approaching ?? [], timetable: direction?.timetable,
+                            stopIndexes: direction?.stopIndexes ?? [], nowEpochMs: nowMs,
                             cutWindows: NetworkCuts.shared.windowsAt(cuts: stopCuts, line: group.line, directionCode: group.directionCode),
                             timeZoneId: StopApproach.shared.TIME_ZONE
                         ),
                         nowMs: nowMs,
                         cut: NetworkCuts.shared.noticeFor(cuts: stopCuts, line: group.line, directionCode: group.directionCode),
-                        timetableKnown: timetables[group.key] != nil,
+                        timetableKnown: direction != nil,
                         onLocate: locate,
                         onShowOnMap: onFocus == nil ? nil : { onFocus?(stopLineFocus(for: group)) },
                         onShowTimetable: { timetableRequest = timetableRequest(for: group) }

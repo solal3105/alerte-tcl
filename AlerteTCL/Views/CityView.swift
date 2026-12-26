@@ -55,7 +55,6 @@ struct CityView: View {
 private struct CityChooserView: View {
     let onChoose: (CityTile) -> Void
 
-    @ObservedObject private var locationService = LocationService.shared
     /// La tuile dont le film passe : un seul bouge à la fois.
     @State private var playing: CityTile = .parkingCar
 
@@ -65,7 +64,7 @@ private struct CityChooserView: View {
 
     var body: some View {
         ZStack {
-            MapBackdrop(center: locationService.currentLocation?.coordinate)
+            MapBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Autour de moi")
@@ -101,8 +100,6 @@ private struct CityChooserView: View {
 /// La ville en fond : une image prise une fois autour de notre position si elle est connue, sinon de la place Bellecour. Une vraie
 /// carte garderait sa mémoire tant que l'application est ouverte.
 private struct MapBackdrop: View {
-    let center: CLLocationCoordinate2D?
-
     /// Ce qu'on demande au système : une autre image n'est prise que si cela change, jamais parce qu'on marche.
     private struct Shot: Equatable {
         let size: CGSize
@@ -110,6 +107,8 @@ private struct MapBackdrop: View {
         let isAroundUs: Bool
     }
 
+    /// Suivie d'ici plutôt que de l'accueil : une nouvelle position ne redessine pas les tuiles.
+    @ObservedObject private var locationService = LocationService.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @State private var taken: (shot: Shot, picture: UIImage)?
@@ -117,7 +116,7 @@ private struct MapBackdrop: View {
     var body: some View {
         ZStack {
             GeometryReader { screen in
-                let shot = Shot(size: screen.size, isDark: colorScheme == .dark, isAroundUs: center != nil)
+                let shot = Shot(size: screen.size, isDark: colorScheme == .dark, isAroundUs: locationService.currentLocation != nil)
                 ZStack {
                     if let picture = taken?.picture {
                         Image(uiImage: picture)
@@ -143,7 +142,7 @@ private struct MapBackdrop: View {
         guard taken?.shot != shot else { return }
         let width = 1500.0
         let region = MKCoordinateRegion(
-            center: center ?? CitySnapshot.lyonCenter,
+            center: locationService.currentLocation?.coordinate ?? CitySnapshot.lyonCenter,
             latitudinalMeters: width * shot.size.height / max(shot.size.width, 1), longitudinalMeters: width
         )
         guard let snapshot = await CitySnapshot.take(
