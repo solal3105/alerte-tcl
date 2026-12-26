@@ -129,7 +129,7 @@ private fun CutDiagram(stops: List<NetworkCuts.DiagramStop>, line: String, isNow
         Canvas(modifier = Modifier.fillMaxWidth().height(24.dp)) {
             val gap = 18.dp.toPx()
             val strokeWidth = 4.dp.toPx()
-            val dots = PathEffect.dashPathEffect(MapStyle.CUT_DOT_PATTERN.map { maxOf(0.1f, it.toFloat() * strokeWidth) }.toFloatArray())
+            val dots = PathEffect.dashPathEffect(MapStyle.CUT_DOT_PATTERN.map { it.toFloat() * strokeWidth }.toFloatArray())
             stops.dropLast(1).forEachIndexed { i, stop ->
                 val a = xs[i]; val b = xs[i + 1]; val mid = (a + b) / 2
                 val effect = if (stop.cutAfter) dots else null
