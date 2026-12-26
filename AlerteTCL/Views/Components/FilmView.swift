@@ -60,10 +60,11 @@ final class FilmScreenView: UIView {
     private var movie: URL?
     private var start = CMTime.zero
     private var answer: CMTime?
+    private var opening: Task<Void, Never>?
     private var signals: Set<AnyCancellable> = []
 
     /// Un film n'a pas de son : il ne coupe pas la musique qu'on écoute.
-    private static let keepsMusic: Void = { try? AVAudioSession.sharedInstance().setCategory(.ambient) }()
+    nonisolated private static let keepsMusic: Void = { try? AVAudioSession.sharedInstance().setCategory(.ambient) }()
 
     init() {
         super.init(frame: .zero)
@@ -97,10 +98,20 @@ final class FilmScreenView: UIView {
         still.image = UIImage(named: "Films/\(film.key)")
     }
 
+    /// Ouvrir une vidéo prend du temps au système, surtout la première : l'interface n'attend pas, et l'image fixe reste en
+    /// place jusque-là.
     func play() {
-        guard screen.player == nil, let movie else { return }
-        _ = Self.keepsMusic
-        let player = AVPlayer(url: movie)
+        guard opening == nil, let movie else { return }
+        opening = Task { [weak self] in
+            let player = await Task.detached(priority: .userInitiated) {
+                _ = Self.keepsMusic
+                return AVPlayer(url: movie)
+            }.value
+            if !Task.isCancelled { self?.run(player) }
+        }
+    }
+
+    private func run(_ player: AVPlayer) {
         player.actionAtItemEnd = .none
         player.automaticallyWaitsToMinimizeStalling = false
         player.allowsExternalPlayback = false
@@ -120,6 +131,8 @@ final class FilmScreenView: UIView {
     }
 
     func stop() {
+        opening?.cancel()
+        opening = nil
         signals.removeAll()
         still.isHidden = false
         screen.player = nil
