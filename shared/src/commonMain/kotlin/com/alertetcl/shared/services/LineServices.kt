@@ -125,22 +125,12 @@ class TransitLineService {
     private val client = HttpClientProvider.client
     private val metroFuniUrl = NetworkConfiguration.PROXY_BASE_URL + "/metro-funi-lines"
     private val tramUrl      = NetworkConfiguration.PROXY_BASE_URL + "/tram-lines"
-    private val rxUrl        = NetworkConfiguration.PROXY_BASE_URL + "/rx-line"
 
     /** Un morceau de tracé de la copie que l'application apporte. */
     @Serializable
     private class EmbeddedTrace(val name: String, val familyTransport: String, val coordinates: LinePath)
 
-    private val lines = keptLines(
-        file = "traces-metro-tram.txt",
-        embedded = {
-            BundledResources.loadJsonString("tcl_transit_lines")?.let { text ->
-                HttpClientProvider.json.decodeFromString<List<EmbeddedTrace>>(text)
-                    .map { NetworkLine(it.name, isTram(it.familyTransport), listOf(it.coordinates)) }.joined()
-            }
-        },
-        fetch = ::download
-    )
+    private val lines = keptLines(file = "traces-rails.txt", embedded = { embedded()?.joined() }, fetch = ::download)
     private val mutex = Mutex()
     private var terminusCache: Pair<Map<String, String>, Long>? = null
     private val cacheValidity = 86_400L
@@ -149,10 +139,21 @@ class TransitLineService {
     @Throws(Exception::class)
     suspend fun fetchTransitLines(): List<NetworkLine> = lines.get()
 
-    private fun isTram(family: String) = family.contains("tram", ignoreCase = true)
+    /** « TRA » chez Grand Lyon, « TRAMWAY » dans la copie que l'application apporte. */
+    private fun isTram(family: String) = family.startsWith("TRA", ignoreCase = true)
 
+    private fun embedded(): List<NetworkLine>? = BundledResources.loadJsonString("tcl_transit_lines")?.let { text ->
+        HttpClientProvider.json.decodeFromString<List<EmbeddedTrace>>(text)
+            .map { NetworkLine(it.name, isTram(it.familyTransport), listOf(it.coordinates)) }
+    }
+
+    /**
+     * Le Rhônexpress garde le tracé que l'application apporte : Grand Lyon ne donne plus que ses stations, reliées par des droites
+     * à travers la ville.
+     */
     private suspend fun download(): List<NetworkLine> = coroutineScope {
-        listOf(metroFuniUrl, tramUrl, rxUrl).map { async { fetchSection(it) } }.awaitAll().flatten().joined()
+        val current = listOf(metroFuniUrl, tramUrl).map { async { fetchSection(it) } }.awaitAll().flatten()
+        (current + embedded().orEmpty().filter { it.name == "RX" }).joined()
     }
 
     private suspend fun fetchSection(url: String): List<NetworkLine> {

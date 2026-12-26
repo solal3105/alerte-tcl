@@ -135,10 +135,12 @@ appel qui a ramené des positions nouvelles, pas sur l'heure des positions, trom
 module partagé, 15 s si l'en-tête manque). Mise en ligne manuelle : `bash cloudflare-worker/deploy.sh`,
 qui vérifie aussi que le cache répond.
 
-### Ligne RX
+### Rhônexpress (ligne RX)
 
-La ligne RX est présente dans le flux SIRI (véhicules actifs) mais **absente du GeoServer** `/bus-lines`.
-Son tracé ne peut pas être affiché sur la carte. Problème côté données Grand Lyon.
+Présent dans le flux SIRI (véhicules actifs), absent de `/bus-lines`. Grand Lyon lui donne une couche à part, mais elle ne porte plus
+que ses stations, reliées par des droites de plusieurs kilomètres : la carte traversait la ville d'un trait. Son tracé vient donc
+toujours de la copie que l'application apporte (`tcl_transit_lines.json`, la même sur les deux plateformes, `EmbeddedLinesTest`) : ne
+pas la refaire à partir de la couche actuelle.
 
 ### Où est mon bus et suivi d'un bus
 

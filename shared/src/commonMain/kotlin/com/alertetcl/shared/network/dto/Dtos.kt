@@ -69,7 +69,7 @@ data class PassageDto(
 
 // ─── Bus / Transit lines ─────────────────────────────────────────────────────
 
-/** Les tracés d'une couche de Grand Lyon : bus, métro et funiculaires, trams ou Rhônexpress. */
+/** Les tracés d'une couche de Grand Lyon : bus, métro et funiculaires, ou trams. */
 @Serializable
 data class LineTracesResponse(
     val features: List<LineTraceFeature> = emptyList(),
