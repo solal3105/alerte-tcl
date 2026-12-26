@@ -323,13 +323,12 @@ private fun VelovForecastChart(panel: VelovForecastPanel, step: () -> Int) {
                 val hairline = 1.dp.toPx()
                 val labelTop = frame.top + 2.dp.toPx()
                 val scale = measurer.measure(panel.scaleMax.toString(), labelStyle)
-                // Minuit et le jour qui commence, écrit à droite du trait, ou à gauche s'il buterait sur le nombre de l'échelle.
+                // Minuit, et le nom du jour qui commence quand il tient avant le nombre de l'échelle.
                 val midnight = panel.midnight?.let { tick ->
                     val at = frame.x(tick.position)
-                    val day = measurer.measure(tick.label, labelStyle)
                     val gap = 5.dp.toPx()
-                    val fits = at + gap + day.size.width <= frame.right - scale.size.width - gap
-                    Triple(at, day, if (fits) at + gap else at - gap - day.size.width)
+                    val day = measurer.measure(tick.label, labelStyle)
+                    Triple(at, at + gap, day.takeIf { at + gap + it.size.width + gap <= frame.right - scale.size.width })
                 }
                 val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
                 onDrawBehind {
@@ -337,9 +336,9 @@ private fun VelovForecastChart(panel: VelovForecastPanel, step: () -> Int) {
                     drawLine(rule, Offset(frame.left, frame.bottom), Offset(frame.right, frame.bottom), strokeWidth = hairline)
                     drawLine(rule, Offset(frame.left, frame.top), Offset(frame.right, frame.top), strokeWidth = hairline)
                     drawText(scale, topLeft = Offset(frame.right - scale.size.width, labelTop))
-                    midnight?.let { (at, day, dayX) ->
+                    midnight?.let { (at, dayX, day) ->
                         drawLine(rule, Offset(at, frame.top), Offset(at, frame.bottom), strokeWidth = hairline, pathEffect = dash)
-                        drawText(day, topLeft = Offset(dayX, labelTop))
+                        day?.let { drawText(it, topLeft = Offset(dayX, labelTop)) }
                     }
                     drawPath(wide, accent, alpha = 0.16f)
                     drawPath(core, accent, alpha = 0.30f)

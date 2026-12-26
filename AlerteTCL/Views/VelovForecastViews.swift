@@ -116,7 +116,7 @@ private struct VelovForecastChartCurves: View, Equatable {
             let scaleLabel = context.resolve(Text(verbatim: "\(panel.scaleMax)").font(.caption2).foregroundColor(.secondary))
             context.draw(scaleLabel, at: CGPoint(x: axis.x(1), y: labelY), anchor: .topTrailing)
 
-            // Minuit : le nom du jour suit le trait, ou le précède quand il toucherait le nombre de l'échelle.
+            // Minuit, et le nom du jour qui commence quand il tient avant le nombre de l'échelle.
             if let midnight = panel.midnight {
                 let midnightX = axis.x(midnight.position)
                 let dashes = scale.line([
@@ -125,13 +125,10 @@ private struct VelovForecastChartCurves: View, Equatable {
                 ])
                 context.stroke(dashes, with: .color(.appNeutralBorder), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 let dayLabel = context.resolve(Text(midnight.label).font(.caption2).foregroundColor(.secondary))
-                let lastFreeX = axis.x(1) - scaleLabel.measure(in: size).width - Self.labelGap
-                let fitsAfter = midnightX + Self.labelGap + dayLabel.measure(in: size).width <= lastFreeX
-                context.draw(
-                    dayLabel,
-                    at: CGPoint(x: fitsAfter ? midnightX + Self.labelGap : midnightX - Self.labelGap, y: labelY),
-                    anchor: fitsAfter ? .topLeading : .topTrailing
-                )
+                let dayX = midnightX + Self.labelGap
+                if dayX + dayLabel.measure(in: size).width + Self.labelGap <= axis.x(1) - scaleLabel.measure(in: size).width {
+                    context.draw(dayLabel, at: CGPoint(x: dayX, y: labelY), anchor: .topLeading)
+                }
             }
 
             context.fill(band(\.low, \.high), with: .color(Color.appAccent.opacity(0.16)))

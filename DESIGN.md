@@ -321,8 +321,9 @@ comme pour une place.
 - le graphique des 24 heures : la valeur la plus probable (trait), la fourchette 10-90 (bande claire) et
   la fourchette 30-70 (bande soutenue), de l'état réel (premier point) à la dernière échéance, sur une
   échelle de 0 à la capacité, seul nombre écrit sur l'axe. Les courbes sont lissées sur trois échéances
-  pour le dessin ; la fourchette écrite, elle, ne l'est pas. Un trait pointillé marque minuit, avec le
-  nom du jour qui commence ;
+  pour le dessin ; la fourchette écrite, elle, ne l'est pas. Un trait pointillé marque minuit, avec à sa
+  droite le nom du jour qui commence ; il n'est pas écrit quand la place y manque, tard dans la nuit : à
+  gauche, il se lisait avec le nombre de l'échelle comme une date (« lundi 16 ») ;
 - la bande des chances, sous le graphique et alignée sur lui, qui prend la couleur du palier de chaque
   échéance, puis les heures rondes. Ni pouce ni piste de curseur : le doigt glisse sur le graphique, la
   bande ou les heures, et l'échéance choisie est marquée sur le graphique par un trait vertical et un
