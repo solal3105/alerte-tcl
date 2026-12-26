@@ -102,7 +102,6 @@ final class AlertViewModel: ObservableObject {
         guard !isLoading else { return }
 
         isLoading = true
-        error = nil
         defer { isLoading = false }
 
         // Retry automatique réservé au premier chargement

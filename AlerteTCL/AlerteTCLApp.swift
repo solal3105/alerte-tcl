@@ -109,7 +109,7 @@ struct AlerteTCLApp: App {
     private var screens: some View {
         ZStack {
             if isAppReady {
-                ContentView(deepLink: introSteps.isEmpty ? $deepLink : .constant(nil), isCovered: !introSteps.isEmpty)
+                ContentView(alerts: viewModel, deepLink: introSteps.isEmpty ? $deepLink : .constant(nil), isCovered: !introSteps.isEmpty)
                     // Le modèle de prévision pèse plusieurs Mo : lui aussi attend la fin de l'accueil
                     .task { await NewBadgesViewModel.shared.start() }
                     .accessibilityHidden(!introSteps.isEmpty)

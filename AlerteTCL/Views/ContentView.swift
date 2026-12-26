@@ -2,7 +2,8 @@ import SwiftUI
 import Shared
 
 struct ContentView: View {
-    @EnvironmentObject var viewModel: AlertViewModel
+    /// Gardé sans être observé : une lecture des alertes ne redessine pas les onglets, seulement les vues qui les montrent.
+    let alerts: AlertViewModel
     @State private var selectedTab = 0
     /// Lien profond reçu par l'application (widgets, notifications) ; routé vers l'onglet concerné puis effacé.
     @Binding var deepLink: WidgetLink?
@@ -23,8 +24,7 @@ struct ContentView: View {
                     Label("Transport", systemImage: "tram.fill")
                 }
                 .tag(0)
-                .environmentObject(viewModel)
-            
+
             VelovMapView(link: $velovLink)
                 .tabItem {
                     Label("Vélo'v", systemImage: "bicycle")
@@ -66,7 +66,7 @@ struct ContentView: View {
                 LocationService.shared.startUpdatingLocation()
                 // Retour au premier plan : recharger les alertes immédiatement
                 // (les véhicules sont relancés par LiveMapView, les parkings par leur ViewModel).
-                Task { await viewModel.loadAlerts() }
+                Task { await alerts.loadAlerts() }
                 Task { await newBadges.refresh() }
             case .background:
                 // Le GPS tourne en continu dès l'autorisation accordée : le couper
@@ -113,6 +113,7 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView(deepLink: .constant(nil), isCovered: false)
-        .environmentObject(AlertViewModel())
+    let alerts = AlertViewModel()
+    ContentView(alerts: alerts, deepLink: .constant(nil), isCovered: false)
+        .environmentObject(alerts)
 }
