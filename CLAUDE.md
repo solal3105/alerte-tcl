@@ -324,6 +324,10 @@ deux applications embarquent tel quel (`AboutImage`). La photo de Solal (`portra
 Rue89Lyon, qui a donné son accord : leur nom reste dans `About.credits`. Une autre photo (plus haute que large, le visage en
 haut) demande de changer ce crédit.
 
+Le mouvement d'une affiche est connu d'avance : sur iPhone, `MovingDrawing` le confie en une fois à Core Animation ; sur
+Android, l'instant n'est lu qu'au moment de dessiner. Ne pas revenir à une vue recalculée à chaque image : la page défilait
+par à-coups tant qu'une affiche s'animait (30 à 50 images par seconde au lieu de 60 ; retour de Solal du 26 décembre 2026).
+
 ### Fiches horaires théoriques (GTFS)
 
 Les horaires d'une journée entière (fiches horaires par ligne, sens et date) ne viennent pas

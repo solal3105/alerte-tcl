@@ -23,7 +23,7 @@ struct AboutPicture: View {
     }
 }
 
-private extension AboutImage {
+extension AboutImage {
     func load() async -> UIImage? {
         guard let url = Bundle.main.url(forResource: file, withExtension: nil, subdirectory: "apropos"),
               let image = UIImage(contentsOfFile: url.path)
@@ -33,9 +33,9 @@ private extension AboutImage {
 }
 
 extension Path {
-    /// Le tracé qui relie ces points.
-    init(_ points: [DrawnPoint]) {
+    /// Le tracé qui relie ces points, dont l'unité mesure `scale`.
+    init(_ points: [DrawnPoint], scale: Double = 1) {
         self.init()
-        addLines(points.map { CGPoint(x: $0.x, y: $0.y) })
+        addLines(points.map { CGPoint(x: $0.x * scale, y: $0.y * scale) })
     }
 }
