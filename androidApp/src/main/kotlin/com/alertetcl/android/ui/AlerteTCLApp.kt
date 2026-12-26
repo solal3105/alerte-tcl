@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.PedalBike
@@ -22,6 +25,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -34,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -153,13 +158,13 @@ private fun Tabs(initialRoute: String?, openLine: String?, store: FavoritesStore
                                     Icon(tab.icon, contentDescription = tab.label)
                                 }
                             },
-                            label = { Text(tab.label) }
+                            label = { TabLabel(tab.label) }
                         )
                     }
                 }
             }
         }
-    ) { _ ->
+    ) { bars ->
         NavHost(
             navController = nav,
             startDestination = "live",
@@ -168,8 +173,20 @@ private fun Tabs(initialRoute: String?, openLine: String?, store: FavoritesStore
             composable("live")    { LiveMapScreen(openLine) }
             composable("velov")   { VelovScreen() }
             composable("ville")   { CityScreen() }
-            composable("about")   { AboutScreen() }
+            composable("about")   { AboutScreen(tabBar = bars.calculateBottomPadding()) }
         }
+    }
+}
+
+/**
+ * Le nom d'un onglet, dans son quart de barre : les lettres un peu resserrées laissent « Autour de moi » sur une ligne, et le
+ * texte grossit au plus de 30 %. Au-delà, « Transport » serait coupé en deux sur un écran étroit.
+ */
+@Composable
+private fun TabLabel(name: String) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+        Text(name, letterSpacing = 0.sp, textAlign = TextAlign.Center)
     }
 }
 

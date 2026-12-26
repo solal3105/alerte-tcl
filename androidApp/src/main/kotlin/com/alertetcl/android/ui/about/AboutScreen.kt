@@ -1,322 +1,335 @@
 package com.alertetcl.android.ui.about
 
-import androidx.compose.foundation.Image
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LocationCity
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonOff
-import androidx.compose.material.icons.filled.SatelliteAlt
-import androidx.compose.material.icons.filled.Tram
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Mail
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.alertetcl.android.R
+import com.alertetcl.android.BuildConfig
 import com.alertetcl.android.ui.openUrl
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.AboutImage
+import com.alertetcl.shared.models.About
+import com.alertetcl.shared.models.AboutQuestion
+import com.alertetcl.shared.models.Phone
+import com.alertetcl.shared.models.SocialNetwork
+import com.alertetcl.shared.models.TextPiece
+import kotlinx.coroutines.launch
 
 /**
- * Onglet Info : l'application d'abord (icône, nom, accroche, quatre promesses), puis qui est
- * derrière, ses autres projets avec leurs logos, d'où viennent les données et le fond de carte
- * (crédits OpenStreetMap exigés par sa licence, absents des cartes elles-mêmes). Une seule teinte
- * d'interface (l'accent), le vert réservé à l'étiquette d'élu écologiste.
+ * Onglet Info, la page « À propos » : le tram de l'icône et la promesse de l'application, qui l'a faite, les questions
+ * fréquentes et de quoi écrire, les autres projets en affiches, puis les remerciements et les crédits, dont ceux du fond de
+ * carte, que les cartes ne portent pas. Tout ce qui s'écrit vient du module partagé ([About]). Parité iOS AboutView.
+ *
+ * @param tabBar la hauteur que la barre d'onglets couvre, en bas de la page.
  */
 @Composable
-fun AboutScreen() {
-    val context = LocalContext.current
-    val versionName = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0"
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(36.dp)
-    ) {
-        item { Hero() }
-        item { Promises() }
-        item { Author() }
-        item { Projects() }
-        item { DataSources() }
-        item { MapSources() }
-        item { Footer(versionName) }
-    }
-}
-
-@Composable
-private fun Hero() {
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Image(
-            painter = painterResource(id = R.mipmap.ic_launcher),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(76.dp).clip(RoundedCornerShape(18.dp))
-        )
-        Text("Lyon Pocket", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Les bus et les trams en direct sur la carte, les alertes de vos lignes, les fiches horaires, les chantiers, les parkings et les Vélo'v. Tout Lyon dans la poche.",
-            fontSize = 18.sp, lineHeight = 27.sp
-        )
-    }
-}
-
-@Composable
-private fun Promises() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Promise(Icons.Filled.CardGiftcard, "Gratuite", Modifier.weight(1f))
-            Promise(Icons.Filled.VisibilityOff, "Sans publicité", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Promise(Icons.Filled.PersonOff, "Sans compte", Modifier.weight(1f))
-            Promise(Icons.Filled.Lock, "Sans traçage", Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Promise(icon: ImageVector, title: String, modifier: Modifier) {
-    Card(modifier) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AccentIcon(icon, 36, 18)
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun Author() {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("Qui est derrière")
-        Card(Modifier.fillMaxWidth()) {
-            Column {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Solal Gendrin", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "CONSEILLER MÉTROPOLITAIN ÉCOLOGISTE · VILLEURBANNE",
-                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = Tokens.success
-                    )
-                    Text(
-                        "Je siège à la Métropole de Lyon pour Villeurbanne, chez les écologistes. Le soir, je code des outils pour rendre la ville plus lisible. Lyon Pocket est né comme ça, quand TCL Live a disparu : je voulais retrouver mon bus sur une carte. Vous êtes maintenant des milliers à l'utiliser : merci de votre confiance.",
-                        fontSize = 16.sp, lineHeight = 24.sp
-                    )
-                }
-                HorizontalDivider(modifier = Modifier.padding(start = 18.dp))
-                LinkRow(Icons.Filled.Person, "LinkedIn", "Retours, idées, bugs : je lis tout") { openUrl(context, "https://www.linkedin.com/in/solal-gendrin/") }
-                HorizontalDivider(modifier = Modifier.padding(start = 66.dp))
-                LinkRow(Icons.Filled.Cloud, "Bluesky", "@solalgendrin.bsky.social") { openUrl(context, "https://bsky.app/profile/solalgendrin.bsky.social") }
-                HorizontalDivider(modifier = Modifier.padding(start = 66.dp))
-                LinkRow(Icons.Filled.ChatBubble, "X", "@_solal_") { openUrl(context, "https://x.com/_solal_") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Projects() {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("Ses autres projets")
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Project(R.drawable.logo_tcl2040, logoBackground = Tokens.accent, logoPadding = 10, title = "TCL 2040",
-                text = "Prenez la place du président du Sytral : un budget fermé, des projets réels, des impacts chiffrés. Dessinez le réseau de 2040 et voyez ce qu'il coûte vraiment.") {
-                openUrl(context, "https://tcl-2040.com/")
-            }
-            Project(R.drawable.logo_openprojets, logoBackground = Color.White, logoPadding = 7, title = "Open Projets",
-                text = "Née « Grands Projets » pour la Métropole, devenue la carte que chaque commune peut ouvrir à ses habitants : chantiers, projets, avancement, documents. Construite chez Vazy, société à mission villeurbannaise.") {
-                openUrl(context, "https://openprojets.com/home")
-            }
-            Project(R.drawable.logo_nadir, logoBackground = null, logoPadding = 0, title = "Nadir",
-                text = "Rafraîchir son logement sans climatisation : l'app compare heure par heure la température chez vous et dehors, et vous dit quand ouvrir et fermer les fenêtres.") {
-                openUrl(context, "https://apps.apple.com/fr/app/nadir/id6788036137")
-            }
-        }
-    }
-}
-
-@Composable
-private fun Project(logo: Int, logoBackground: Color?, logoPadding: Int, title: String, text: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onClick() }) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(14.dp))
-                    .background(logoBackground ?: Color.Transparent),
-                contentAlignment = Alignment.Center
+fun AboutScreen(tabBar: Dp) {
+    val scroll = rememberScrollState()
+    var openingHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val isOpeningVisible by remember { derivedStateOf { scroll.value < openingHeight } }
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val width = maxWidth
+        Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+            AboutOpeningView(width, isOpeningVisible, Modifier.onSizeChanged { openingHeight = it.height })
+            Column(
+                Modifier.widthIn(max = 560.dp).padding(horizontal = if (width.isNarrow) 16.dp else 20.dp).padding(top = 18.dp, bottom = tabBar + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(40.dp)
             ) {
-                Image(
-                    painter = painterResource(id = logo), contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(logoPadding.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Icon(Icons.Outlined.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
-                }
-                Text(text, style = MaterialTheme.typography.bodySmall, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Author(width.isNarrow)
+                Section(About.QUESTIONS, width.isNarrow) { Questions() }
+                Section(About.PROJECTS, width.isNarrow) { ProjectPosters(tabBar) }
+                Credits()
             }
         }
+        StatusBarVeil(isShown = !isOpeningVisible)
     }
 }
 
+/** Sur un petit téléphone, les marges et les grands textes se resserrent un peu. */
+internal val Dp.isNarrow: Boolean get() = this <= 400.dp
+
+/** Un texte de la page, dont les lignes ont des longueurs voisines. */
+internal fun balanced(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal, align: TextAlign = TextAlign.Unspecified) =
+    TextStyle(fontSize = size.sp, lineHeight = lineHeight.sp, fontWeight = weight, textAlign = align, lineBreak = LineBreak.Heading)
+
+/** Garde l'heure et la batterie lisibles quand la page défile dessous. */
 @Composable
-private fun DataSources() {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("D'où viennent les données")
-        Card(Modifier.fillMaxWidth()) {
-            Column {
-                DataRow(Icons.Filled.LocationCity, "Métropole de Lyon",
-                    "Positions des bus et des trams, alertes, chantiers, parkings et Vélo'v, publiés en données ouvertes sur data.grandlyon.com.") {
-                    openUrl(context, "https://data.grandlyon.com")
-                }
-                HorizontalDivider(modifier = Modifier.padding(start = 66.dp))
-                DataRow(Icons.Filled.Tram, "SYTRAL Mobilités", "Arrêts, tracés et horaires des lignes TCL, au format GTFS.", onClick = null)
-                HorizontalDivider(modifier = Modifier.padding(start = 18.dp))
-                Text(
-                    "Merci aux équipes qui publient tout ça librement. Lyon Pocket est une application indépendante, sans lien avec SYTRAL Mobilités, Keolis Lyon ou TCL.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(18.dp)
-                )
-            }
-        }
-    }
+private fun StatusBarVeil(isShown: Boolean) {
+    val background = MaterialTheme.colorScheme.background
+    val opacity by animateFloatAsState(if (isShown) 1f else 0f)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp)
+            .alpha(opacity)
+            .background(Brush.verticalGradient(0.6f to background, 1f to background.copy(alpha = 0f)))
+    )
 }
 
 @Composable
-private fun MapSources() {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("Fond de carte")
-        Card(Modifier.fillMaxWidth()) {
-            Column {
-                DataRow(Icons.Filled.Map, "OpenStreetMap",
-                    "Rues, bâtiments et noms de lieux du plan. © les contributeurs d'OpenStreetMap, sous licence ODbL.") {
-                    openUrl(context, "https://www.openstreetmap.org/copyright")
-                }
-                HorizontalDivider(modifier = Modifier.padding(start = 66.dp))
-                DataRow(Icons.Filled.Layers, "OpenFreeMap",
-                    "Le dessin du plan. © OpenMapTiles.") {
-                    openUrl(context, "https://openfreemap.org")
-                }
-                HorizontalDivider(modifier = Modifier.padding(start = 66.dp))
-                DataRow(Icons.Filled.SatelliteAlt, "Esri",
-                    "La vue satellite. Images © Esri, Maxar, Earthstar Geographics.", onClick = null)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DataRow(icon: ImageVector, title: String, text: String, onClick: (() -> Unit)?) {
-    Row(
-        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        AccentIcon(icon, 38, 18)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                if (onClick != null) Icon(Icons.Outlined.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
-            }
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun Footer(version: String) {
-    val context = LocalContext.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(
-            "Politique de confidentialité",
-            color = Tokens.accent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.clickable { openUrl(context, "https://lyon-pocket.netlify.app/privacy") }
-        )
-        Text("Version $version, faite à Villeurbanne", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-// ── Composants ──────────────────────────────────────────────────────
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-}
-
-@Composable
-private fun Card(modifier: Modifier, content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), modifier = modifier) {
+private fun Section(title: String, isNarrow: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        val style = if (isNarrow) balanced(26, 32, FontWeight.Bold) else balanced(28, 34, FontWeight.Bold)
+        Text(title, Modifier.padding(bottom = 14.dp).semantics { heading() }, style = style)
         content()
     }
 }
 
 @Composable
-private fun AccentIcon(icon: ImageVector, size: Int, iconSize: Int) {
-    Box(
-        modifier = Modifier.size(size.dp).background(Tokens.accent.copy(alpha = 0.12f), RoundedCornerShape((size * 0.29f).dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, null, tint = Tokens.accent, modifier = Modifier.size(iconSize.dp))
+private fun Card(radius: Dp, content: @Composable () -> Unit) {
+    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(radius), MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), content = content)
+}
+
+// ── Qui l'a faite ───────────────────────────────────────────────────
+
+/** Solal, à côté de sa photo. Quand les textes sont très grands, seul son nom tient à côté : ses phrases passent dessous. */
+@Composable
+private fun Author(isNarrow: Boolean) {
+    val besidePortrait = Arrangement.spacedBy(if (isNarrow) 14.dp else 18.dp)
+    Card(radius = if (isNarrow) 32.dp else 36.dp) {
+        if (LocalDensity.current.fontScale > 1.35f) {
+            Column(Modifier.padding(12.dp)) {
+                Row(horizontalArrangement = besidePortrait, verticalAlignment = Alignment.CenterVertically) {
+                    Portrait(isNarrow, Modifier.height(160.dp))
+                    Name(isNarrow)
+                }
+                Presentation(isNarrow, Modifier.padding(6.dp))
+            }
+        } else {
+            Row(Modifier.padding(12.dp).height(IntrinsicSize.Min), besidePortrait, Alignment.CenterVertically) {
+                Portrait(isNarrow, Modifier.fillMaxHeight().heightIn(min = 200.dp))
+                Column(Modifier.weight(1f).padding(top = 4.dp, end = 4.dp, bottom = 4.dp)) {
+                    Name(isNarrow)
+                    Presentation(isNarrow)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun LinkRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        AccentIcon(icon, 38, 18)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Portrait(isNarrow: Boolean, modifier: Modifier) {
+    Box(modifier.width(if (isNarrow) 104.dp else 118.dp).clip(RoundedCornerShape(if (isNarrow) 22.dp else 25.dp))) {
+        AboutPicture(AboutImage.PORTRAIT, Modifier.matchParentSize(), About.PORTRAIT, ContentScale.Crop, Alignment.TopCenter)
+    }
+}
+
+@Composable
+private fun Name(isNarrow: Boolean) {
+    Text(About.AUTHOR, Modifier.semantics { heading() }, style = if (isNarrow) balanced(23, 28, FontWeight.Bold) else balanced(26, 32, FontWeight.Bold))
+}
+
+@Composable
+private fun Presentation(isNarrow: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        About.authorTexts.forEach { Text(it, Modifier.padding(top = 7.dp), style = balanced(16, 22)) }
+        Row(Modifier.padding(top = 13.dp), Arrangement.spacedBy(if (isNarrow) 5.dp else 8.dp)) {
+            SocialNetwork.entries.forEach { NetworkButton(it, Modifier.weight(1f, fill = false).widthIn(max = 44.dp)) }
         }
-        Spacer(Modifier.width(4.dp))
-        Icon(Icons.Outlined.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun NetworkButton(network: SocialNetwork, modifier: Modifier) {
+    val context = LocalContext.current
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .clip(CircleShape)
+            .background(Tokens.accent.copy(alpha = 0.12f))
+            .clickable(role = Role.Button) { openUrl(context, network.address) },
+        contentAlignment = Alignment.Center
+    ) { AboutPicture(network.icon, Modifier.size(20.dp), network.title, tint = Tokens.accent) }
+}
+
+// ── Les questions, et de quoi écrire ────────────────────────────────
+
+@Composable
+private fun Questions() {
+    Card(radius = 28.dp) {
+        Column {
+            About.questions(Phone.ANDROID).forEachIndexed { rank, question ->
+                if (rank > 0) HorizontalDivider(Modifier.padding(start = 20.dp))
+                Question(question)
+            }
+        }
+    }
+    WriteButton()
+}
+
+/** Une question ; la toucher ouvre sa réponse dessous, ou la referme. */
+@Composable
+private fun Question(question: AboutQuestion) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (isOpen) 180f else 0f)
+    fun set(open: Boolean): Boolean {
+        isOpen = open
+        return true
+    }
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { isOpen = !isOpen }
+                .semantics { if (isOpen) collapse { set(false) } else expand { set(true) } }
+                .heightIn(min = 70.dp)
+                .padding(start = 20.dp, top = 15.dp, end = 16.dp, bottom = 15.dp),
+            Arrangement.spacedBy(14.dp), Alignment.CenterVertically
+        ) {
+            Text(question.title, Modifier.weight(1f), style = balanced(18, 24, FontWeight.SemiBold))
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, Modifier.size(26.dp).rotate(turn), Tokens.accent)
+        }
+        AnimatedVisibility(isOpen) {
+            Text(
+                question.answer(Phone.ANDROID).orEmpty(), Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                style = TextStyle(fontSize = 17.sp, lineHeight = 25.sp, lineBreak = LineBreak.Paragraph)
+            )
+        }
+    }
+}
+
+/** Ouvre un message déjà commencé dans la messagerie du téléphone ; sans messagerie, donne l'adresse. */
+@Composable
+private fun WriteButton() {
+    val context = LocalContext.current
+    var hasNoMailApp by remember { mutableStateOf(false) }
+    Button(
+        onClick = { hasNoMailApp = !writeTo(context) },
+        Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 58.dp), shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = Tokens.accent, contentColor = Color.White)
+    ) {
+        Icon(Icons.Rounded.Mail, contentDescription = null, Modifier.size(24.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(About.WRITE, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+    }
+    if (hasNoMailApp) NoMailApp(onClose = { hasNoMailApp = false })
+}
+
+/** @return faux si aucune messagerie n'est installée. */
+private fun writeTo(context: Context): Boolean {
+    val maker = Build.MANUFACTURER.replaceFirstChar(Char::uppercase)
+    val link = About.mailLink(BuildConfig.VERSION_NAME, device = "$maker ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
+    return runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(link))) }.isSuccess
+}
+
+@Composable
+private fun NoMailApp(onClose: () -> Unit) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(About.NAME, About.MAIL)))
+                    onClose()
+                }
+            }) { Text(About.COPY_MAIL) }
+        },
+        dismissButton = { TextButton(onClose) { Text("Fermer") } },
+        text = { Text("${About.NO_MAIL_APP}\n${About.MAIL}", fontSize = 17.sp, lineHeight = 25.sp) }
+    )
+}
+
+// ── Les remerciements et les crédits ────────────────────────────────
+
+@Composable
+private fun Credits() {
+    val links = TextLinkStyles(SpanStyle(Tokens.accent, fontWeight = FontWeight.SemiBold))
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Text(About.THANKS, style = balanced(17, 25, align = TextAlign.Center))
+        About.credits(Phone.ANDROID, BuildConfig.VERSION_NAME).forEach {
+            Text(it.linked(links), color = MaterialTheme.colorScheme.onSurfaceVariant, style = balanced(15, 22, align = TextAlign.Center))
+        }
+    }
+}
+
+/** Une phrase dont certains morceaux s'ouvrent. */
+private fun List<TextPiece>.linked(style: TextLinkStyles): AnnotatedString = buildAnnotatedString {
+    this@linked.forEach { piece ->
+        val address = piece.address
+        if (address == null) append(piece.text) else withLink(LinkAnnotation.Url(address, style)) { append(piece.text) }
     }
 }

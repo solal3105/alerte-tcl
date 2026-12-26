@@ -27,11 +27,15 @@
 		B7E0A1C12FC0000100A1B2C3 /* NewBadgesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E0A1C02FC0000100A1B2C3 /* NewBadgesViewModel.swift */; };
 		4F9DFFB92F146B6F00E01BFB /* tcl_stops.json in Resources */ = {isa = PBXBuildFile; fileRef = 4F9DFFB82F146B6F00E01BFB /* tcl_stops.json */; };
 		D3D2000000000000000A0001 /* modeles3d in Resources */ = {isa = PBXBuildFile; fileRef = D3D2000000000000000A0000 /* modeles3d */; };
+		D3D2000000000000000B0001 /* apropos in Resources */ = {isa = PBXBuildFile; fileRef = D3D2000000000000000B0000 /* apropos */; };
 		4F9DFFC72F146EFE00E01BFB /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4F9DFFC62F146EFE00E01BFB /* WidgetKit.framework */; };
 		4F9DFFC92F146EFE00E01BFB /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4F9DFFC82F146EFE00E01BFB /* SwiftUI.framework */; };
 		4F9DFFDA2F146F0100E01BFB /* AlerteTCLWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F9DFFC42F146EFE00E01BFB /* AlerteTCLWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4FAA11002F200001AABBCC00 /* tcl_transit_lines.json in Resources */ = {isa = PBXBuildFile; fileRef = 4FAA11012F200001AABBCC00 /* tcl_transit_lines.json */; };
 		4FAB0E1F2F500000000AB002 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FAB0E1F2F500000000AB001 /* AboutView.swift */; };
+		D3D1A767624FD76B5C7DB8DA /* ProjectPosters.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0A767624FD76B5C7DB8DA /* ProjectPosters.swift */; };
+		D3D1E6E4DEC0954AD08BA5ED /* AboutOpeningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0E6E4DEC0954AD08BA5ED /* AboutOpeningView.swift */; };
+		D3D167FC658124A57475C05E /* AboutDrawings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D067FC658124A57475C05E /* AboutDrawings.swift */; };
 		4FAUDIT012F1A000000000001 /* InitialLocationModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FAUDIT002F1A000000000001 /* InitialLocationModifier.swift */; };
 		AAA20007 /* ServerErrorOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA20014 /* ServerErrorOverlay.swift */; };
 		D3D11023B15D79C0740BA866 /* VehicleIllustration.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */; };
@@ -69,7 +73,6 @@
 		A1000042 /* LineColorHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000043 /* LineColorHelper.swift */; };
 		A2000030 /* AppColorTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000031 /* AppColorTokens.swift */; };
 		AB100016 /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB100005 /* GlassStyle.swift */; };
-		AB1000A4 /* AppIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1000A3 /* AppIconView.swift */; };
 		AB100017 /* CityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB100006 /* CityView.swift */; };
 		AB1000A2 /* IntroView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1000A1 /* IntroView.swift */; };
 		D3D142A927F86172E3DE53EC /* IntroCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D042A927F86172E3DE53EC /* IntroCard.swift */; };
@@ -166,6 +169,7 @@
 		4F9DFFA22F1457F900E01BFB /* ParkingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkingViewModel.swift; sourceTree = "<group>"; };
 		B7E0A1C02FC0000100A1B2C3 /* NewBadgesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewBadgesViewModel.swift; sourceTree = "<group>"; };
 		D3D2000000000000000A0000 /* modeles3d */ = {isa = PBXFileReference; lastKnownFileType = folder; path = modeles3d; sourceTree = "<group>"; };
+		D3D2000000000000000B0000 /* apropos */ = {isa = PBXFileReference; lastKnownFileType = folder; path = apropos; sourceTree = "<group>"; };
 		4F9DFFB82F146B6F00E01BFB /* tcl_stops.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = tcl_stops.json; path = Resources/tcl_stops.json; sourceTree = "<group>"; };
 		4F9DFFC42F146EFE00E01BFB /* AlerteTCLWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AlerteTCLWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4F9DFFC62F146EFE00E01BFB /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
@@ -174,6 +178,9 @@
 		4F9DFFE12F14705300E01BFB /* AlerteTCLWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AlerteTCLWidgetExtension.entitlements; sourceTree = "<group>"; };
 		4FAA11012F200001AABBCC00 /* tcl_transit_lines.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = tcl_transit_lines.json; path = Resources/tcl_transit_lines.json; sourceTree = "<group>"; };
 		4FAB0E1F2F500000000AB001 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+		D3D0A767624FD76B5C7DB8DA /* ProjectPosters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectPosters.swift; sourceTree = "<group>"; };
+		D3D0E6E4DEC0954AD08BA5ED /* AboutOpeningView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutOpeningView.swift; sourceTree = "<group>"; };
+		D3D067FC658124A57475C05E /* AboutDrawings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutDrawings.swift; sourceTree = "<group>"; };
 		4FAUDIT002F1A000000000001 /* InitialLocationModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InitialLocationModifier.swift; sourceTree = "<group>"; };
 		AAA20014 /* ServerErrorOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerErrorOverlay.swift; sourceTree = "<group>"; };
 		D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleIllustration.swift; sourceTree = "<group>"; };
@@ -210,7 +217,6 @@
 		A1000043 /* LineColorHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineColorHelper.swift; sourceTree = "<group>"; };
 		A2000031 /* AppColorTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppColorTokens.swift; sourceTree = "<group>"; };
 		AB100005 /* GlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassStyle.swift; sourceTree = "<group>"; };
-		AB1000A3 /* AppIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconView.swift; sourceTree = "<group>"; };
 		AB100006 /* CityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityView.swift; sourceTree = "<group>"; };
 		AB1000A1 /* IntroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntroView.swift; sourceTree = "<group>"; };
 		D3D042A927F86172E3DE53EC /* IntroCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntroCard.swift; sourceTree = "<group>"; };
@@ -293,7 +299,6 @@
 				A1000043 /* LineColorHelper.swift */,
 				A2000031 /* AppColorTokens.swift */,
 				AB100005 /* GlassStyle.swift */,
-				AB1000A3 /* AppIconView.swift */,
 				AAA20012 /* ColorHex.swift */,
 				AAA20013 /* AppGroup.swift */,
 				A1000021 /* AnimationClock.swift */,
@@ -397,6 +402,9 @@
 				C07C0000000000000000A001 /* NetworkCutViews.swift */,
 				4F38BD2F2F15B17000E05786 /* TravauxMapView.swift */,
 				4FAB0E1F2F500000000AB001 /* AboutView.swift */,
+				D3D0A767624FD76B5C7DB8DA /* ProjectPosters.swift */,
+				D3D0E6E4DEC0954AD08BA5ED /* AboutOpeningView.swift */,
+				D3D067FC658124A57475C05E /* AboutDrawings.swift */,
 				4F9DFF992F14577200E01BFB /* ParkingMapView.swift */,
 				AAA00012 /* ContentView.swift */,
 				AAA0001A /* LinesHubViews.swift */,
@@ -459,6 +467,7 @@
 				4F9DFFCA2F146EFE00E01BFB /* AlerteTCLWidget */,
 				AC0000000000000000000001 /* WidgetCommon */,
 				D3D2000000000000000A0000 /* modeles3d */,
+				D3D2000000000000000B0000 /* apropos */,
 				4F9DFFC52F146EFE00E01BFB /* Frameworks */,
 				AAA00032 /* Products */,
 			);
@@ -571,6 +580,7 @@
 				4FAA11002F200001AABBCC00 /* tcl_transit_lines.json in Resources */,
 				D3D2000000000000000A0001 /* modeles3d in Resources */,
 				D3D19DB12F3682F0FE8FABBC /* Films in Resources */,
+				D3D2000000000000000B0001 /* apropos in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -616,7 +626,6 @@
 				AB100015 /* VelovViews.swift in Sources */,
 				AB1000B2 /* VelovForecastViews.swift in Sources */,
 				AB100016 /* GlassStyle.swift in Sources */,
-				AB1000A4 /* AppIconView.swift in Sources */,
 				AB100017 /* CityView.swift in Sources */,
 				AB1000A2 /* IntroView.swift in Sources */,
 				D3D142A927F86172E3DE53EC /* IntroCard.swift in Sources */,
@@ -630,6 +639,9 @@
 				AAA00006 /* TCLAPIService.swift in Sources */,
 				AAA00007 /* NotificationService.swift in Sources */,
 				4FAB0E1F2F500000000AB002 /* AboutView.swift in Sources */,
+				D3D1A767624FD76B5C7DB8DA /* ProjectPosters.swift in Sources */,
+				D3D1E6E4DEC0954AD08BA5ED /* AboutOpeningView.swift in Sources */,
+				D3D167FC658124A57475C05E /* AboutDrawings.swift in Sources */,
 				AAA00008 /* SubscriptionService.swift in Sources */,
 				4F095CB22F16EA78001D059A /* ViewportFilter.swift in Sources */,
 				4F38BD202F1591C000E05786 /* BusLine.swift in Sources */,
