@@ -323,7 +323,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             let pitch: Double
 
             var showsBodies: Bool { zoom >= MapStyle.shared.ZOOM_VEHICLE_BODY }
-            var showsStreets: Bool { zoom >= MapStyle.shared.ZOOM_MINIATURES }
+            var showsStreets: Bool { zoom >= MapStyle.shared.ZOOM_STREETS }
 
             /// Faux si les marqueurs se voient comme depuis `other` : faire glisser la carte ne les change pas.
             func changesMarkers(since other: Viewpoint?) -> Bool {
@@ -719,7 +719,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
             // Remonte la région au ViewModel (viewport filter).
             let zoom = mapView.zoomLevel
-            owner.viewModel.showsStreets = zoom >= MapStyle.shared.ZOOM_MINIATURES
+            owner.viewModel.showsStreets = zoom >= MapStyle.shared.ZOOM_STREETS
             owner.viewModel.updateVisibleRegion(mapView.region)
             owner.stopsViewModel.updateVisibleStops(zoom: zoom, region: mapView.region)
             refreshStopBadges(for: zoom)

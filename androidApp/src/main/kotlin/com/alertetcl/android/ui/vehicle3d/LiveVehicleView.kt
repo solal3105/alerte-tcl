@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,8 +40,16 @@ fun LiveVehicleView(model: VehicleModel, line: String, destination: String?, mod
     val light by rememberUpdatedState(if (isSystemInDarkTheme()) StageLight.NIGHT else StageLight.DAY)
     val isStill = rememberReducedMotion()
     val screenWidth = LocalWindowInfo.current.containerSize.width.toDouble()
-    val surface = remember { StageSurface { VehicleStage(it, model, light) { file -> LiveVehicle(file, line, destination, isStill) } } }
-    LaunchedEffect(light) { surface.stage?.setLight(light) }
+    val surface = remember {
+        StageSurface { canvas ->
+            val pace = Pace()
+            VehicleStage(canvas, model.key, imagesPerSecond = 60, { LiveVehicle(it, line, destination, isStill) }) { vehicle, renderer, window, now ->
+                renderer.draw(vehicle.frame(now, light, window.width, window.height))
+                window.show()
+                if (pace.isTooSlow(now)) canvas.setDefaultBufferSize(window.width * 7 / 10, window.height * 7 / 10)
+            }
+        }
+    }
     Box(
         modifier
             .fillMaxWidth()
@@ -64,5 +71,41 @@ fun LiveVehicleView(model: VehicleModel, line: String, destination: String?, mod
                 .height((VehicleDrawing.LIVE_HEIGHT * place.scale).dp)
                 .fillMaxWidth()
         )
+    }
+}
+
+/**
+ * Mesure si le téléphone suit. S'il est trop lent, l'image se peint avec moins de points, deux fois au plus : un peu plus
+ * douce vaut mieux que saccadée.
+ */
+private class Pace {
+    private var images = 0
+    private var since = 0.0
+    private var last = 0.0
+    private var reductions = 0
+
+    fun isTooSlow(now: Double): Boolean {
+        if (reductions == 2) return false
+        // Une pause ne compte pas : la mesure repart de zéro
+        if (now - last > PAUSE) images = 0
+        last = now
+        if (++images == WARM_UP) since = now
+        if (images < WARM_UP + MEASURED) return false
+        val isSlow = (now - since) / MEASURED > SLOW
+        images = 0
+        if (isSlow) reductions++
+        return isSlow
+    }
+
+    private companion object {
+        /** Les premières images attendent encore que la carte graphique soit prête. */
+        const val WARM_UP = 15
+        const val MEASURED = 30
+
+        /** Moins de quarante images par seconde. */
+        const val SLOW = 0.025
+
+        /** Une seconde entre deux images : l'application n'était plus à l'écran. */
+        const val PAUSE = 1.0
     }
 }

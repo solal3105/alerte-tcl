@@ -113,7 +113,7 @@ class StreetRide internal constructor(
     }
 
     /** @param bearing son cap, en degrés depuis le nord. */
-    class Place(val position: LatLng, val bearing: Double)
+    data class Place(val position: LatLng, val bearing: Double)
 
     companion object {
         /** Son allure, en mètres par seconde. */

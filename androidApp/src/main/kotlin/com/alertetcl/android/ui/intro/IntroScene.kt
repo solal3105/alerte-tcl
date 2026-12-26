@@ -291,7 +291,7 @@ private fun rememberPortraits(vehicle: IntroVehicle, painter: StillPainter): Sta
     return produceState(emptyList(), vehicle, light) {
         val painted = suspendCancellableCoroutine { waiting ->
             painter.paint(vehicle.model, { still, renderer ->
-                WelcomeFace.entries.map { renderer.picture(still.drawing(vehicle, it, light, width), width, StillVehicle.drawingHeight(width)).asImageBitmap() }
+                WelcomeFace.entries.map { renderer.picture(still.drawing(vehicle, it, light, width)).asImageBitmap() }
             }) { waiting.resume(it) }
         }
         value = painted ?: listOf(ImageBitmap.imageResource(resources, vehicle.model.largeDrawing))

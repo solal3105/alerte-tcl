@@ -75,7 +75,7 @@ class LiveMiniature(model: Model3D, line: String, private val isStill: Boolean) 
         if (painted != null && sight == seen && isSettled) return null
         seen = sight
         if (!isStill) advance(elapsed)
-        val frame = vehicle.frame(actor.pose(), camera(sight), lighting(light), pixels, pixels)
+        val frame = vehicle.frame(actor.pose(), sight.camera(pixels, middle), if (light == StageLight.DAY) BY_DAY else AT_NIGHT, pixels, pixels)
         if (frame.looksLike(painted) && frame.mouthVersion == mouth) return null
         quiet = 0.0
         painted = frame.uniforms.copyOf(frame.uniformCount)
@@ -97,23 +97,15 @@ class LiveMiniature(model: Model3D, line: String, private val isStill: Boolean) 
         actor.advance(dt)
     }
 
-    /** Le sol à la place voulue par [MapMiniature]. */
-    private fun camera(sight: Sight) = Camera3D(
-        azimuth = sight.direction - 180, elevation = sight.elevation, distance = 24.0, target = Vec3(0.0, middle, 0.0),
-        scale = pixels / MapMiniature.SIDE, x = pixels / 2.0, y = pixels * MapMiniature.GROUND, slant = sight.slant
-    )
-
-    internal companion object {
-        private const val LONGEST_STEP = 0.1
+    private companion object {
+        const val LONGEST_STEP = 0.1
 
         /** Au repos, sans que son image change : au bout de ces temps, en secondes, il ne bouge plus du tout, puis il cligne des yeux. */
-        private const val SETTLED_AFTER = 0.5
-        private const val BLINK_AFTER = 4.0
-
-        private val BY_DAY = Lighting(night = 0.0, shadow = 0.8, edge = 0.30, ground = Vec3(0.10, 0.105, 0.115))
-        private val AT_NIGHT = Lighting(night = 0.62, shadow = 0.8, edge = 0.0, ground = Vec3.ZERO)
+        const val SETTLED_AFTER = 0.5
+        const val BLINK_AFTER = 4.0
 
         /** La lumière des rues. */
-        fun lighting(light: StageLight) = if (light == StageLight.DAY) BY_DAY else AT_NIGHT
+        val BY_DAY = Lighting(night = 0.0, shadow = 0.8, edge = 0.30, ground = Vec3(0.10, 0.105, 0.115))
+        val AT_NIGHT = Lighting(night = 0.62, shadow = 0.8, edge = 0.0, ground = Vec3.ZERO)
     }
 }

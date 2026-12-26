@@ -2,7 +2,6 @@ package com.alertetcl.android.ui.vehicle3d
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.opengl.GLES11Ext
 import android.opengl.GLES30.*
 import android.opengl.GLUtils
@@ -44,40 +43,29 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
     private var canvas: Canvas? = null
 
     /** Peint l'image et l'envoie à l'écran. */
-    fun draw(frame: Frame, width: Int, height: Int) {
-        val canvas = paint(frame, width, height)
-        glBindFramebuffer(GL_FRAMEBUFFER, 0)
-        drawCorners(programs.finish, canvas.image)
-        glBindVertexArray(0)
+    fun draw(frame: Frame) = finish(paint(frame), 0)
+
+    /** Peint l'image pour la garder, comme une photo ; [drawUnder] dessine d'abord ce qu'il y a dessous. */
+    fun picture(frame: Frame, drawUnder: (android.graphics.Canvas) -> Unit = {}): Bitmap {
+        val canvas = paint(frame)
+        finish(canvas, canvas.photo.target)
+        return canvas.photo.develop(drawUnder)
     }
 
-    /** Peint l'image pour la garder, comme une photo. */
-    fun picture(frame: Frame, width: Int, height: Int): Bitmap {
-        val canvas = paint(frame, width, height)
-        val photo = glNew(::glGenRenderbuffers)
-        val target = glNew(::glGenFramebuffers)
+    private fun finish(canvas: Canvas, target: Int) {
         glBindFramebuffer(GL_FRAMEBUFFER, target)
-        glBindRenderbuffer(GL_RENDERBUFFER, photo)
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height)
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, photo)
         drawCorners(programs.finish, canvas.image)
         glBindVertexArray(0)
-        val pixels = glBytes(width * height * 4)
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
-        glDeleteFramebuffers(1, intArrayOf(target), 0)
-        glDeleteRenderbuffers(1, intArrayOf(photo), 0)
-        val upsideDown = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
-        return Bitmap.createBitmap(upsideDown, 0, 0, width, height, Matrix().apply { setScale(1f, -1f) }, false)
     }
 
-    private fun paint(frame: Frame, width: Int, height: Int): Canvas {
-        val canvas = canvas?.takeIf { it.width == width && it.height == height } ?: Canvas(width, height).also {
+    private fun paint(frame: Frame): Canvas {
+        val canvas = canvas?.takeIf { it.width == frame.width && it.height == frame.height } ?: Canvas(frame.width, frame.height).also {
             canvas?.release()
             canvas = it
         }
         upload(frame)
         glBindFramebuffer(GL_FRAMEBUFFER, canvas.painted)
-        glViewport(0, 0, width, height)
+        glViewport(0, 0, canvas.width, canvas.height)
         glDepthMask(true)
         glColorMask(true, true, true, true)
         glClearColor(0f, 0f, 0f, 0f)
@@ -164,6 +152,10 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
         val painted = glNew(::glGenFramebuffers)
         val image = glNew(::glGenTextures)
 
+        /** Pour les images à garder seulement. */
+        private val album = lazy { Photo(width, height) }
+        val photo: Photo by album
+
         init {
             glBindFramebuffer(GL_FRAMEBUFFER, painted)
             for ((buffer, format, place) in listOf(
@@ -196,10 +188,44 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
             glDeleteFramebuffers(2, intArrayOf(painted, reduced), 0)
             glDeleteRenderbuffers(2, intArrayOf(color, depth), 0)
             glDeleteTextures(1, intArrayOf(image), 0)
+            if (album.isInitialized()) photo.release()
         }
 
         private fun checkCanvas() =
             check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) { "Toile refusée par la carte graphique" }
+    }
+
+    /** Une image que le téléphone peut relire, pour la garder. */
+    private class Photo(private val width: Int, private val height: Int) {
+        private val buffer = glNew(::glGenRenderbuffers)
+        private val pixels = glBytes(width * height * 4)
+        private val upsideDown = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val target = glNew(::glGenFramebuffers)
+
+        init {
+            glBindFramebuffer(GL_FRAMEBUFFER, target)
+            glBindRenderbuffer(GL_RENDERBUFFER, buffer)
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height)
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffer)
+        }
+
+        /** Ce qui vient d'y être peint, remis à l'endroit. */
+        fun develop(drawUnder: (android.graphics.Canvas) -> Unit): Bitmap {
+            pixels.rewind()
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+            upsideDown.copyPixelsFromBuffer(pixels)
+            return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                val canvas = android.graphics.Canvas(it)
+                drawUnder(canvas)
+                canvas.scale(1f, -1f, 0f, height / 2f)
+                canvas.drawBitmap(upsideDown, 0f, 0f, null)
+            }
+        }
+
+        fun release() {
+            glDeleteFramebuffers(1, intArrayOf(target), 0)
+            glDeleteRenderbuffers(1, intArrayOf(buffer), 0)
+        }
     }
 
     /** Des sommets et leurs triangles, rangés dans la carte graphique ; sans [vertices], ils viendront à chaque changement. */

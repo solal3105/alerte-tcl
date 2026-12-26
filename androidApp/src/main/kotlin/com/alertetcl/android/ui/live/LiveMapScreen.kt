@@ -74,7 +74,6 @@ import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VehicleTexts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
@@ -89,6 +88,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CancellationException
@@ -159,8 +159,9 @@ import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.LineNumberText
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
+import com.alertetcl.android.ui.components.rememberReducedMotion
 import com.alertetcl.android.ui.vehicle3d.LiveVehicleView
-import com.alertetcl.android.ui.vehicle3d.MiniatureStore
+import com.alertetcl.shared.geo.StreetRide
 import com.alertetcl.shared.geo.StreetRoutes
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.theme.compose
@@ -169,6 +170,7 @@ import com.alertetcl.shared.services.TransitLineService
 import com.alertetcl.shared.services.LineTermini
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.services.TransitStopService
+import com.alertetcl.shared.vehicle3d.StageLight
 import com.alertetcl.shared.viewmodels.LiveVehiclesViewModel
 import com.google.gson.JsonObject
 import org.maplibre.android.camera.CameraPosition
@@ -199,6 +201,7 @@ import com.alertetcl.android.ui.lines.LinesSheet
 import com.alertetcl.android.ui.cuts.CutPreviewBanner
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.hypot
+import kotlin.time.Duration.Companion.seconds
 
 
 private const val METRO_SRC       = "metro-src"
@@ -221,6 +224,9 @@ private const val STOPS_LAYER       = "stops-layer"        // CircleLayer mode c
 private const val STOPS_BADGE_LAYER = "stops-badge-layer"  // SymbolLayer mode badges (zoom serré)
 // Distance (dp) à laquelle un doigt touche une ligne en pointillés.
 private const val CUT_TAP_REACH_DP = 12f
+
+// Le temps, en secondes, entre deux pas des véhicules de l'écran dans les rues, et de celui qu'on suit.
+private const val FRAME = 0.033
 
 // Précompilé une seule fois — réutilisé dans les LaunchedEffect (parité iOS : aucune allocation par tick)
 private val ICON_KEY_REGEX = Regex("[^A-Za-z0-9]")
@@ -303,10 +309,10 @@ fun LiveMapScreen(
     // sur la carte (sa page) ou une notification.
     var linesRoot by remember { mutableStateOf<LinesPage?>(null) }
     LaunchedEffect(openLine) { openLine?.let { linesRoot = LinesPage.Line(it) } }
-    // Échelle et partie visible de la carte, où se posent les miniatures des véhicules.
+    // Échelle et partie visible de la carte.
     var mapCamera by remember { mutableStateOf<MapCamera?>(null) }
-    // Sonne à chaque image où la carte bouge.
-    val cameraMoves = remember { Channel<Unit>(Channel.CONFLATED) }
+    // Sonne à chaque image où la carte bouge, et quand on choisit un véhicule à suivre.
+    val mapWakes = remember { Channel<Unit>(Channel.CONFLATED) }
     // Coupures dessinées maintenant, par ligne en majuscules : leurs lignes passent en pointillés. Recalculées
     // chaque minute, elles ne redessinent les tracés que si elles changent.
     val routeCuts = remember(networkCuts, cutsNow, cutPreview) {
@@ -353,6 +359,7 @@ fun LiveMapScreen(
     val paletteVersion by LinePalette.version.collectAsState()
 
     val stopFocus by vm.stopFocus.collectAsState()
+    LaunchedEffect(stopFocus) { mapWakes.trySend(Unit) }
     val filteredVehicles by remember {
         derivedStateOf {
             val focus = stopFocus
@@ -370,6 +377,7 @@ fun LiveMapScreen(
     // Sérialise les appels GL init (addSource/addLayer) — évite la saturation du GL thread au démarrage
     val glInitMutex        = remember { Mutex() }
     val vehiclesLayerReady = remember { mutableStateOf(false) }
+    val followedVehicle    = remember { mutableStateOf<FollowedVehicle?>(null) }
 
     // Stable mutable refs lisibles depuis les callbacks non-composables (click handler)
     val vehiclesRef    = remember { mutableStateOf<List<Vehicle>>(emptyList()) }
@@ -512,21 +520,23 @@ fun LiveMapScreen(
                                 .build()
                         }
                         map.addOnCameraIdleListener { mapCamera = readMapCamera(map) }
-                        map.addOnCameraMoveListener { cameraMoves.trySend(Unit) }
+                        map.addOnCameraMoveListener { mapWakes.trySend(Unit) }
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)
                             // Le marqueur touché est celui du dessus : un véhicule, puis un arrêt, puis une ligne coupée.
-                            // L'image d'une miniature déborde du véhicule : c'est alors le plus proche du doigt.
-                            val touched = map.queryRenderedFeatures(pt, VEHICLES_LAYER, MINIATURES_LAYER).minByOrNull { vehicle ->
+                            // L'image de celui qu'on suit déborde de lui : c'est alors le plus proche du doigt.
+                            val touched = map.queryRenderedFeatures(pt, VEHICLES_LAYER, FOLLOWED_LAYER).minByOrNull { vehicle ->
                                 val place = vehicle.geometry() as Point
                                 val at = map.projection.toScreenLocation(LatLng(place.latitude(), place.longitude()))
                                 hypot(at.x - pt.x, at.y - pt.y)
                             }
                             if (touched != null) {
                                 val id = touched.getStringProperty("id")
-                                // Toucher un véhicule filtre la carte sur sa ligne ; la fiche s'ouvre depuis le bandeau.
-                                vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
+                                // Toucher un véhicule filtre la carte sur sa ligne ; la fiche s'ouvre depuis le bandeau. Celui
+                                // qu'on suit déjà réagit.
+                                if (id == followedVehicle.value?.withoutMarker) followedVehicle.value?.touch()
+                                else vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
                                 return@addOnMapClickListener true
                             }
                             val sf = map.queryRenderedFeatures(pt, STOPS_LAYER, STOPS_BADGE_LAYER)
@@ -787,7 +797,7 @@ fun LiveMapScreen(
                         PropertyFactory.circleStrokeColor(Expression.get("line_col")),
                         PropertyFactory.circleStrokeWidth(2f),
                         PropertyFactory.circleStrokeOpacity(0.9f)
-                    ).withFilter(Expression.all(showsMarker, Expression.eq(Expression.get("sel"), Expression.literal(1)))))
+                    ).withFilter(Expression.eq(Expression.get("sel"), Expression.literal(1))))
                     // Layer 1 : flèche orbitale — sous le corps (z-index inférieur), masquée en dezoom
                     style.addLayer(SymbolLayer(VEHICLES_ARROW_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.iconImage(
@@ -803,7 +813,7 @@ fun LiveMapScreen(
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
                         PropertyFactory.iconSize(1f)
-                    ).withFilter(showsMarker))
+                    ))
                     // Layer 2 : corps — au-dessus de la flèche, point coloré en dezoom (< 13.5)
                     style.addLayer(SymbolLayer(VEHICLES_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.iconImage(
@@ -816,7 +826,7 @@ fun LiveMapScreen(
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
                         PropertyFactory.iconSize(1f)
-                    ).withFilter(showsMarker))
+                    ))
                     // Layer 3 : sens de marche sur le point en dezoom (< 13.5), seulement si le cap est connu
                     style.addLayer(SymbolLayer(VEHICLES_DOT_DIRECTION_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.iconImage(
@@ -835,34 +845,33 @@ fun LiveMapScreen(
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
                         PropertyFactory.iconSize(1f)
-                    ).withFilter(showsMarker))
-                    // Dans les rues, les miniatures au-dessus de tout
-                    addMiniatureLayers(style, VEHICLES_SRC, density)
+                    ))
                 }
             }
             vehiclesLayerReady.value = true
         }
     }
 
-    // Au niveau des rues, les véhicules de l'écran suivent celles de leur ligne d'une position à la suivante.
+    // Au niveau des rues, les véhicules de l'écran suivent celles de leur ligne d'une position à la suivante ; celui qu'on suit, toujours.
     val streets = remember(busLines.value, transitLines.value) { ConcurrentHashMap<String, StreetRoutes>() }
-    LaunchedEffect(streets, vehicles, mapCamera) {
+    val followedId = stopFocus?.vehicleId
+    LaunchedEffect(streets, vehicles, mapCamera, followedId) {
         val visible = mapCamera?.takeIf { it.showsStreets }?.visible
-        vm.followStreets { v -> if (visible != null && v.coordinate in visible) streets[v.lineName] else null }
-        if (visible == null) return@LaunchedEffect
+        fun ridesStreets(v: Vehicle) = v.id == followedId || visible != null && v.coordinate in visible
+        vm.followStreets { v -> if (ridesStreets(v)) streets[v.lineName] else null }
+        val lines = vehicles.filter(::ridesStreets).map { it.lineName }.toSet() - streets.keys
         withContext(Dispatchers.Default) {
-            for (line in vehicles.filter { it.coordinate in visible }.map { it.lineName }.toSet() - streets.keys)
-                streets[line] = StreetRoutes(lineTraces(line, transitLines.value, busLines.value))
+            for (line in lines) streets[line] = StreetRoutes(lineTraces(line, transitLines.value, busLines.value))
         }
     }
 
-    // Interpolation continue — 100 ms si un véhicule bouge, 1 s sinon (économie CPU). Dans les rues, seuls ceux de l'écran
-    // comptent et ils avancent de plusieurs points par dixième de seconde : la carte les déplace trois fois plus souvent.
+    // Les véhicules avancent pas à pas (`MapStyle.vehicleStep`) ; dans les rues, seuls ceux de l'écran comptent et ils avancent de
+    // plusieurs points par dixième de seconde : la carte les déplace trois fois plus souvent. Celui qu'on suit a sa propre source,
+    // relue à chaque image où il bouge, où la carte bouge.
     // Fixes : (1) race condition → attend que VEHICLES_SRC existe ;
     //         (2) StringBuilder + cache statique → zéro Gson dans le hot path ;
     //         (3) setGeoJson(String) → supprime la double sérialisation MapLibre.
-    val miniatureStore = remember { MiniatureStore() }
-    LifecycleStartEffect(miniatureStore) { onStopOrDispose { miniatureStore.rest() } }
+    val isStill by rememberUpdatedState(rememberReducedMotion())
     LaunchedEffect(mapStyle) {
         val style = mapStyle ?: return@LaunchedEffect
         val map = mapLibreMap ?: return@LaunchedEffect
@@ -870,29 +879,48 @@ fun LiveMapScreen(
         snapshotFlow { vehiclesLayerReady.value }.first { it }
         if (!style.isFullyLoaded) return@LaunchedEffect
         val source = style.getSourceAs<GeoJsonSource>(VEHICLES_SRC) ?: return@LaunchedEffect
-        val miniatures = VehicleMiniatures(style, miniatureStore, isDark && !isSatellite, density)
-        // Rien ne tourne quand l'application n'est plus à l'écran
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // Un changement de style invalide `source` : sortir plutôt que crasher
-            while (style.isFullyLoaded) {
-                val nowSec = System.currentTimeMillis() / 1000.0
-                val visible = readMapCamera(map).takeIf { it.showsStreets }?.visible
-                val current = if (visible == null) vehiclesRef.value else vehiclesRef.value.filter { it.coordinate in visible }
-                val camera = if (visible == null) null else StreetCamera(map)
-                miniatureStore.tick(nowSec, showsStreets = visible != null)
-                miniatureStore.pass {
-                    source.setGeoJson(buildVehicleGeoJson(
-                        current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb,
-                        if (camera == null) null else { v, place, bearing -> miniatures.append(tickSb, v, place, bearing, camera, v.id == vm.stopFocus.value?.vehicleId) }
-                    ))
+        val light = if (isDark && !isSatellite) StageLight.NIGHT else StageLight.DAY
+        val followed = FollowedVehicle(style, map, light, density, isStill = { isStill }) { mapWakes.trySend(Unit) }
+        followedVehicle.value = followed
+        try {
+            // Rien ne tourne quand l'application n'est plus à l'écran
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                followed.setRunning(true)
+                try {
+                    var nextStep = 0.0
+                    var shown: Pair<String?, String?>? = null
+                    // Un changement de style invalide `source` : sortir plutôt que crasher
+                    while (style.isFullyLoaded) {
+                        val now = System.currentTimeMillis() / 1000.0
+                        val focusedId = vm.stopFocus.value?.vehicleId
+                        val vehicle = vehiclesRef.value.firstOrNull { it.id == focusedId && it.isShownOnMap((now * 1000).toLong()) }
+                        val isChanging = followed.show(vehicle, vehicle?.let { vm.placeOf(it, now) }, now)
+
+                        val camera = readMapCamera(map)
+                        val wanted = focusedId to followed.withoutMarker
+                        if (now >= nextStep || wanted != shown) {
+                            shown = wanted
+                            val current = vehiclesRef.value.filter { it.id != followed.withoutMarker && (!camera.showsStreets || it.coordinate in camera.visible) }
+                            source.setGeoJson(buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, now, tickSb))
+                            val isMoving = current.any { vm.isMoving(it, now) }
+                            nextStep = now + when {
+                                isMoving && camera.showsStreets -> FRAME
+                                isMoving -> MapStyle.vehicleStep(camera.zoom)
+                                // Relire suffit pour les véhicules qui arrivent ou partent
+                                camera.showsStreets -> 0.25
+                                else -> 1.0
+                            }
+                        }
+                        kotlinx.coroutines.delay(FRAME.seconds)
+                        if (!isChanging && vehicle?.let { vm.isMoving(it, now) } != true) withTimeoutOrNull((nextStep - now - FRAME).seconds) { mapWakes.receive() }
+                    }
+                } finally {
+                    followed.setRunning(false)
                 }
-                miniatures.tidy(if (visible == null) emptySet() else current.mapTo(HashSet()) { it.id })
-                val isMoving = current.any { vm.animatedVehicleFor(it.id)?.isMoving(nowSec) == true }
-                kotlinx.coroutines.delay(if (visible != null) 33 else if (isMoving) 100 else 1_000)
-                // Sans mouvement, relire suffit pour les véhicules qui arrivent, partent ou reçoivent leur miniature ; mais dès que
-                // la carte s'incline ou glisse, on les voit autrement
-                if (visible != null && !isMoving) withTimeoutOrNull(217) { cameraMoves.receive() }
             }
+        } finally {
+            followedVehicle.value = null
+            followed.close()
         }
     }
 
@@ -2048,7 +2076,7 @@ private fun lineTraces(line: String, transitLines: List<TransitLine>, busLines: 
     transitLines.filter { it.name.equals(line, ignoreCase = true) }.map { it.points } +
         busLines.filter { it.name.equals(line, ignoreCase = true) }.map { it.points }
 
-private const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
+internal const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
 /** GeoJSON des tracés d'un mode : [solid] pour sa couche, [dotted] les morceaux en pointillés (`syncCutRoutes`). */
 private class RoutesGeoJson(val solid: String, val dotted: List<String>)
@@ -2123,7 +2151,6 @@ private fun buildVehicleStaticProps(v: Vehicle): String = buildString {
 /**
  * Construit le GeoJSON FeatureCollection des véhicules via un StringBuilder réutilisé [sb].
  * Zéro allocation Gson dans le hot path 100 ms — seules lat/lng/bearing changent par tick.
- * Dans les rues, [appendMiniature] y ajoute ce que montre chaque véhicule selon sa place et son cap.
  */
 private fun buildVehicleGeoJson(
     vehicles: List<Vehicle>,
@@ -2131,8 +2158,7 @@ private fun buildVehicleGeoJson(
     arrowCache: HashMap<String, String>,
     vm: LiveVehiclesViewModel,
     nowSec: Double,
-    sb: StringBuilder,
-    appendMiniature: ((Vehicle, com.alertetcl.shared.geo.LatLng, Double) -> Unit)? = null
+    sb: StringBuilder
 ): String {
     sb.setLength(0)
     sb.append("{\"type\":\"FeatureCollection\",\"features\":[")
@@ -2143,9 +2169,7 @@ private fun buildVehicleGeoJson(
         if (!v.isShownOnMap(nowMs)) continue
         if (!first) sb.append(',')
         first = false
-        val place   = vm.animatedVehicleFor(v.id)?.placeAt(nowSec)
-        val coord   = place?.position ?: v.coordinate
-        val bearing = place?.bearing  ?: v.bearing
+        val (coord, bearing) = vm.placeOf(v, nowSec)
         sb.append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
         sb.append(coord.longitude)
         sb.append(',')
@@ -2157,13 +2181,18 @@ private fun buildVehicleGeoJson(
         sb.append("\",\"bearing\":")
         sb.append(bearing.toFloat())
         appendDynamicProps(sb, v, vm.stopFocus.value?.vehicleId)
-        appendMiniature?.invoke(v, coord, bearing)
         sb.append("}")
         sb.append("}")
     }
     sb.append("]}")    
     return sb.toString()
 }
+
+/** Où la carte montre [v] à l'instant [now], et vers où il est tourné. */
+private fun LiveVehiclesViewModel.placeOf(v: Vehicle, now: Double): StreetRide.Place =
+    animatedVehicleFor(v.id)?.placeAt(now) ?: StreetRide.Place(v.coordinate, v.bearing)
+
+private fun LiveVehiclesViewModel.isMoving(v: Vehicle, now: Double): Boolean = animatedVehicleFor(v.id)?.isMoving(now) == true
 
 /** Propriétés dynamiques ajoutées au GeoJSON du hot path : sélection et couleur de ligne. */
 private fun appendDynamicProps(sb: StringBuilder, v: Vehicle, focusedId: String?) {

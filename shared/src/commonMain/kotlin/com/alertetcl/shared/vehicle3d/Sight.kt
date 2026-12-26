@@ -1,5 +1,6 @@
 package com.alertetcl.shared.vehicle3d
 
+import com.alertetcl.shared.design.MapMiniature
 import com.alertetcl.shared.geo.turn
 
 /**
@@ -17,6 +18,12 @@ internal data class Sight(val direction: Double, val elevation: Double, val slan
             Slant(mix(slant.a, goal.slant.a, k), mix(slant.b, goal.slant.b, k), mix(slant.c, goal.slant.c, k), mix(slant.d, goal.slant.d, k))
         )
     }
+
+    /** L'appareil photo qui le voit ainsi sur une image de [pixels] points de côté, le sol à la place voulue par [MapMiniature]. */
+    fun camera(pixels: Int, middle: Double) = Camera3D(
+        azimuth = direction - 180, elevation = elevation, distance = 24.0, target = Vec3(0.0, middle, 0.0),
+        scale = pixels / MapMiniature.SIDE, x = pixels / 2.0, y = pixels * MapMiniature.GROUND, slant = slant
+    )
 }
 
 /**
