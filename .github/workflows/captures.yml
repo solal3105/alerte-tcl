@@ -1,0 +1,28 @@
+# Temporaire : mesure de l’ouverture de la page « À propos » dans la vraie application. Retiré dès les chiffres récupérés.
+name: Mesure (temporaire)
+
+on:
+  push:
+    branches: [claude/project-thread-4paent]
+    paths: [".github/workflows/captures.yml", ".github/ecrans/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  mesure:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash .github/ecrans/poser-page-mesure.sh . && CONF=Release bash .github/ecrans/compiler-ios.sh
+      - run: bash .github/ecrans/mesure-page.sh
+      - if: always()
+        run: bash .github/ecrans/deposer.sh mesure-page
+      - if: failure()
+        run: bash .github/ecrans/deposer.sh compilation-ios
