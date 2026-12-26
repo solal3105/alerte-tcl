@@ -553,7 +553,8 @@ La carte ne dessine qu'une coupure en cours, placée sur le réseau et à des he
 Solal du 26 décembre 2026, à la place des repères et du pointillé gris) : là où la ligne ne roule pas, son
 tracé devient un simple pointillé à sa propre couleur, de la même épaisseur, sans liseré ni repère. Une
 ligne coupée en entier l'est d'un bout à l'autre ; un tronçon fermé l'est seulement entre ses deux bornes
-(`NetworkCuts.routePieces`, module partagé, découpe le tracé de la ligne là où il suit le tronçon). Le
+(`NetworkCuts.linePieces`, module partagé, découpe le tracé de la ligne là où il suit le tronçon). Là où
+l'aller et le retour se superposent, un seul porte les points : deux suites décalées feraient des tirets. Le
 pointillé passe sous les tracés pleins : sur un tronc commun, on voit la ligne qui roule. Toucher une ligne
 en pointillés ouvre sa page. Aucun texte sur la carte, et rien d'autre ne change : la carte se relit
 chaque minute, une coupure prévue à 20 h passe en pointillés à 20 h et redevient pleine à sa fin.

@@ -22,7 +22,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
 // Coupures du réseau sur la carte Transport : les morceaux en pointillés des lignes coupées en ce moment
-// (`NetworkCuts.routePieces`, module partagé, découpés avec les tracés dans `buildRoutesGeoJson`) et la
+// (`NetworkCuts.linePieces`, module partagé, découpés avec les tracés dans `buildRoutesGeoJson`) et la
 // marque des arrêts touchés. Règles dans DESIGN.md (« Coupures du réseau »).
 
 internal const val CUT_ROUTES_LAYER = "cut-routes-layer"

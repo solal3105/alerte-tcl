@@ -2005,9 +2005,9 @@ private class RoutesGeoJson(val solid: String, val dotted: List<String>)
 
 /**
  * GeoJSON des tracés [routes] (ligne, suite de [lon, lat]) sans allouer d'objets Point, les lignes absentes
- * des [filters] non vides écartées. Une ligne coupée en ce moment ([cuts], par ligne en majuscules) est
- * découpée par `NetworkCuts.routePieces` : ses morceaux pleins restent avec les autres tracés, ses morceaux
- * en pointillés partent à part, avec leur ligne, leur couleur et leur épaisseur.
+ * des [filters] non vides écartées. Les tracés d'une ligne coupée en ce moment ([cuts], par ligne en
+ * majuscules) sont découpés par `NetworkCuts.linePieces` : leurs morceaux pleins restent avec les autres
+ * tracés, leurs morceaux en pointillés partent à part, avec leur ligne, leur couleur et leur épaisseur.
  */
 private fun buildRoutesGeoJson(
     routes: List<Pair<String, List<List<Double>>>>,
@@ -2030,26 +2030,26 @@ private fun buildRoutesGeoJson(
         first = false
         solid.lineFeature(count, lon, lat, "\"color\":\"$color\"")
     }
+    val cutRoutes = mutableListOf<Pair<String, List<List<Double>>>>()
     for ((name, coordinates) in routes) {
         if (filters.isNotEmpty() && name !in filters) continue
         val coords = coordinates.filter { it.size >= 2 }
         if (coords.size < 2) continue
+        if (cuts.containsKey(name.uppercase())) { cutRoutes += name to coords; continue }
+        addSolid(coords.size, { coords[it][0] }, { coords[it][1] }, toMapColor(LineColors.routeStrokeHex(name)))
+    }
+    // Les tracés d'une ligne coupée se découpent ensemble : là où l'aller et le retour se superposent, un seul
+    // garde ses pointillés.
+    for ((key, lineRoutes) in cutRoutes.groupBy { it.first.uppercase() }) {
+        val name = lineRoutes.first().first
         val color = toMapColor(LineColors.routeStrokeHex(name))
-        val lineCuts = cuts[name.uppercase()]
-        if (lineCuts == null) {
-            addSolid(coords.size, { coords[it][0] }, { coords[it][1] }, color)
-            continue
-        }
-        val points = coords.mapNotNull { com.alertetcl.shared.geo.LatLng.fromGeoJSON(it) }
-        for (piece in NetworkCuts.routePieces(points, lineCuts)) {
+        val properties = "\"line\":\"${name.jsonEscape()}\",\"color\":\"$color\",\"width\":${MapStyle.routeWidth(name)}"
+        val points = lineRoutes.map { (_, coords) -> coords.mapNotNull { com.alertetcl.shared.geo.LatLng.fromGeoJSON(it) } }
+        for (piece in NetworkCuts.linePieces(points, cuts.getValue(key)).flatten()) {
             val p = piece.points
             if (p.size < 2) continue
-            if (!piece.cut) {
-                addSolid(p.size, { p[it].longitude }, { p[it].latitude }, color)
-            } else {
-                val properties = "\"line\":\"${name.jsonEscape()}\",\"color\":\"$color\",\"width\":${MapStyle.routeWidth(name)}"
-                dotted += StringBuilder().apply { lineFeature(p.size, { p[it].longitude }, { p[it].latitude }, properties) }.toString()
-            }
+            if (piece.cut) dotted += StringBuilder().apply { lineFeature(p.size, { p[it].longitude }, { p[it].latitude }, properties) }.toString()
+            else addSolid(p.size, { p[it].longitude }, { p[it].latitude }, color)
         }
     }
     solid.append("]}")

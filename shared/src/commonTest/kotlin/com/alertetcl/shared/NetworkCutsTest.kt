@@ -58,6 +58,23 @@ class NetworkCutsTest {
     }
 
     @Test
+    fun theWayBackOnTheSameTrackIsDottedOnce() {
+        val b = NetworkCuts.mapCuts(file, sunday).single { it.line == "B" }
+        val there = listOf(LatLng(45.75, 4.80), LatLng(45.75, 4.81))
+        // Le retour, parcouru à l'envers à quelques mètres : ses points tomberaient entre ceux de l'aller.
+        val back = listOf(LatLng(45.75005, 4.81), LatLng(45.75005, 4.80))
+        assertEquals(listOf(listOf(NetworkCuts.RoutePiece(there, cut = true)), emptyList()), NetworkCuts.linePieces(listOf(there, back), listOf(b)))
+        // Un retour qui s'écarte garde ses pointillés là où il passe ailleurs.
+        val detour = listOf(LatLng(45.75005, 4.81), LatLng(45.755, 4.805), LatLng(45.75005, 4.80))
+        val pieces = NetworkCuts.linePieces(listOf(there, detour), listOf(b)).last()
+        assertTrue(pieces.isNotEmpty() && pieces.all { it.cut })
+        assertTrue(pieces.flatMap { it.points }.any { it.latitude > 45.754 })
+        // Sans coupure, chaque tracé reste entier.
+        assertEquals(listOf(listOf(NetworkCuts.RoutePiece(there, cut = false)), listOf(NetworkCuts.RoutePiece(back, cut = false))),
+            NetworkCuts.linePieces(listOf(there, back), emptyList()))
+    }
+
+    @Test
     fun aSectionIsDottedOnlyWhereItIsCut() {
         val d = NetworkCuts.mapCuts(mondayFile, at("2026-11-23 21:30:00")).single { it.line == "D" }
         assertTrue(!d.wholeLine)

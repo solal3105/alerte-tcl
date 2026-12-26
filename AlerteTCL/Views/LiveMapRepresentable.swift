@@ -415,7 +415,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             )
         }
 
-        /// Une ligne coupée en ce moment se dessine en morceaux, pleins et en pointillés (`NetworkCuts.routePieces`) :
+        /// Une ligne coupée en ce moment se dessine en morceaux, pleins et en pointillés (`NetworkCuts.linePieces`) :
         /// ses coupures font partie de la clé de chaque tracé, qui se redessine quand elles changent.
         private func syncOverlayGroup<Line>(
             incoming: [Line],
@@ -442,40 +442,47 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 mapView.removeOverlays(polys)
             }
 
-            // Ajouts (les lignes ne changent que lors d'un refetch rare, ou quand leurs coupures changent)
+            // Ajouts (les lignes ne changent que lors d'un refetch rare, ou quand leurs coupures changent). Les
+            // tracés d'une même ligne se découpent ensemble : là où l'aller et le retour se superposent, un seul
+            // garde ses pointillés (`NetworkCuts.linePieces`).
             var solid: [MKPolyline] = []
             var dotted: [MKPolyline] = []
-            for line in incoming {
-                let id = key(line)
-                if cache[id] != nil { continue }
-                let coords = coordsKey(line)
-                guard coords.count >= 2 else { continue }
-                let name = nameKey(line)
-                let cuts = cutsByLine[name.uppercased()] ?? []
-                let pieces: [(coords: [CLLocationCoordinate2D], cut: Bool)] = cuts.isEmpty
-                    ? [(coords, false)]
-                    : NetworkCuts.shared.routePieces(route: coords.map { LatLng(latitude: $0.latitude, longitude: $0.longitude) }, cuts: cuts).map { piece in
-                        (piece.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }, piece.cut)
+            let missing = incoming.filter { cache[key($0)] == nil && coordsKey($0).count >= 2 }
+            for (lineKey, lines) in Dictionary(grouping: missing, by: { nameKey($0).uppercased() }) {
+                let routes: [[CLLocationCoordinate2D]] = lines.map(coordsKey)
+                let pieces = Self.pieces(of: routes, cuts: cutsByLine[lineKey] ?? [])
+                for (line, linePieces) in zip(lines, pieces) {
+                    var polys: [MKPolyline] = []
+                    for piece in linePieces where piece.coords.count >= 2 {
+                        var points = piece.coords
+                        let poly = MKPolyline(coordinates: &points, count: points.count)
+                        overlayColors[ObjectIdentifier(poly)] = colorKey(line)
+                        if piece.cut {
+                            dottedOverlays[ObjectIdentifier(poly)] = (poly, nameKey(line))
+                            dotted.append(poly)
+                        } else {
+                            solid.append(poly)
+                        }
+                        polys.append(poly)
                     }
-                var polys: [MKPolyline] = []
-                for piece in pieces where piece.coords.count >= 2 {
-                    var points = piece.coords
-                    let poly = MKPolyline(coordinates: &points, count: points.count)
-                    overlayColors[ObjectIdentifier(poly)] = colorKey(line)
-                    if piece.cut {
-                        dottedOverlays[ObjectIdentifier(poly)] = (poly, name)
-                        dotted.append(poly)
-                    } else {
-                        solid.append(poly)
-                    }
-                    polys.append(poly)
+                    cache[key(line)] = polys
                 }
-                cache[id] = polys
             }
             // Les polylignes restent sous les annotations. Les pointillés passent sous les tracés pleins :
             // là où une autre ligne roule sur la même voie, c'est elle qu'on voit.
             if !solid.isEmpty { mapView.addOverlays(solid, level: .aboveRoads) }
             for poly in dotted { mapView.insertOverlay(poly, at: 0, level: .aboveRoads) }
+        }
+
+        /// Les tracés [routes] d'une ligne en morceaux pleins et en pointillés, selon ses coupures en cours [cuts].
+        private static func pieces(of routes: [[CLLocationCoordinate2D]], cuts: [NetworkCuts.MapCut]) -> [[(coords: [CLLocationCoordinate2D], cut: Bool)]] {
+            if cuts.isEmpty { return routes.map { [(coords: $0, cut: false)] } }
+            let shared: [[LatLng]] = routes.map { route in route.map { LatLng(latitude: $0.latitude, longitude: $0.longitude) } }
+            return NetworkCuts.shared.linePieces(routes: shared, cuts: cuts).map { route in
+                route.map { piece -> (coords: [CLLocationCoordinate2D], cut: Bool) in
+                    (coords: piece.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }, cut: piece.cut)
+                }
+            }
         }
 
         // MARK: Toucher une ligne coupée

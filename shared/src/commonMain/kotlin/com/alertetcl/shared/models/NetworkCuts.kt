@@ -106,7 +106,7 @@ object NetworkCuts {
 
     /**
      * Une coupure que la carte dessine en ce moment : la ligne passe en pointillés à sa couleur, entière
-     * ([wholeLine]) ou le long de ses tronçons coupés dans les deux sens ([routePieces]).
+     * ([wholeLine]) ou le long de ses tronçons coupés dans les deux sens ([linePieces]).
      */
     data class MapCut(val cut: NetworkCut) {
         val line: String get() = cut.ligne
@@ -149,16 +149,55 @@ object NetworkCuts {
     private const val ROUTE_STEP_METERS = 15.0
     /** Un morceau plus court prend l'aspect de ses voisins : un croisement n'est pas une coupure, un petit écart n'en interrompt pas une. */
     private const val MIN_PIECE_METERS = 60.0
+    /** Deux tracés d'une même ligne plus proches se superposent sur la carte (l'aller et le retour sur la même voie). */
+    private const val SAME_TRACK_METERS = 20.0
+
+    /**
+     * Les tracés [routes] d'une ligne (un par sens, souvent le même chemin parcouru à l'envers), chacun en
+     * morceaux pleins et en pointillés comme le fait [routePieces]. Là où deux tracés en pointillés se
+     * superposent, seul le premier les garde : deux suites de points qui partent de bouts opposés se
+     * décaleraient et se fondraient en tirets. Une ligne sans coupure garde ses tracés entiers.
+     */
+    fun linePieces(routes: List<List<LatLng>>, cuts: List<MapCut>): List<List<RoutePiece>> {
+        val dotted = mutableListOf<Zone>()
+        return routes.map { route ->
+            val pieces = routePieces(route, cuts).flatMap { piece ->
+                if (!piece.cut || dotted.isEmpty()) listOf(piece) else uncovered(piece.points, dotted)
+            }
+            dotted += pieces.filter { it.cut && it.points.size >= 2 }.map { Zone(it.points, SAME_TRACK_METERS) }
+            pieces
+        }
+    }
+
+    /** Les parties en pointillés de [points] qu'aucune des [zones] ne couvre déjà ; les bouts trop courts tombent. */
+    private fun uncovered(points: List<LatLng>, zones: List<Zone>): List<RoutePiece> {
+        val dense = densify(points)
+        val covered = dense.map { p -> zones.any { it.near(p) } }
+        val out = mutableListOf<RoutePiece>()
+        var start = -1
+        var length = 0.0
+        for (i in 0 until dense.size - 1) {
+            if (covered[i] && covered[i + 1]) {
+                if (start >= 0 && length >= MIN_PIECE_METERS) out += RoutePiece(dense.subList(start, i + 1), cut = true)
+                start = -1
+                continue
+            }
+            if (start < 0) { start = i; length = 0.0 }
+            length += fastDistance2D(dense[i], dense[i + 1])
+        }
+        if (start >= 0 && length >= MIN_PIECE_METERS) out += RoutePiece(dense.subList(start, dense.size), cut = true)
+        return out
+    }
 
     /**
      * Le tracé [route] d'une ligne, en morceaux pleins et en pointillés selon ses coupures [cuts] en cours :
      * tout en pointillés quand la ligne entière est arrêtée, sinon le long de ses tronçons coupés dans les deux
      * sens ([MapCut.bothWays]). Un seul morceau plein quand rien ne la coupe.
      */
-    fun routePieces(route: List<LatLng>, cuts: List<MapCut>): List<RoutePiece> {
+    internal fun routePieces(route: List<LatLng>, cuts: List<MapCut>): List<RoutePiece> {
         if (route.size < 2 || cuts.isEmpty()) return listOf(RoutePiece(route, cut = false))
         if (cuts.any { it.wholeLine }) return listOf(RoutePiece(route, cut = true))
-        val zones = cuts.filter { it.bothWays }.flatMap { it.cut.traces }.filter { it.points.size >= 2 }.map(::TraceZone)
+        val zones = cuts.filter { it.bothWays }.flatMap { it.cut.traces }.filter { it.points.size >= 2 }.map { Zone(it.points, ON_CUT_METERS) }
         val points = densify(route)
         val onCut = points.map { p -> zones.any { it.near(p) } }
         val runs = mutableListOf<Run>()
@@ -181,10 +220,9 @@ object NetworkCuts {
 
     private class Run(val cut: Boolean, val start: Int, var end: Int, var length: Double)
 
-    /** Un tronçon coupé et son rectangle élargi, pour écarter vite les points loin de lui. */
-    private class TraceZone(trace: CutTrace) {
-        private val points = trace.points
-        private val margin = ON_CUT_METERS / 111_000.0 * 2
+    /** Les abords, à [reach] mètres, d'un tracé, et son rectangle élargi pour écarter vite les points loin de lui. */
+    private class Zone(private val points: List<LatLng>, private val reach: Double) {
+        private val margin = reach / 111_000.0 * 2
         private val minLat = points.minOf { it.latitude } - margin
         private val maxLat = points.maxOf { it.latitude } + margin
         private val minLon = points.minOf { it.longitude } - margin
@@ -201,7 +239,7 @@ object NetworkCuts {
                 val lengthSquared = dx * dx + dy * dy
                 val t = if (lengthSquared == 0.0) 0.0 else (-(ax * dx + ay * dy) / lengthSquared).coerceIn(0.0, 1.0)
                 val x = ax + t * dx; val y = ay + t * dy
-                if (x * x + y * y <= ON_CUT_METERS * ON_CUT_METERS) return true
+                if (x * x + y * y <= reach * reach) return true
             }
             return false
         }

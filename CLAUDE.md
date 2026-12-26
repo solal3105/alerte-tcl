@@ -292,7 +292,7 @@ lecture : `coupures/README.md`. Côté applications, `NetworkCutsService` lit le
 marques des arrêts, blocs de la page d'une ligne, page « Coupures annoncées », phrases. `StopBoard` retire
 les horaires prévus pendant une coupure (`cutWindows`). La carte ne dessine qu'une coupure en cours, placée et
 à des heures connues : la ligne y passe en pointillés à sa couleur (`NetworkCuts.mapCuts` et
-`routePieces`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
+`linePieces`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
 `LiveMapRepresentable.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
 dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé de déviation.
 
