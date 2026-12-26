@@ -93,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
@@ -114,6 +115,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -303,6 +305,8 @@ fun LiveMapScreen(
     LaunchedEffect(openLine) { openLine?.let { linesRoot = LinesPage.Line(it) } }
     // Échelle et partie visible de la carte, où se posent les miniatures des véhicules.
     var mapCamera by remember { mutableStateOf<MapCamera?>(null) }
+    // Sonne à chaque image où la carte bouge.
+    val cameraMoves = remember { Channel<Unit>(Channel.CONFLATED) }
     // Coupures dessinées maintenant, par ligne en majuscules : leurs lignes passent en pointillés. Recalculées
     // chaque minute, elles ne redessinent les tracés que si elles changent.
     val routeCuts = remember(networkCuts, cutsNow, cutPreview) {
@@ -508,6 +512,7 @@ fun LiveMapScreen(
                                 .build()
                         }
                         map.addOnCameraIdleListener { mapCamera = readMapCamera(map) }
+                        map.addOnCameraMoveListener { cameraMoves.trySend(Unit) }
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)
@@ -860,6 +865,7 @@ fun LiveMapScreen(
     LifecycleStartEffect(miniatureStore) { onStopOrDispose { miniatureStore.rest() } }
     LaunchedEffect(mapStyle) {
         val style = mapStyle ?: return@LaunchedEffect
+        val map = mapLibreMap ?: return@LaunchedEffect
         // Attend que l'init GL vehicles soit terminée — suspend proprement, zéro polling.
         snapshotFlow { vehiclesLayerReady.value }.first { it }
         if (!style.isFullyLoaded) return@LaunchedEffect
@@ -870,18 +876,22 @@ fun LiveMapScreen(
             // Un changement de style invalide `source` : sortir plutôt que crasher
             while (style.isFullyLoaded) {
                 val nowSec = System.currentTimeMillis() / 1000.0
-                val zoom = mapLibreMap?.cameraPosition?.zoom ?: 0.0
-                val visible = mapCamera?.visible?.takeIf { zoom >= MapStyle.ZOOM_MINIATURES }
+                val visible = readMapCamera(map).takeIf { it.showsStreets }?.visible
                 val current = if (visible == null) vehiclesRef.value else vehiclesRef.value.filter { it.coordinate in visible }
+                val camera = if (visible == null) null else StreetCamera(map)
                 miniatureStore.tick(nowSec, showsStreets = visible != null)
-                source.setGeoJson(buildVehicleGeoJson(
-                    current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb,
-                    if (visible == null) null else { v, bearing -> miniatures.append(tickSb, v, bearing, zoom, v.id == vm.stopFocus.value?.vehicleId) }
-                ))
+                miniatureStore.pass {
+                    source.setGeoJson(buildVehicleGeoJson(
+                        current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb,
+                        if (camera == null) null else { v, place, bearing -> miniatures.append(tickSb, v, place, bearing, camera, v.id == vm.stopFocus.value?.vehicleId) }
+                    ))
+                }
                 miniatures.tidy(if (visible == null) emptySet() else current.mapTo(HashSet()) { it.id })
                 val isMoving = current.any { vm.animatedVehicleFor(it.id)?.isMoving(nowSec) == true }
-                // Sans mouvement, relire suffit pour les véhicules qui arrivent, partent ou reçoivent leur miniature
-                kotlinx.coroutines.delay(if (isMoving) { if (visible == null) 100 else 33 } else if (visible == null) 1_000 else 250)
+                kotlinx.coroutines.delay(if (visible != null) 33 else if (isMoving) 100 else 1_000)
+                // Sans mouvement, relire suffit pour les véhicules qui arrivent, partent ou reçoivent leur miniature ; mais dès que
+                // la carte s'incline ou glisse, on les voit autrement
+                if (visible != null && !isMoving) withTimeoutOrNull(217) { cameraMoves.receive() }
             }
         }
     }
@@ -2113,7 +2123,7 @@ private fun buildVehicleStaticProps(v: Vehicle): String = buildString {
 /**
  * Construit le GeoJSON FeatureCollection des véhicules via un StringBuilder réutilisé [sb].
  * Zéro allocation Gson dans le hot path 100 ms — seules lat/lng/bearing changent par tick.
- * Dans les rues, [appendMiniature] y ajoute ce que montre chaque véhicule selon son cap.
+ * Dans les rues, [appendMiniature] y ajoute ce que montre chaque véhicule selon sa place et son cap.
  */
 private fun buildVehicleGeoJson(
     vehicles: List<Vehicle>,
@@ -2122,7 +2132,7 @@ private fun buildVehicleGeoJson(
     vm: LiveVehiclesViewModel,
     nowSec: Double,
     sb: StringBuilder,
-    appendMiniature: ((Vehicle, Double) -> Unit)? = null
+    appendMiniature: ((Vehicle, com.alertetcl.shared.geo.LatLng, Double) -> Unit)? = null
 ): String {
     sb.setLength(0)
     sb.append("{\"type\":\"FeatureCollection\",\"features\":[")
@@ -2147,7 +2157,7 @@ private fun buildVehicleGeoJson(
         sb.append("\",\"bearing\":")
         sb.append(bearing.toFloat())
         appendDynamicProps(sb, v, vm.stopFocus.value?.vehicleId)
-        appendMiniature?.invoke(v, bearing)
+        appendMiniature?.invoke(v, coord, bearing)
         sb.append("}")
         sb.append("}")
     }

@@ -1,6 +1,7 @@
 package com.alertetcl.shared.vehicle3d
 
 import com.alertetcl.shared.design.MapMiniature
+import com.alertetcl.shared.design.MiniaturePicture
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.design.WelcomeFace
 import com.alertetcl.shared.models.IntroVehicle
@@ -25,13 +26,14 @@ class StillVehicle(model: Model3D) {
     /** Les triangles de sa bouche ; ses sommets sont dans [Frame.mouth]. */
     val mouthIndices: ByteArray get() = vehicle.mouthIndices
 
-    /** Sa miniature sur la carte ([MapMiniature]), vue de haut et tournée vers [direction], sur [pixels] points de côté. */
-    fun miniature(direction: Int, light: StageLight, pixels: Int): Frame {
+    /** Sa miniature sur la carte ([MapMiniature]), le sol à la place voulue. */
+    fun miniature(picture: MiniaturePicture): Frame {
+        val pixels = picture.pixels
         val camera = Camera3D(
-            azimuth = MapMiniature.bearing(direction) - 180, elevation = MapMiniature.ELEVATION, distance = 24.0,
+            azimuth = picture.direction - 180.0, elevation = picture.elevation.toDouble(), distance = 24.0,
             target = Vec3(0.0, entry.middle, 0.0), scale = pixels / MapMiniature.SIDE, x = pixels / 2.0, y = pixels * MapMiniature.GROUND
         )
-        return vehicle.frame(faces.getValue(WelcomeFace.CALM), camera, if (light == StageLight.DAY) ON_STREETS else ON_STREETS_AT_NIGHT, pixels, pixels)
+        return vehicle.frame(faces.getValue(WelcomeFace.CALM), camera, if (picture.light == StageLight.DAY) ON_STREETS else ON_STREETS_AT_NIGHT, pixels, pixels)
     }
 
     /** Son dessin pour l'accueil, cadré comme les autres ([VehicleDrawing]) et large de [width] points, avec sa ligne sur sa girouette. */

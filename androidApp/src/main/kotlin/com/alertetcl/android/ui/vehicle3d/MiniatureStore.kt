@@ -3,39 +3,52 @@ package com.alertetcl.android.ui.vehicle3d
 import android.graphics.Bitmap
 import android.util.LruCache
 import com.alertetcl.shared.design.MapMiniature
-import com.alertetcl.shared.models.VehicleModel
-import com.alertetcl.shared.vehicle3d.StageLight
+import com.alertetcl.shared.design.MiniatureOrders
+import com.alertetcl.shared.design.MiniaturePicture
 
 /**
  * Les miniatures de la carte (`MapMiniature`) : le moteur 3D les peint une par une, quand la carte les demande, sans jamais
  * faire attendre l'interface. Elle les déplace ensuite comme n'importe quel repère. Parité iOS MiniatureStore.
  */
 internal class MiniatureStore {
-    /** Un modèle tourné vers une direction, dans une image de [pixels] points de côté. */
-    data class Key(val model: VehicleModel, val direction: Int, val light: StageLight, val pixels: Int)
-
-    /** Les images déjà peintes, jusqu'à une quarantaine de mégaoctets. */
-    private val pictures = object : LruCache<Key, Bitmap>(40_000_000) {
-        override fun sizeOf(key: Key, value: Bitmap) = value.byteCount
+    /** Les images déjà peintes, jusqu'à une soixantaine de mégaoctets. */
+    private val images = object : LruCache<MiniaturePicture, Bitmap>(60_000_000) {
+        override fun sizeOf(key: MiniaturePicture, value: Bitmap) = value.byteCount
     }
-    private val expected = mutableSetOf<Key>()
+    private var orders = MiniatureOrders()
     private var painter: StillPainter? = null
 
     /** Quand la carte montrait les rues pour la dernière fois, en secondes ; nul si les modèles ont rendu leur mémoire. */
     private var lastNeeded: Double? = null
 
-    /** Cette image, ou rien tant qu'elle n'est pas peinte. */
-    fun picture(key: Key): Bitmap? {
-        pictures[key]?.let { return it }
-        if (expected.add(key)) {
+    /** Un passage de la carte sur ses véhicules : [show] demande leurs images, puis celles qui manquent se peignent. */
+    fun pass(show: () -> Unit) {
+        orders.renew()
+        show()
+        paint()
+    }
+
+    /**
+     * Cette image, ou rien tant qu'elle n'est pas peinte.
+     *
+     * @param gap de combien se trompe celle qu'on montre en attendant ; rien si on n'en montre aucune.
+     */
+    fun image(picture: MiniaturePicture, gap: Double?): Bitmap? {
+        images[picture]?.let { return it }
+        orders.ask(picture, gap)
+        return null
+    }
+
+    private fun paint() {
+        while (true) {
+            val picture = orders.next() ?: return
             val painter = painter ?: StillPainter().also { painter = it }
-            painter.paint(key.model, { vehicle, renderer -> renderer.picture(vehicle.miniature(key.direction, key.light, key.pixels), key.pixels, key.pixels) }) { picture ->
-                if (picture == null) return@paint
-                pictures.put(key, picture)
-                expected -= key
+            painter.paint(picture.model, { vehicle, renderer -> renderer.picture(vehicle.miniature(picture), picture.pixels, picture.pixels) }) { image ->
+                if (image != null) images.put(picture, image)
+                orders.finish(picture, isPainted = image != null)
+                paint()
             }
         }
-        return null
     }
 
     /**
@@ -50,7 +63,7 @@ internal class MiniatureStore {
     /** La carte n'est plus à l'écran : les modèles rendent leur mémoire. */
     fun rest() {
         lastNeeded = null
-        expected.clear()
+        orders = MiniatureOrders()
         painter?.close()
         painter = null
     }

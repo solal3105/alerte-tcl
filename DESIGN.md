@@ -502,14 +502,20 @@ ligne dans une capsule à ses pieds. Elle grandit avec le zoom, moins vite que l
 dont TCL ne donne pas le cap garde son marqueur : on ne saurait pas comment tourner sa miniature. Le métro et le funiculaire
 n'ont pas de position en direct, ils n'y sont donc pas.
 
+À plat, on les voit toutes du même angle. Quand la carte s'incline ou tourne, chacune la suit comme un objet posé sur la
+chaussée (`MiniatureCamera`, module partagé, testé) : au fond elle est plus petite et se voit de plus bas, devant elle est plus
+grande et se voit de plus haut, et elle reste dans l'alignement de sa rue. Le numéro de sa ligne, lui, se lit d'aussi loin.
+
 D'une position connue à la suivante, elle suit les rues de sa ligne (`StreetRoutes`, module partagé, testé) au lieu de couper
 à travers les immeubles, et s'arrête toujours à la dernière position reçue : la carte ne devine jamais où est un véhicule.
 Le véhicule touché porte un cercle à la couleur de sa ligne posé sur la chaussée. En thème sombre, fenêtres et phares sont
 allumés ; sur la vue satellite, il fait toujours jour.
 
-Rien ne tourne en 3D sur la carte. Le moteur peint une image par modèle et par direction (une tous les cinq degrés) la première
-fois qu'on en a besoin, hors du fil de l'interface, et la garde (`MiniatureStore`) ; la carte la déplace ensuite comme n'importe
-quel marqueur. En quittant les rues, les modèles rendent leur mémoire.
+Rien ne tourne en 3D sur la carte. Le moteur peint une image par modèle et par vue (tous les cinq degrés, en tournant comme en
+s'inclinant) la première fois qu'on en a besoin, hors du fil de l'interface, et la garde (`MiniatureStore`) ; la carte la déplace
+ensuite comme n'importe quel marqueur. Sous le doigt qui tourne ou incline la carte, l'iPhone redresse à chaque image d'écran
+celle qu'il montre (`MiniatureView.stretch`) : elle suit sans à-coups, même si la suivante n'est pas encore peinte. MapLibre ne sait
+pas déformer une image : Android passe de l'une à l'autre. En quittant les rues, les modèles rendent leur mémoire.
 
 ### Mascotte
 

@@ -259,13 +259,14 @@ struct LiveMapRepresentable: UIViewRepresentable {
             } else {
                 move()
             }
-            // Un seul envoi à l'écran pour tous les véhicules : avec un envoi chacun, l'interface attendait à chaque fois
-            CATransaction.begin()
-            for (annotation, place) in places {
-                annotation.bearing = place.bearing
-                show(annotation, on: annotation.annotationView, from: viewpoint)
-            }
-            CATransaction.commit()
+            for (annotation, place) in places { annotation.bearing = place.bearing }
+            showVehicles(from: viewpoint)
+        }
+
+        /// La carte bouge sous le doigt : ses miniatures la suivent à chaque image, sans attendre le prochain top de l'horloge.
+        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
+            guard clock.isRunning, let viewpoint, viewpoint.showsStreets, viewpoint.movesVehicles(since: shownViewpoint) else { return }
+            showVehicles(from: viewpoint)
         }
 
         // MARK: Apparence des véhicules
@@ -275,23 +276,50 @@ struct LiveMapRepresentable: UIViewRepresentable {
             let zoom: Double
             /// Le haut de l'écran, en degrés depuis le nord.
             let rotation: Double
+            /// L'inclinaison de la carte, en degrés ; 0 vue d'aplomb.
+            let pitch: Double
+            /// D'où se voient ses miniatures ; `nil` quand elle ne montre pas les rues.
+            let camera: MiniatureCamera?
             let light: StageLight
             let density: Double
 
-            var showsStreets: Bool { zoom >= MapStyle.shared.ZOOM_MINIATURES }
+            var showsStreets: Bool { camera != nil }
+
+            /// Faux si ses miniatures se voient comme depuis `other` : à plat, faire glisser la carte ne les tourne pas.
+            func movesVehicles(since other: Viewpoint?) -> Bool {
+                guard let other, pitch == 0, other.pitch == 0 else { return true }
+                return abs(zoom - other.zoom) > 0.001 || abs(rotation - other.rotation) > 0.01
+            }
         }
+
+        /// Celui des véhicules tels qu'ils sont à l'écran.
+        private var shownViewpoint: Viewpoint?
 
         private var viewpoint: Viewpoint? {
             guard let mapView else { return nil }
             let isDark = mapView.traitCollection.userInterfaceStyle == .dark && !lastAppliedSatellite
+            let (zoom, rotation) = (mapView.zoomLevel, mapView.camera.heading)
+            let pitch = mapView.camera.pitch < 0.5 ? 0 : mapView.camera.pitch
             return Viewpoint(
-                zoom: mapView.zoomLevel, rotation: mapView.camera.heading,
+                zoom: zoom, rotation: rotation, pitch: pitch,
+                camera: zoom < MapStyle.shared.ZOOM_MINIATURES ? nil : MiniatureCamera(heading: rotation, pitch: pitch, shrink: pitch == 0 ? 0 : mapView.shrink),
                 light: isDark ? .night : .day, density: Double(mapView.traitCollection.displayScale)
             )
         }
 
+        private func showVehicles(from viewpoint: Viewpoint) {
+            shownViewpoint = viewpoint
+            // Un seul envoi à l'écran pour tous les véhicules : avec un envoi chacun, l'interface attendait à chaque fois
+            CATransaction.begin()
+            miniatures.pass {
+                for annotation in vehicleAnnotations.values { show(annotation, on: annotation.annotationView, from: viewpoint) }
+            }
+            CATransaction.commit()
+        }
+
         private func show(_ annotation: VehicleAnnotation, on view: VehicleAnnotationView?, from viewpoint: Viewpoint) {
-            guard let view else { return }
+            // MapKit a pu donner la vue d'un véhicule sorti de l'écran à un autre
+            guard let view, view.annotation === annotation else { return }
             let heading = annotation.bearing == 0 ? nil : annotation.bearing - viewpoint.rotation
             view.apply(vehicle: annotation.vehicle, heading: heading, look: look(of: annotation, heading: heading, from: viewpoint))
         }
@@ -299,20 +327,23 @@ struct LiveMapRepresentable: UIViewRepresentable {
         private func look(of annotation: VehicleAnnotation, heading: Double?, from viewpoint: Viewpoint) -> VehicleLook {
             guard viewpoint.zoom >= MapStyle.shared.ZOOM_VEHICLE_BODY else { return .dot }
             // Sans cap, on ne saurait pas comment tourner la miniature : le véhicule garde son marqueur
-            guard viewpoint.showsStreets, let heading else {
+            guard let camera = viewpoint.camera, heading != nil, let mapView else {
                 annotation.miniature = nil
                 return .marker
             }
-            let style = MapMiniature.shared
-            let direction = style.direction(bearing: heading, shown: annotation.miniature.map { KotlinInt(int: $0.direction) })
-            let side = style.side(zoom: viewpoint.zoom)
-            let pixels = style.pixels(side: side, density: viewpoint.density)
-            if let picture = miniatures.picture(of: annotation.model, direction: direction, light: viewpoint.light, pixels: pixels) {
-                annotation.miniature = (picture, direction)
+            // À plat, on les voit tous pareil où qu'ils soient
+            let place = viewpoint.pitch == 0 ? .zero : mapView.offsetFromCenter(of: annotation.coordinate)
+            let view = camera.view(bearing: annotation.bearing, right: place.x, up: -place.y)
+            let side = MapMiniature.shared.side(zoom: viewpoint.zoom)
+            let shown = annotation.miniature?.picture
+            let wanted = view.picture(model: annotation.model, light: viewpoint.light, side: side, density: viewpoint.density, shown: shown)
+            if wanted != shown, let image = miniatures.image(of: wanted, gap: shown.map(view.gap)) {
+                annotation.miniature = (image, wanted)
             }
-            // En attendant la bonne image, il garde celle qu'il montre
-            guard let (picture, shown) = annotation.miniature else { return .marker }
-            return .miniature(picture, side: side, foot: style.foot(direction: shown))
+            // En attendant la bonne image, il redresse celle qu'il montre
+            guard let (image, picture) = annotation.miniature else { return .marker }
+            let stretch = view.stretch(picture: picture)
+            return .miniature(image, stretch: CGAffineTransform(a: stretch.a, b: stretch.b, c: stretch.c, d: stretch.d, tx: 0, ty: 0), side: side, view: view)
         }
 
         // MARK: Couleurs de lignes
@@ -700,12 +731,28 @@ struct LiveMapRepresentable: UIViewRepresentable {
 }
 
 private extension MKMapView {
-    /// Niveau de zoom (grille partagée `MapStyle`), le même que la carte soit tournée ou non.
+    /// Niveau de zoom (grille partagée `MapStyle`), le même que la carte soit tournée, inclinée ou non.
     var zoomLevel: Double {
-        let left = MKMapPoint(convert(CGPoint(x: bounds.minX, y: bounds.midY), toCoordinateFrom: self))
-        let right = MKMapPoint(convert(CGPoint(x: bounds.maxX, y: bounds.midY), toCoordinateFrom: self))
-        let degrees = 360 * hypot(right.x - left.x, right.y - left.y) / MKMapSize.world.width
+        let degrees = 360 * groundWidth(at: bounds.midY) / MKMapSize.world.width
         return MapStyle.shared.zoomLevel(longitudeDelta: degrees, widthPoints: Double(bounds.width))
+    }
+
+    /// De combien le sol rapetisse à chaque point d'écran vers le haut, sa taille au milieu valant 1 (`MiniatureCamera`).
+    var shrink: Double {
+        let step = bounds.height / 4
+        return (groundWidth(at: bounds.midY) / groundWidth(at: bounds.midY + step) - 1) / step
+    }
+
+    func offsetFromCenter(of coordinate: CLLocationCoordinate2D) -> CGPoint {
+        let place = convert(coordinate, toPointTo: self)
+        return CGPoint(x: place.x - bounds.midX, y: place.y - bounds.midY)
+    }
+
+    /// Ce que l'écran montre d'un bord à l'autre à cette hauteur, en points de carte.
+    private func groundWidth(at y: CGFloat) -> Double {
+        let left = MKMapPoint(convert(CGPoint(x: bounds.minX, y: y), toCoordinateFrom: self))
+        let right = MKMapPoint(convert(CGPoint(x: bounds.maxX, y: y), toCoordinateFrom: self))
+        return hypot(right.x - left.x, right.y - left.y)
     }
 }
 

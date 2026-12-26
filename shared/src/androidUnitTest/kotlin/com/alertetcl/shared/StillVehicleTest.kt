@@ -1,6 +1,6 @@
 package com.alertetcl.shared
 
-import com.alertetcl.shared.design.MapMiniature
+import com.alertetcl.shared.design.MiniaturePicture
 import com.alertetcl.shared.design.WelcomeFace
 import com.alertetcl.shared.models.IntroVehicle
 import com.alertetcl.shared.models.VehicleModel
@@ -24,9 +24,9 @@ class StillVehicleTest {
                 assertTrue(faces.all { face -> face.all { it.toDouble().isFinite() } }, of.key)
                 assertEquals(faces.size, faces.distinct().size, "${of.key} : ses visages sont différents")
                 assertEquals(faces.first(), still.drawing(sign, WelcomeFace.CALM, light, width = 1380).numbers(), "${of.key} : la même demande donne la même image")
-                val directions = List(24) { still.miniature(MapMiniature.direction(it * 15.0, shown = null), light, pixels = 192).numbers() }
-                assertTrue(directions.all { direction -> direction.all { it.toDouble().isFinite() } }, of.key)
-                assertEquals(directions.size, directions.distinct().size, of.key)
+                val views = List(24) { still.miniature(MiniaturePicture(of, light, pixels = 200, direction = it * 15, elevation = 10 + 5 * (it % 12))).numbers() }
+                assertTrue(views.all { view -> view.all { it.toDouble().isFinite() } }, of.key)
+                assertEquals(views.size, views.distinct().size, of.key)
             }
         }
     }

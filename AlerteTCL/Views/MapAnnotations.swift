@@ -16,8 +16,8 @@ final class VehicleAnnotation: NSObject, MKAnnotation {
     private(set) lazy var model = VehicleModel.companion.of(vehicle: vehicle.shared)
     /// Son cap en degrés depuis le nord, 0 si on ne le sait pas.
     var bearing: Double
-    /// La miniature qu'il montre dans les rues, et la direction de cette image.
-    var miniature: (picture: CGImage, direction: Int32)?
+    /// La miniature qu'il montre dans les rues, et de quel côté elle le montre.
+    var miniature: (image: CGImage, picture: MiniaturePicture)?
     /// Cache direct de la vue UIKit associée — élimine le lookup `mapView.view(for:)`
     /// dans la boucle d'animation (10 Hz × N véhicules). `weak` pour ne pas
     /// bloquer le recyclage des vues par MapKit.
@@ -71,9 +71,10 @@ enum VehicleLook {
     case dot
     case marker
     /// - Parameters:
-    ///   - side: le côté de l'image à l'écran.
-    ///   - foot: où s'arrêtent les pieds du véhicule, en part de ce côté depuis le haut (`MapMiniature`).
-    case miniature(CGImage, side: CGFloat, foot: CGFloat)
+    ///   - stretch: ce qui redresse l'image pour qu'elle montre exactement `view`.
+    ///   - side: le côté de l'image au milieu de l'écran (`MapMiniature`).
+    ///   - view: comment on voit le véhicule là où il est.
+    case miniature(CGImage, stretch: CGAffineTransform, side: CGFloat, view: MiniatureView)
 
     fileprivate enum Kind { case dot, marker, miniature }
 
@@ -125,6 +126,7 @@ final class VehicleAnnotationView: MKAnnotationView {
     private var shownKind: VehicleLook.Kind?
     private var shownLine: String?
     private var shownType: VehicleType?
+    private var shownStyle: UIUserInterfaceStyle?
     private var haloSize = CGSize.zero
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
@@ -164,7 +166,8 @@ final class VehicleAnnotationView: MKAnnotationView {
     func apply(vehicle: Vehicle, heading: Double?, look: VehicleLook) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if look.kind != shownKind || vehicle.lineName != shownLine || vehicle.vehicleType != shownType {
+        if look.kind != shownKind || vehicle.lineName != shownLine || vehicle.vehicleType != shownType
+            || traitCollection.userInterfaceStyle != shownStyle {
             if shownKind == .marker && look.kind == .miniature || shownKind == .miniature && look.kind == .marker { fade() }
             draw(vehicle, as: look.kind)
         }
@@ -178,23 +181,22 @@ final class VehicleAnnotationView: MKAnnotationView {
             arrowLayer.isHidden = heading == nil
             arrowLayer.position = CGPoint(x: center.x + Layout.orbit * sin(angle), y: center.y - Layout.orbit * cos(angle))
             arrowLayer.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-        case .miniature(let picture, let side, let foot):
-            let ground = CGFloat(MapMiniature.shared.GROUND)
-            bodyLayer.contents = picture
+        case .miniature(let image, let stretch, let side, let view):
+            bodyLayer.contents = image
             bodyLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            bodyLayer.position = CGPoint(x: center.x, y: center.y + (0.5 - ground) * side)
+            bodyLayer.setAffineTransform(stretch)
             labelLayer.position = CGPoint(
-                x: center.x, y: center.y + (foot - ground) * side + CGFloat(MapMiniature.shared.LABEL_GAP) + Layout.labelHeight / 2
+                x: center.x, y: center.y + view.foot * side + MapMiniature.shared.LABEL_GAP + Layout.labelHeight / 2
             )
-            labelLayer.backgroundColor = UIColor(Color.appMapChrome).resolvedColor(with: traitCollection).cgColor
-            // Un cercle posé sur la chaussée, vu d'aussi haut que le véhicule
-            haloSize = CGSize(width: 0.8 * side, height: 0.57 * side)
+            // Un cercle posé sur la chaussée
+            let width = MapMiniature.shared.HALO * view.size * side
+            haloSize = CGSize(width: width, height: width * view.flatness)
         }
         updateHalo()
         CATransaction.commit()
     }
 
-    /// Ce qui ne change qu'avec la ligne et le zoom : la taille du marqueur, son disque et son numéro.
+    /// Ce qui ne change qu'avec la ligne, le zoom et le thème : la taille du marqueur, son disque et son numéro.
     private func draw(_ vehicle: Vehicle, as kind: VehicleLook.Kind) {
         let isDot = kind == .dot
         let side = isDot ? Layout.dotSize : Layout.side
@@ -204,13 +206,16 @@ final class VehicleAnnotationView: MKAnnotationView {
         dotDirectionLayer.isHidden = true
         dotDirectionLayer.position = center
         labelLayer.isHidden = isDot
+        // Une miniature se redresse autour du point de la chaussée où se tient le véhicule
+        bodyLayer.anchorPoint = CGPoint(x: 0.5, y: kind == .miniature ? MapMiniature.shared.GROUND : 0.5)
+        bodyLayer.position = center
+        bodyLayer.setAffineTransform(.identity)
         if kind != .miniature {
             let body = isDot ? MarkerImageCache.vehicleDot(lineName: vehicle.lineName)
                              : MarkerImageCache.vehicleBody(lineName: vehicle.lineName, type: vehicle.vehicleType)
             let bodySide = isDot ? Layout.dotSize : Layout.bodySize
             bodyLayer.contents = body.cgImage
             bodyLayer.bounds = CGRect(x: 0, y: 0, width: bodySide, height: bodySide)
-            bodyLayer.position = center
             haloSize = isDot ? CGSize(width: 24, height: 24) : CGSize(width: 46, height: 46)
         }
         if !isDot {
@@ -221,12 +226,13 @@ final class VehicleAnnotationView: MKAnnotationView {
             labelLayer.contentsScale = label.scale
             labelLayer.bounds = CGRect(origin: .zero, size: label.size).insetBy(dx: -ring, dy: -ring)
             labelLayer.cornerRadius = labelLayer.bounds.height / 2
-            labelLayer.backgroundColor = nil
+            labelLayer.backgroundColor = kind == .miniature ? UIColor(Color.appMapChrome).resolvedColor(with: traitCollection).cgColor : nil
             labelLayer.position = CGPoint(x: center.x, y: center.y + Layout.bodySize / 2 + Layout.labelGap + Layout.labelHeight / 2)
         }
         shownKind = kind
         shownLine = vehicle.lineName
         shownType = vehicle.vehicleType
+        shownStyle = traitCollection.userInterfaceStyle
     }
 
     /// Du marqueur à la miniature, un fondu.
