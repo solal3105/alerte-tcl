@@ -415,7 +415,7 @@ struct MergedStopDetailSheet: View {
             directions.merge(newTimetables.mapValues { direction(by: $0) }) { _, new in new }
             newTimetables = [:]
         }
-        let dessertes = Dictionary(uniqueKeysWithValues: mergedStop.stops.map { (KotlinInt(value: $0.id), $0.desserte) })
+        let dessertes = Dictionary(mergedStop.stops.map { (KotlinInt(value: $0.id), $0.desserte) }) { first, _ in first }
         let known = StopPassages.shared.group(passages: allPassages, dessertes: dessertes, termini: termini)
         passageGroups = known.filter { group in
             guard group.passages.isEmpty, let timetable = directions[group.key]?.timetable else { return true }
