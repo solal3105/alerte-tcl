@@ -161,13 +161,36 @@ class LinesHubTest {
             stop(4, "Bellecour", "Lyon 2e", "A", "D")
         )))
         val found = LinesHub.search("croix-r", index.lines, stops)
-        assertEquals(listOf("Croix-Rousse", "Hôpital Croix-Rousse"), found.stops.map { it.name })
-        assertEquals(listOf("C", "C13", "33"), found.stops.first().lines)
+        assertEquals(listOf("Croix-Rousse", "Hôpital Croix-Rousse"), found.stops.map { it.place.nom })
+        assertEquals(listOf("C", "C13", "33"), found.stops.first().place.allLines)
         assertEquals(listOf("C1", "C10", "C13"), LinesHub.search("c1", index.lines, stops).lines.map { it.line })
         assertEquals(listOf("C13"), LinesHub.search("grange", index.lines, stops).lines.map { it.line })
         assertTrue(LinesHub.search("  ", index.lines, stops).isEmpty)
         assertTrue(LinesHub.search("jd1", index.lines, stops).lines.isEmpty())
         assertEquals("Aucune ligne ni aucun arrêt ne correspond à «\u00A0Zanzibar\u00A0».", LinesHub.nothingFound(" Zanzibar "))
+    }
+
+    @Test
+    fun aFoundStopIsTheWholePlace() {
+        /** Un quai à tant de mètres au nord du métro de Grange Blanche. */
+        fun quay(id: Int, commune: String, north: Int, services: String, name: String = "Grange Blanche") =
+            TransitStop(id, name, commune, latitude = 45.7430 + north / 111_320.0, longitude = 4.8790, desserte = services, pmr = false)
+        val stops = LinesHub.searchableStops(StopMergingEngine.merge(listOf(
+            quay(1, "Lyon 3e", north = 0, "D:A,D:R"),
+            quay(2, "Lyon 3e", north = 90, "T2:A,T5:A,C22:A"),
+            // De l'autre côté de l'avenue, une autre commune
+            quay(3, "Lyon 8e", north = -170, "T2:R,T5:R"),
+            // Un autre réseau, sans commune
+            quay(4, "", north = -60, "C203:A"),
+            // Le même nom, loin de là
+            quay(5, "Givors", north = -20_000, "80:A", name = "Grange blanche")
+        )))
+        val (place, namesake) = LinesHub.search("grange blanche", index.lines, stops).stops.map { it.place }
+        assertEquals(listOf("D", "T2", "T5", "C22", "C203"), place.allLines)
+        assertEquals(setOf(1, 2, 3, 4), place.stops.map { it.id }.toSet())
+        assertEquals("2" to "Lyon 3e", place.id to place.commune, "le quai où passent le plus de lignes le représente")
+        assertEquals(45.7430 - 35 / 111_320.0, place.latitude, 1e-9)
+        assertEquals(listOf(5), namesake.stops.map { it.id })
     }
 
     @Test

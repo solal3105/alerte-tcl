@@ -1,5 +1,7 @@
 package com.alertetcl.shared.models
 
+import com.alertetcl.shared.geo.fastDistance2D
+
 /**
  * La feuille « Lignes et horaires » de la carte Transport, la même sur iOS et Android : l'état de chaque
  * ligne (son signe et la phrase qui le dit), la capsule de la carte, « Mes lignes », la recherche d'une
@@ -11,6 +13,9 @@ object LinesHub {
     private const val CAPSULE_BADGES = 3
     private const val MAX_STOP_RESULTS = 6
     private const val MAX_LINE_RESULTS = 12
+
+    /** Deux quais de même nom plus proches que cela sont au même endroit : ceux d'un même lieu vont jusqu'à 400 mètres l'un de l'autre. */
+    private const val SAME_PLACE_METERS = 500.0
 
     // ── État d'une ligne ─────────────────────────────────────────────────────
 
@@ -186,20 +191,35 @@ object LinesHub {
 
     // ── Recherche ────────────────────────────────────────────────────────────
 
-    /** Un arrêt qu'on peut chercher : [key] le retrouve sur la carte. */
-    data class SearchStop(val key: String, val name: String, val commune: String, val lines: List<String>) {
-        internal val normalized: String = DirectionMatching.normalize(name)
-    }
+    /** Un arrêt qu'on peut chercher : le lieu entier, avec tous ses quais et toutes ses lignes. C'est lui que sa fiche montre. */
+    class SearchStop internal constructor(val place: MergedStop, internal val normalized: String)
 
     /**
-     * Les arrêts de la carte prêts à chercher, à préparer une fois : un seul par nom et commune (les quais
-     * d'un même lieu), avec toutes leurs lignes dans l'ordre du réseau.
+     * Les arrêts de la carte prêts à chercher, à préparer une fois : un seul par lieu. La commune ne le dit pas, « Grange Blanche »
+     * et « Charpennes » sont chacune sur deux ; le nom et la distance, si.
      */
     fun searchableStops(stops: List<MergedStop>): List<SearchStop> =
-        stops.map { SearchStop(it.id, it.nom, it.commune, it.allLines) }.groupBy { "${it.normalized}|${it.commune}" }.values.map { group ->
-            val main = group.maxBy { it.lines.size }
-            SearchStop(main.key, main.name, main.commune, sortLines(group.flatMap { it.lines }.distinctBy { it.uppercase() }))
+        stops.groupBy { DirectionMatching.normalize(it.nom) }.flatMap { (name, namesakes) ->
+            val places = namesakes.fold(emptyList<List<MergedStop>>()) { places, stop ->
+                val (here, elsewhere) = places.partition { place -> place.any { fastDistance2D(it.coordinate, stop.coordinate) < SAME_PLACE_METERS } }
+                elsewhere + listOf(here.flatten() + stop)
+            }
+            places.map { SearchStop(it.singleOrNull() ?: place(it), name) }
         }
+
+    /** Le lieu que forment ces arrêts, celui qui a le plus de lignes d'abord. */
+    private fun place(parts: List<MergedStop>): MergedStop {
+        val main = parts.maxBy { it.allLines.size }
+        val quays = main.stops + (parts - main).flatMap { it.stops }
+        return MergedStop(
+            id = main.id,
+            nom = main.nom,
+            latitude = quays.sumOf { it.latitude } / quays.size,
+            longitude = quays.sumOf { it.longitude } / quays.size,
+            stops = quays,
+            allLines = sortLines(parts.flatMap { it.allLines }.distinct())
+        )
+    }
 
     data class SearchResults(val stops: List<SearchStop>, val lines: List<TimetableLineSummary>) {
         val isEmpty: Boolean get() = stops.isEmpty() && lines.isEmpty()
@@ -232,7 +252,7 @@ object LinesHub {
                 else -> return@mapNotNull null
             }
             rank to stop
-        }.sortedWith(compareBy({ it.first }, { -it.second.lines.size }, { it.second.name }))
+        }.sortedWith(compareBy({ it.first }, { -it.second.place.allLines.size }, { it.second.place.nom }))
         return SearchResults(foundStops.take(MAX_STOP_RESULTS).map { it.second }, foundLines.take(MAX_LINE_RESULTS).map { it.second })
     }
 }

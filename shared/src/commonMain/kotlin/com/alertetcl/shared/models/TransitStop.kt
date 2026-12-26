@@ -48,11 +48,13 @@ data class MergedStop(
     val latitude: Double,
     val longitude: Double,
     val stops: List<TransitStop>,
+    /** Dans l'ordre du réseau : la carte n'en montre que les premières, le métro et le tram d'abord. */
     val allLines: List<String>
 ) {
     val coordinate: LatLng get() = LatLng(latitude, longitude)
     val pmr: Boolean get() = stops.any { it.pmr }
-    val commune: String get() = stops.first().commune
+    /** Vide quand Grand Lyon ne la donne pas. */
+    val commune: String get() = stops.firstOrNull { it.commune.isNotEmpty() }?.commune.orEmpty()
 }
 
 /** Réunit les quais voisins que desservent les mêmes lignes. */
@@ -68,7 +70,7 @@ object StopMergingEngine {
         val lists = HashMap<Set<String>, List<String>>()
         val linesByService = stops.mapTo(HashSet()) { it.desserte }.associateWith { desserte ->
             val lines = TransitStop.linesOf(desserte)
-            lists.getOrPut(lines) { lines.toList() }
+            lists.getOrPut(lines) { LinesHub.sortLines(lines.toList()) }
         }
         val quays = stops.filter { linesByService.getValue(it.desserte).isNotEmpty() }
         val lines = quays.map { linesByService.getValue(it.desserte) }

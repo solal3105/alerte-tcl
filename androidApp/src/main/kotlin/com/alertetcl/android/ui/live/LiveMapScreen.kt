@@ -1068,13 +1068,11 @@ fun LiveMapScreen(
             viewModel = alertsVm,
             stops = searchStops,
             nowEpoch = cutsNow,
-            onStop = { key ->
+            onStop = { stop ->
                 // L'arrêt trouvé par la recherche : la feuille se ferme, la carte s'en approche et sa fiche s'ouvre.
-                mergedStops.firstOrNull { it.id == key }?.let { stop ->
-                    linesRoot = null
-                    mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
-                    selectedStop.value = stop
-                }
+                linesRoot = null
+                mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
+                selectedStop.value = stop
             },
             onTimetable = { timetableStart = it },
             onShowCut = showCut,

@@ -281,8 +281,8 @@ struct LiveMapView: View {
     }
 
     /// Un arrêt trouvé par la recherche : la feuille se ferme, la carte le cadre et sa fiche s'ouvre.
-    private func openStopFromSearch(_ key: String) {
-        guard let stop = stopsViewModel.mergedStops.first(where: { $0.id == key }) else { return }
+    private func openStopFromSearch(_ found: LinesHub.SearchStop) {
+        let stop = MergedStop(found.place)
         foundStop = stop
         showLines = false
         withAnimation(.easeInOut(duration: 0.8)) {

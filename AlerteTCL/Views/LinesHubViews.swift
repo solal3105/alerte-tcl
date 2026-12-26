@@ -144,7 +144,7 @@ struct LinesCapsule: View {
 /// Premier écran de « Lignes et horaires ». [onStop] ouvre sur la carte l'arrêt trouvé par la recherche.
 struct LinesHubView: View {
     let stops: [LinesHub.SearchStop]
-    let onStop: (String) -> Void
+    let onStop: (LinesHub.SearchStop) -> Void
     /// Hauteur de la feuille : la recherche la déploie, pour garder la place des résultats au-dessus du clavier.
     @Binding var detent: PresentationDetent
     @EnvironmentObject private var viewModel: AlertViewModel
@@ -365,7 +365,7 @@ private struct LinesSearchResults: View {
     let results: LinesHub.SearchResults
     let query: String
     let signs: [String: NetworkCuts.Sign]
-    let onStop: (String) -> Void
+    let onStop: (LinesHub.SearchStop) -> Void
 
     var body: some View {
         if results.isEmpty {
@@ -374,7 +374,7 @@ private struct LinesSearchResults: View {
         if !results.stops.isEmpty {
             LinesSectionTitle(text: "Arrêts") { EmptyView() }
             LinesGroup(results.stops) { stop in
-                Button { onStop(stop.key) } label: {
+                Button { onStop(stop) } label: {
                     LinesRow(chevron: true) {
                         Image(systemName: "mappin")
                             .font(.system(size: 17, weight: .semibold))
@@ -382,10 +382,10 @@ private struct LinesSearchResults: View {
                             .frame(width: 36, height: 36)
                             .background(Color.appNeutralFill, in: Circle())
                     } text: {
-                        Text(stop.name)
+                        Text(stop.place.nom)
                             .font(.body.weight(.semibold))
                         FlowLayout(spacing: 5) {
-                            ForEach(stop.lines, id: \.self) { line in
+                            ForEach(stop.place.allLines, id: \.self) { line in
                                 LineSquareBadge(line: line, size: 22, sign: signs[line.uppercased()])
                                     .padding(.trailing, 2)
                             }

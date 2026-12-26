@@ -20,7 +20,7 @@ struct MergedStop: Identifiable, Hashable {
 
     /// Ses quais.
     var stops: [TransitStop] { shared.stops }
-    var commune: String? { stops.map(\.commune).first { !$0.isEmpty } }
+    var commune: String { shared.commune }
     var pmr: Bool { shared.pmr }
 
     static func == (one: MergedStop, other: MergedStop) -> Bool { one.id == other.id }

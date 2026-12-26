@@ -9,7 +9,7 @@ final class TransitStopViewModel: ObservableObject {
     @Published private(set) var mergedStops: [MergedStop] = []
     /// Ceux que montre la carte, et un peu autour ; aucun de loin.
     @Published private(set) var visibleMergedStops: [MergedStop] = []
-    /// Les arrêts prêts pour la recherche de « Lignes et horaires » : un par nom et commune.
+    /// Les arrêts prêts pour la recherche de « Lignes et horaires » : un par lieu.
     @Published private(set) var searchStops: [LinesHub.SearchStop] = []
 
     /// Où en est la carte : aucune vue ne les observe.

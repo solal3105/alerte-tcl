@@ -71,6 +71,7 @@ import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.Film
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.LinesHub
+import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
@@ -106,7 +107,7 @@ fun LinesSheet(
     viewModel: AlertsViewModel,
     stops: List<LinesHub.SearchStop>,
     nowEpoch: Long,
-    onStop: (String) -> Unit,
+    onStop: (MergedStop) -> Unit,
     onTimetable: (TimetableStart) -> Unit,
     onShowCut: (NetworkCut) -> Unit,
     onDismiss: () -> Unit
@@ -176,7 +177,7 @@ private fun LinesHubPage(
     nowEpoch: Long,
     onOpen: (LinesPage) -> Unit,
     onSearch: () -> Unit,
-    onStop: (String) -> Unit,
+    onStop: (MergedStop) -> Unit,
     onUnfollow: (String) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -337,21 +338,21 @@ private fun LinesSearchResults(
     results: LinesHub.SearchResults,
     query: String,
     signs: Map<String, NetworkCuts.Sign>,
-    onStop: (String) -> Unit,
+    onStop: (MergedStop) -> Unit,
     onOpen: (LinesPage) -> Unit
 ) {
     if (results.isEmpty) NothingFound(LinesHub.nothingFound(query))
     if (results.stops.isNotEmpty()) {
         LinesSectionTitle("Arrêts")
-        LinesGroup(results.stops) { stop ->
-            LinesRow(onClick = { onStop(stop.key) }, leading = { LinesRowIcon(Icons.Filled.Place, CircleShape) }) {
-                Text(stop.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        LinesGroup(results.stops) { found ->
+            LinesRow(onClick = { onStop(found.place) }, leading = { LinesRowIcon(Icons.Filled.Place, CircleShape) }) {
+                Text(found.place.nom, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    stop.lines.forEach { line -> LineSquareBadge(line, size = 22.dp, sign = signs[line.uppercase()]) }
+                    found.place.allLines.forEach { line -> LineSquareBadge(line, size = 22.dp, sign = signs[line.uppercase()]) }
                 }
             }
         }

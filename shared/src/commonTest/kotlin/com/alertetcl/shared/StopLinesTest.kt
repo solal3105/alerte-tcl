@@ -14,9 +14,9 @@ class StopLinesTest {
         TransitStop(id, "Bellecour", "Lyon 2e", latitude = 45.7578 + north / 111_320, longitude = 4.8320, desserte = desserte, pmr = id == 2)
 
     @Test
-    fun lignesScolairesJuniorDirectExcluesDesArrets() {
-        val stop = StopMergingEngine.merge(listOf(quay(1, "C12:A,JD125:R,jd7:A,C12:R,T1:A"))).single()
-        assertEquals(listOf("C12", "T1"), stop.allLines)
+    fun aStopShowsItsMainLinesFirstWithoutTheSchoolOnes() {
+        val stop = StopMergingEngine.merge(listOf(quay(1, "121:A,61:A,JD125:R,C12:A,jd7:A,C12:R,T1:A,A:R"))).single()
+        assertEquals(listOf("A", "T1", "C12", "61", "121"), stop.allLines)
     }
 
     @Test
@@ -38,7 +38,7 @@ class StopLinesTest {
         val chain = StopMergingEngine.merge(listOf(quay(3, "C12:A,T1:A"), quay(2, "C12:R,JD125:A,T1:R", north = 25.0), quay(7, "T1:R,C12:R", north = 50.0)))
         assertEquals(listOf(3, 2, 7), chain.single().stops.map { it.id })
         assertEquals("2", chain.single().id)
-        assertEquals(listOf("C12", "T1"), chain.single().allLines)
+        assertEquals(listOf("T1", "C12"), chain.single().allLines)
         assertTrue(chain.single().pmr)
 
         val apart = StopMergingEngine.merge(listOf(quay(1, "C12:A"), quay(2, "T1:A"), quay(3, "C12:R", north = 60.0)))

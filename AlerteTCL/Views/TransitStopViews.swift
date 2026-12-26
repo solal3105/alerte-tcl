@@ -495,8 +495,8 @@ struct MergedStopDetailSheet: View {
                     .font(.title3.weight(.bold))
                     .lineLimit(2)
                 HStack(spacing: 6) {
-                    if let commune = mergedStop.commune {
-                        Text(commune)
+                    if !mergedStop.commune.isEmpty {
+                        Text(mergedStop.commune)
                     }
                     if mergedStop.pmr {
                         Image(systemName: "figure.roll")

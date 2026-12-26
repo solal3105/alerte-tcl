@@ -56,6 +56,8 @@ les marques des arrêts touchés par une coupure, les véhicules, et le véhicul
 arrêt qu'il croise : l'arrêt reste dessous, visible dès que le véhicule repart. Toucher la carte ouvre
 le marqueur du dessus.
 
+Sous un arrêt, de près, ses quatre premières lignes dans l'ordre du réseau, le métro et le tram d'abord, puis « +N ».
+
 Sur la carte Transport, deux boutons ronds seulement, les filtres et la position, et en bas à gauche la
 capsule « Lignes et horaires » (voir plus bas). La vue satellite se règle dans les filtres. Les boutons
 ronds des cartes (et ceux des cartes de l'onglet « Autour de moi ») n'ont que deux couleurs : l'accent
@@ -655,9 +657,11 @@ feuille à mi-hauteur, qui se déploie dès qu'on cherche ou qu'on ouvre une pag
 retour et « Fermer ». Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
 iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
 
-- Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts (un par lieu, avec
-  toutes leurs lignes ; toucher un arrêt referme la feuille et ouvre sa fiche sur la carte), puis les
-  lignes dont le nom commence par la saisie ou dont un terminus la contient.
+- Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts, un par lieu, avec
+  toutes leurs lignes, puis les lignes dont le nom commence par la saisie ou dont un terminus la contient.
+  Deux arrêts de même nom à moins de 500 mètres sont le même lieu, même sur deux communes. Toucher un
+  arrêt referme la feuille et ouvre sur la carte la fiche du lieu entier : toutes les lignes annoncées par
+  la recherche y sont.
 - « Mes lignes » : les lignes suivies, en peu de place (`LinesHub.myLinesSummary`, demande de Solal du 26
   décembre 2026). Chaque ligne qui a quelque chose à dire (coupée, perturbée, coupée plus tard dans la
   journée) a sa rangée, les plus touchées d'abord : son badge et une phrase qui dit comment elle circule
