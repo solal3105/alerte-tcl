@@ -206,7 +206,9 @@ pousse dans une `NavigationStack` (retour système), Android pose une capsule de
 parking n'affiche que des données réelles (pas de « type d'usagers » ni de « type d'ouvrage »).
 Pastille « Nouveau » de la prévision Vélo'v sur l'onglet Vélo'v : `NewBadges` (module partagé, testé ;
 jusqu'au 1er mars 2027, tant que la prévision n'y a pas été vue et qu'une prévision existe), « vue »
-retenue par chaque plateforme dès que la barre d'heure de la carte s'affiche.
+retenue par chaque plateforme dès que la barre d'heure de la carte s'affiche. Le modèle de prévision pèse plusieurs Mo : au
+lancement, il se met à jour au besoin mais n'est pas lu (`VelovForecastService.keepUpToDate`, `isKept`) ; il l'est quand les
+stations s'affichent (`warmUp`).
 
 ### Fluidité entre onglets
 
@@ -318,8 +320,7 @@ quelle hauteur sa carte met notre position (`mapCenter`) : le repère (`WelcomeP
 téléphone qui a déjà répondu à la question de la position ne voit pas cet écran. Pour annoncer une nouvelle version : changer
 le texte de `IntroStep.NEWS` et augmenter la révision. Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les
 notifications ne sont demandées qu'à ce moment-là et sur la cloche d'une ligne, la position sur son écran et sur le bouton de
-recentrage. La carte et la prévision Vélo'v (un modèle de plusieurs Mo) se chargent sous le dernier écran (`onLastStep`),
-jamais avant : elles ralentiraient la scène. Seule la liste des lignes est demandée dès l'ouverture, pour être là quand on y
+recentrage. La carte se charge sous le dernier écran (`onLastStep`), jamais avant : elle ralentirait la scène. Seule la liste des lignes est demandée dès l'ouverture, pour être là quand on y
 arrive.
 
 ### Fiches horaires théoriques (GTFS)

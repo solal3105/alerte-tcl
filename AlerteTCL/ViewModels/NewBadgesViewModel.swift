@@ -2,7 +2,7 @@ import Foundation
 import Shared
 
 /// La pastille « Nouveau » (`NewBadges`, module partagé) de l'onglet Vélo'v, tant que la règle partagée le
-/// veut (prévision Vélo'v disponible, barre d'heure de la carte pas encore vue). Réévaluée au lancement et
+/// veut (prévision Vélo'v gardée sur le téléphone, barre d'heure de la carte pas encore vue). Réévaluée au lancement et
 /// à chaque retour au premier plan.
 @MainActor
 final class NewBadgesViewModel: ObservableObject {
@@ -18,17 +18,16 @@ final class NewBadgesViewModel: ObservableObject {
 
     private init() {}
 
-    /// Quand les onglets arrivent : le modèle de prévision se charge (et se met à jour au besoin) pour que la
-    /// pastille puisse paraître, puis la règle est lue.
+    /// Quand les onglets arrivent : la prévision se met à jour au besoin, puis la règle est lue.
     func start() async {
-        VelovForecastService.companion.shared.warmUp()
+        VelovForecastService.companion.shared.keepUpToDate()
         await refresh()
     }
 
     /// Relit la disponibilité de la prévision, puis la règle.
     func refresh() async {
         let nowMs = Self.nowEpochMs
-        let available = (try? await VelovForecastService.companion.shared.isAvailable(originEpochMs: nowMs))?.boolValue ?? false
+        let available = (try? await VelovForecastService.companion.shared.isKept(nowEpochMs: nowMs))?.boolValue ?? false
         velovForecastAvailable = available
         evaluate(nowMs: nowMs)
     }

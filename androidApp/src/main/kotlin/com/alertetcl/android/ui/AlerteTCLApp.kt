@@ -175,7 +175,7 @@ private fun Tabs(initialRoute: String?, openLine: String?, store: FavoritesStore
 
 /**
  * La pastille « Nouveau » de la prévision Vélo'v, sur l'onglet Vélo'v : le modèle, qui pèse plusieurs Mo, se charge avec les
- * onglets, et sa disponibilité est relue à chaque retour au premier plan.
+ * onglets, ou s'y met à jour, sans être lu ; sa disponibilité est relue à chaque retour au premier plan.
  */
 @Composable
 private fun showsVelovForecastBadge(store: FavoritesStore): Boolean {
@@ -183,11 +183,11 @@ private fun showsVelovForecastBadge(store: FavoritesStore): Boolean {
     val isOpened by store.velovForecastBadgeOpened.collectAsState(initial = true)
     var isAvailable by remember { mutableStateOf(false) }
     var checkedAtMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { VelovForecastService.shared.warmUp() }
+    LaunchedEffect(Unit) { VelovForecastService.shared.keepUpToDate() }
     LifecycleResumeEffect(Unit) {
         val check = scope.launch {
             val now = System.currentTimeMillis()
-            isAvailable = isVelovForecastAvailable(now)
+            isAvailable = isVelovForecastKept(now)
             checkedAtMs = now
         }
         onPauseOrDispose { check.cancel() }
@@ -195,9 +195,9 @@ private fun showsVelovForecastBadge(store: FavoritesStore): Boolean {
     return NewBadges.showsVelovForecast(isOpened, isAvailable, checkedAtMs)
 }
 
-/** Vrai s'il y a une prévision Vélo'v à montrer à [nowMs] ; faux si le modèle enregistré ne peut pas être lu. */
-private suspend fun isVelovForecastAvailable(nowMs: Long): Boolean = try {
-    VelovForecastService.shared.isAvailable(nowMs)
+/** Vrai s'il y a une prévision Vélo'v à montrer à [nowMs] ; faux si le téléphone ne sait pas le dire. */
+private suspend fun isVelovForecastKept(nowMs: Long): Boolean = try {
+    VelovForecastService.shared.isKept(nowMs)
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
