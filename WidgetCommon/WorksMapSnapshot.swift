@@ -17,9 +17,6 @@ struct WorksMapShape {
 /// position, les chantiers dessinés comme dans l'application (contour et remplissage à la couleur
 /// de l'avancement, marqueur au centre), la position en point bleu.
 enum WorksMapSnapshot {
-    /// Centre de Lyon (place Bellecour), quand la position n'est pas connue.
-    static let lyonCenter = CLLocationCoordinate2D(latitude: 45.7578, longitude: 4.8320)
-
     static func render(
         center: CLLocationCoordinate2D,
         radiusMeters: Double,
@@ -30,24 +27,11 @@ enum WorksMapSnapshot {
         showUser: Bool
     ) async -> UIImage? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let options = MKMapSnapshotter.Options()
         // La zone visible couvre le rayon choisi, avec une marge pour que les chantiers en bordure entrent.
         let ratio = size.width / size.height
         let metersHigh = radiusMeters * 2.3
-        options.region = MKCoordinateRegion(center: center, latitudinalMeters: metersHigh, longitudinalMeters: metersHigh * ratio)
-        options.size = size
-        options.scale = scale
-        options.pointOfInterestFilter = .excludingAll
-        options.showsBuildings = false
-        options.traitCollection = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
-
-        let snapshot: MKMapSnapshotter.Snapshot
-        do {
-            snapshot = try await MKMapSnapshotter(options: options).start()
-        } catch {
-            AppLogger.debug("Carte des chantiers : capture impossible (\(error.localizedDescription))", category: .widget)
-            return nil
-        }
+        let region = MKCoordinateRegion(center: center, latitudinalMeters: metersHigh, longitudinalMeters: metersHigh * ratio)
+        guard let snapshot = await CitySnapshot.take(region: region, size: size, scale: scale, dark: dark, showsBuildings: false) else { return nil }
 
         let renderer = UIGraphicsImageRenderer(size: size, format: format(scale: scale))
         return renderer.image { context in

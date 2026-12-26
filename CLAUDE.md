@@ -191,7 +191,8 @@ modèle qui passe les garde-fous et n'est pas moins bon que celui en ligne. Form
 ### Onglet « Autour de moi »
 
 Quatre onglets : Transport, Vélo'v, Autour de moi, Info (route Android `ville`, `CityView` / `CityScreen`).
-Accueil = carte immobile en fond + tuiles de verre (`CityTile`, module partagé : trois types de
+Accueil = la ville immobile en fond (sur iOS une simple image, `CitySnapshot` : une carte vivante garderait sa mémoire tant que
+l'application est ouverte) + tuiles de verre (`CityTile`, module partagé : trois types de
 stationnement et les chantiers, textes `title`/`subtitle`, et un film de la mascotte, voir « Films de la
 mascotte ») avec les chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
 (`ParkingMapView(parkingType:)` / `TravauxMapView` ; `ParkingScreen(type)` / `TravauxScreen`) : iOS la

@@ -98,22 +98,35 @@ private struct CityChooserView: View {
     }
 }
 
-/// Carte sans interaction, centrée sur la position si elle est connue, sinon sur la place Bellecour.
+/// La ville en fond : une image prise une fois autour de notre position si elle est connue, sinon de la place Bellecour. Une vraie
+/// carte garderait sa mémoire tant que l'application est ouverte.
 private struct MapBackdrop: View {
     let center: CLLocationCoordinate2D?
 
-    private var region: MKCoordinateRegion {
-        MKCoordinateRegion(
-            center: center ?? CLLocationCoordinate2D(latitude: 45.7578, longitude: 4.8320),
-            span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
-        )
+    /// Ce qu'on demande au système : une autre image n'est prise que si cela change, jamais parce qu'on marche.
+    private struct Shot: Equatable {
+        let size: CGSize
+        let isDark: Bool
+        let isAroundUs: Bool
     }
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @State private var taken: (shot: Shot, picture: UIImage)?
 
     var body: some View {
         ZStack {
-            Map(initialPosition: .region(region), interactionModes: [])
-                .mapStyle(.standard(pointsOfInterest: .excludingAll))
-                .mapControlVisibility(.hidden)
+            GeometryReader { screen in
+                let shot = Shot(size: screen.size, isDark: colorScheme == .dark, isAroundUs: center != nil)
+                ZStack {
+                    if let picture = taken?.picture {
+                        Image(uiImage: picture)
+                            .id(ObjectIdentifier(picture))
+                            .transition(.opacity)
+                    }
+                }
+                .task(id: shot) { await take(shot) }
+            }
             // Voile qui s'épaissit vers le bas pour garder les textes lisibles.
             Rectangle()
                 .fill(.background)
@@ -123,6 +136,20 @@ private struct MapBackdrop: View {
                 ], startPoint: .top, endPoint: .bottom))
         }
         .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    private func take(_ shot: Shot) async {
+        guard taken?.shot != shot else { return }
+        let width = 1500.0
+        let region = MKCoordinateRegion(
+            center: center ?? CitySnapshot.lyonCenter,
+            latitudinalMeters: width * shot.size.height / max(shot.size.width, 1), longitudinalMeters: width
+        )
+        guard let snapshot = await CitySnapshot.take(
+            region: region, size: shot.size, scale: displayScale, dark: shot.isDark, showsBuildings: true
+        ) else { return }
+        withAnimation(.easeOut(duration: 0.3)) { taken = (shot, snapshot.image) }
     }
 }
 

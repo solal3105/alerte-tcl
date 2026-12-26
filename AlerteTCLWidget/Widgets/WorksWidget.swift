@@ -61,7 +61,7 @@ struct WorksProvider: AppIntentTimelineProvider {
     private func entry(for configuration: WorksIntent, in context: Context, now: Date) async -> WorksEntry {
         let radius = configuration.radius.meters
         let location = await WidgetLocation.current()
-        let center = location?.coordinate ?? WorksMapSnapshot.lyonCenter
+        let center = location?.coordinate ?? CitySnapshot.lyonCenter
         do {
             let works = try await WorksService.nearby(center: center, radiusMeters: Double(radius), now: now)
             var light: UIImage?
