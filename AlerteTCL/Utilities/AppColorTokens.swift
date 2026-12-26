@@ -166,7 +166,9 @@ extension TravauxAvancement {
 
 extension Travaux {
     /// Avancement du chantier : du rouge (0 %) au vert (100 %), par paliers de 10 %.
-    var progressColor: Color { Color(hex: AppColors.shared.travauxProgress(percent: completionPercentage)) }
+    var progressToken: String { AppColors.shared.travauxProgress(percent: completionPercentage) }
+
+    var progressColor: Color { Color(hex: progressToken) }
 }
 
 extension ParkingType {
@@ -195,19 +197,21 @@ extension VelovChanceLevel {
     var trackColor: Color { Color(token: AppColors.shared.velovChanceTrack(level: self)) }
 }
 
+extension AvailabilityColor {
+    var color: Color { Color(token: AppColors.shared.parkingAvailability(color: self)) }
+}
+
 extension Parking {
     /// Disponibilité : gris sans temps réel ou parking fermé, puis vert, orange, rouge selon le remplissage.
-    var availabilityColor: Color {
-        let state: Shared.AvailabilityColor
-        if !hasRealtimeData || (!isParcRelais && etat != .ouvert) {
-            state = .gray
-        } else if tauxOccupation < 0.5 {
-            state = .green
-        } else if tauxOccupation < 0.8 {
-            state = .orange
-        } else {
-            state = .red
-        }
-        return Color(token: AppColors.shared.parkingAvailability(color: state))
+    var availability: AvailabilityColor {
+        guard hasRealtimeData, isParcRelais || etat == .ouvert else { return .gray }
+        return .filled(tauxOccupation)
     }
+
+    var availabilityColor: Color { availability.color }
+}
+
+extension AvailabilityColor {
+    /// Selon la part des places prises.
+    static func filled(_ share: Double) -> AvailabilityColor { share < 0.5 ? .green : share < 0.8 ? .orange : .red }
 }

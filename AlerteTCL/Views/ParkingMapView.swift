@@ -13,12 +13,7 @@ struct ParkingMapView: View {
     @State private var selectedParking: Parking?
     /// Lien vers un parking reçu avant que les données soient chargées, résolu dès leur arrivée.
     @State private var pendingParkingId: String?
-    @State private var mapCameraPosition: MapCameraPosition = .region(
-        MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659),
-            span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
-        )
-    )
+    @State private var move = MapMove.to(CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659), span: 0.08, isAnimated: false)
     @State private var hasSetInitialLocation = false
     @State private var isSatellite = false
     @State private var showFilters = false
@@ -33,7 +28,12 @@ struct ParkingMapView: View {
     
     var body: some View {
         ZStack {
-            mapContent
+            map
+            if let error = viewModel.error {
+                ServerErrorOverlay(error: error) {
+                    Task { await viewModel.refreshLiveData() }
+                }
+            }
             MapBottomFade()
             overlayControls
         }
@@ -65,10 +65,7 @@ struct ParkingMapView: View {
                 viewModel.onAppear()
             }
         }
-        .withInitialLocation(
-            mapCameraPosition: $mapCameraPosition,
-            hasSetInitialLocation: $hasSetInitialLocation
-        )
+        .withInitialLocation(move: $move, hasSetInitialLocation: $hasSetInitialLocation)
         .onChange(of: link) { _, _ in
             consumeLink()
             resolvePendingParking()
@@ -84,71 +81,25 @@ struct ParkingMapView: View {
         link = nil
     }
 
-    private var mapContent: some View {
-        Map(position: $mapCameraPosition) {
-            // Lignes de transport en commun
-            ForEach(transitLines) { line in
-                MapPolyline(coordinates: line.clLocationCoordinates)
-                    .stroke(line.lineColor.opacity(0.85), lineWidth: line.lineWidth)
-            }
+    private var map: some View {
+        PlacesMap(move: move, places: places, shapes: transitLines.map { $0.shape(opacity: 0.85) }, isSatellite: isSatellite) { viewModel.show($0) }
+            .ignoresSafeArea()
+    }
 
-            // Afficher les clusters de parkings
-            ForEach(viewModel.displayClusters, id: \.id) { cluster in
-                Annotation("", coordinate: cluster.coordinate) {
-                    ParkingClusterMarker(cluster: cluster)
-                        .onTapGesture {
-                            // Zoom sur le cluster au tap
-                            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                mapCameraPosition = .region(
-                                    MKCoordinateRegion(
-                                        center: cluster.coordinate,
-                                        span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
-                                    )
-                                )
-                            }
-                        }
-                }
-            }
-            
-            // Afficher les parkings non clusterisés
-            ForEach(viewModel.displayParkings) { parking in
-                Annotation(parking.nom, coordinate: parking.coordinate) {
-                    ParkingMarker(parking: parking, currentZoomLevel: viewModel.currentZoomLevel)
-                        .onTapGesture {
-                            selectedParking = parking
-                        }
-                }
-                .annotationTitles(.hidden)
-                .tag(parking.id)
-            }
-            
-            // P+R TCL (toujours affichés dans l'onglet voiture)
-            if viewModel.selectedParkingType == .car && viewModel.showParcRelais {
-                ForEach(viewModel.visibleParcRelais) { pr in
-                    Annotation("", coordinate: pr.coordinate) {
-                        ParkingMarker(parking: pr, currentZoomLevel: viewModel.currentZoomLevel)
-                            .onTapGesture { selectedParking = pr }
-                    }
-                }
-            }
-
-            if locationService.currentLocation != nil {
-                UserAnnotation()
-            }
+    /// Les groupes, que l'on touche pour s'en approcher, puis les parkings et, avec les voitures, les parcs relais.
+    private var places: [MapPlace] {
+        let clusters = viewModel.displayClusters.map { cluster in
+            MapPlace(id: cluster.id, coordinate: cluster.coordinate, name: "\(cluster.count) parkings, \(cluster.placesText)") { _ in
+                MarkerImageCache.cluster(count: cluster.count, tint: cluster.tint, total: cluster.placesText)
+            } onTap: { move = .to(cluster.coordinate, span: 0.02) }
         }
-        .mapStyle(isSatellite ? .imagery(elevation: .realistic) : .standard(pointsOfInterest: .excludingAll))
-        .mapControlVisibility(.hidden)
-        .ignoresSafeArea(edges: .top)
-        .onMapCameraChange { context in
-            viewModel.updateZoomLevel(context.region.span)
-            viewModel.updateVisibleRegion(context.region)
-        }
-        .overlay {
-            if let error = viewModel.error {
-                ServerErrorOverlay(error: error) {
-                    Task { await viewModel.refreshLiveData() }
-                }
-            }
+        let relays = viewModel.selectedParkingType == .car && viewModel.showParcRelais ? viewModel.visibleParcRelais : []
+        return clusters + (viewModel.displayParkings + relays).map { parking in
+            MapPlace(id: parking.id, coordinate: parking.coordinate, name: parking.nom) { detail in
+                parking.parkingType == .car
+                    ? MarkerImageCache.parkingDisc(parking)
+                    : MarkerImageCache.parkingDot(parking.availability, capacity: detail == .streets ? parking.capaciteTotale : nil)
+            } onTap: { selectedParking = parking }
         }
     }
 
@@ -169,14 +120,7 @@ struct ParkingMapView: View {
         }
 
         // Zoomer sur le parking
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-            mapCameraPosition = .region(
-                MKCoordinateRegion(
-                    center: parking.coordinate,
-                    span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)
-                )
-            )
-        }
+        move = .to(parking.coordinate, span: 0.005)
 
         // Ouvrir la fiche du parking une fois le zoom amorcé
         Task {
@@ -211,14 +155,7 @@ struct ParkingMapView: View {
 
                     MapGlassButton(systemImage: "location.fill") {
                         if let userLocation = locationService.currentLocation {
-                            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                mapCameraPosition = .region(
-                                    MKCoordinateRegion(
-                                        center: userLocation.coordinate,
-                                        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                                    )
-                                )
-                            }
+                            move = .to(userLocation.coordinate, span: 0.01)
                         } else {
                             locationService.requestPermission()
                             locationService.startUpdatingLocation()
@@ -230,106 +167,6 @@ struct ParkingMapView: View {
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.isLoadingInBackground)
-    }
-}
-
-// MARK: - Parking Marker
-struct ParkingMarker: View {
-    let parking: Parking
-    var currentZoomLevel: Double = 0.01
-
-    private let tooltipZoomThreshold: Double = 0.005
-
-    private var isCompactMarker: Bool {
-        parking.parkingType == .bike || parking.parkingType == .motorized2Wheel
-    }
-
-    private var shouldShowTooltip: Bool {
-        isCompactMarker && currentZoomLevel <= tooltipZoomThreshold
-    }
-
-    var body: some View {
-        if isCompactMarker {
-            compactMarkerView
-        } else {
-            fullMarkerView
-        }
-    }
-
-    // MARK: - Compact Marker (Vélos & 2-Roues)
-
-    private var compactMarkerView: some View {
-        ZStack {
-            Circle()
-                .fill(parking.availabilityColor)
-                .frame(width: 16, height: 16)
-                .shadow(color: parking.availabilityColor.opacity(0.5), radius: 3, x: 0, y: 1)
-                .overlay(Circle().stroke(.white, lineWidth: 2))
-
-            if shouldShowTooltip {
-                VStack(spacing: 0) {
-                    Text("\(parking.capaciteTotale) places")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .fixedSize()
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(parking.availabilityColor)
-                                .shadow(color: .black.opacity(0.2), radius: 2, x: 0, y: 1)
-                        )
-                }
-                .offset(y: -20)
-            }
-        }
-    }
-
-    // MARK: - Full Marker (Voitures + P+R)
-
-    private var fullMarkerView: some View {
-        ZStack {
-            Circle()
-                .fill(parking.availabilityColor)
-                .frame(width: 44, height: 44)
-                .shadow(color: parking.availabilityColor.opacity(0.4), radius: 6, x: 0, y: 3)
-
-            VStack(spacing: 0) {
-                if parking.isParcRelais {
-                    Text("P+R")
-                        .font(.system(size: 9, weight: .black))
-                        .foregroundStyle(.white.opacity(0.9))
-                    if parking.hasRealtimeData {
-                        Text("\(parking.placesDisponibles)")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                    } else {
-                        Image(systemName: "car.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.75))
-                    }
-                } else {
-                    Image(systemName: parking.parkingType.icon)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                    Text("\(parking.placesDisponibles)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                }
-            }
-        }
-        .overlay(
-            // État open/closed uniquement pour les parkings standards (P+R n'ont pas ce concept)
-            Group {
-                if !parking.isParcRelais {
-                    Circle()
-                        .fill(parking.etat == .ouvert ? Color.appSuccess : Color.appError)
-                        .frame(width: 12, height: 12)
-                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                        .offset(x: 16, y: -16)
-                }
-            }
-        )
     }
 }
 

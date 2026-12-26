@@ -133,13 +133,22 @@ enum MarkerImageCache {
         stopImage("coupure", traits: traits, render: renderNoEntry)
     }
 
-    /// L'image d'un arrêt gardée sous cette clé, ou celle que `render` dessine dans le thème de `traits`.
     private static func stopImage(_ key: String, traits: UITraitCollection, render: () -> UIImage) -> UIImage {
+        themedImage(key, in: stopCache, traits: traits, render: render)
+    }
+
+    /// L'image d'un lieu (`PlaceImages.swift`) dans le thème courant.
+    static func placeImage(_ key: String, render: () -> UIImage) -> UIImage {
+        themedImage(key, in: placeCache, traits: .current, render: render)
+    }
+
+    /// L'image gardée sous cette clé, ou celle que `render` dessine dans le thème de `traits`.
+    private static func themedImage(_ key: String, in cache: NSCache<NSString, UIImage>, traits: UITraitCollection, render: () -> UIImage) -> UIImage {
         let key = "\(key) \(traits.userInterfaceStyle.rawValue)" as NSString
-        if let cached = stopCache.object(forKey: key) { return cached }
+        if let cached = cache.object(forKey: key) { return cached }
         var image = UIImage()
         traits.performAsCurrent { image = render() }
-        stopCache.setObject(image, forKey: key)
+        cache.setObject(image, forKey: key)
         return image
     }
 
@@ -169,25 +178,6 @@ enum MarkerImageCache {
         }
     }()
 
-    /// Marqueur d'une station Vélo'v : carré arrondi à la couleur de disponibilité, le pictogramme du
-    /// filtre courant et le texte du marqueur (un nombre, ou une fourchette « 12–25 » qui l'élargit).
-    static func velovMarker(label: String, availability: AvailabilityColor, symbol: String) -> UIImage {
-        let key = "velov-\(label)-\(availability.name)-\(symbol)" as NSString
-        if let cached = velovCache.object(forKey: key) { return cached }
-        let image = renderVelovMarker(label: label, color: velovColor(availability), symbol: symbol)
-        velovCache.setObject(image, forKey: key)
-        return image
-    }
-
-    /// Point d'une station Vélo'v vue de loin : disque à la couleur de disponibilité cerclé de blanc.
-    static func velovDot(availability: AvailabilityColor) -> UIImage {
-        let key = "velov-dot-\(availability.name)" as NSString
-        if let cached = velovCache.object(forKey: key) { return cached }
-        let image = renderVelovDot(color: velovColor(availability))
-        velovCache.setObject(image, forKey: key)
-        return image
-    }
-
     /// Vide toutes les images : à appeler quand la palette des couleurs de lignes change.
     static func clearAll() {
         vehicleBodyCache.removeAllObjects()
@@ -197,9 +187,6 @@ enum MarkerImageCache {
         stopCache.removeAllObjects()
     }
 
-    // MARK: - Types
-
-
     // MARK: - Caches (type-safe, purgés automatiquement en cas de pression mémoire)
 
     private static let vehicleBodyCache: NSCache<NSString, UIImage>     = makeCache(name: "marker.vehicleBody", limit: 256)
@@ -208,7 +195,7 @@ enum MarkerImageCache {
     private static let vehicleDotCache:   NSCache<NSString, UIImage>      = makeCache(name: "marker.dot",         limit: 128)
     private static let stopCache: NSCache<NSString, UIImage>             = makeCache(name: "marker.stop",        limit: 512)
     // Les fourchettes prévues multiplient les textes : de quoi garder toutes celles d'un glissement du curseur.
-    private static let velovCache: NSCache<NSString, UIImage>            = makeCache(name: "marker.velov",       limit: 1024)
+    private static let placeCache: NSCache<NSString, UIImage>            = makeCache(name: "marker.place",       limit: 1024)
 
     private static func makeCache<K, V>(name: String, limit: Int) -> NSCache<K, V> {
         let cache = NSCache<K, V>()
@@ -216,10 +203,6 @@ enum MarkerImageCache {
         cache.countLimit = limit
         return cache
     }
-
-    // MARK: - Cache keys
-
-
 
     // MARK: - Renderers
 
@@ -282,58 +265,6 @@ enum MarkerImageCache {
             cg.setLineWidth(0.5)
             capsule.stroke()
             text.draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: (size.height - textSize.height) / 2), withAttributes: attributes)
-        }
-    }
-
-    private static func velovColor(_ availability: AvailabilityColor) -> UIColor {
-        uiColor(Color(token: AppColors.shared.parkingAvailability(color: availability)))
-    }
-
-    private static func renderVelovMarker(label: String, color: UIColor, symbol: String) -> UIImage {
-        let text = label as NSString
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 10, weight: .heavy),
-            .foregroundColor: UIColor.white,
-        ]
-        let textSize = text.size(withAttributes: attributes)
-        // Carré de 30 pt pour un nombre, élargi pour qu'une fourchette garde 5 pt de marge de chaque côté.
-        let size = CGSize(width: max(30, ceil(textSize.width) + 13), height: 30)
-        return imageRenderer(size: size).image { ctx in
-            let cg = ctx.cgContext
-            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1.5, dy: 1.5)
-            let path = UIBezierPath(roundedRect: rect, cornerRadius: 9)
-            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: UIColor.black.withAlphaComponent(0.25).cgColor)
-            color.setFill()
-            path.fill()
-            cg.setShadow(offset: .zero, blur: 0, color: nil)
-            UIColor.white.withAlphaComponent(0.9).setStroke()
-            path.lineWidth = 1.5
-            path.stroke()
-
-            let iconConfig = UIImage.SymbolConfiguration(pointSize: 9, weight: .bold)
-            if let icon = UIImage(systemName: symbol, withConfiguration: iconConfig)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
-                let s = icon.size
-                icon.draw(in: CGRect(x: (size.width - s.width) / 2, y: 4, width: s.width, height: s.height))
-            }
-            text.draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: size.height - textSize.height - 3), withAttributes: attributes)
-        }
-    }
-
-    private static func renderVelovDot(color: UIColor) -> UIImage {
-        // Disque de 16 pt, liseré blanc de 2 pt à cheval sur son bord, et la place de son ombre autour.
-        let diameter: CGFloat = 16
-        let margin: CGFloat = 5
-        let side = diameter + 2 * margin
-        return imageRenderer(size: CGSize(width: side, height: side)).image { ctx in
-            let cg = ctx.cgContext
-            let disc = CGRect(x: margin, y: margin, width: diameter, height: diameter)
-            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: color.withAlphaComponent(0.5).cgColor)
-            color.setFill()
-            cg.fillEllipse(in: disc)
-            cg.setShadow(offset: .zero, blur: 0, color: nil)
-            cg.setStrokeColor(UIColor.white.cgColor)
-            cg.setLineWidth(2)
-            cg.strokeEllipse(in: disc)
         }
     }
 
@@ -454,18 +385,16 @@ enum MarkerImageCache {
         }
     }
 
-
     // MARK: - Helpers
 
-    private static func imageRenderer(size: CGSize) -> UIGraphicsImageRenderer {
+    static func imageRenderer(size: CGSize) -> UIGraphicsImageRenderer {
         let fmt = UIGraphicsImageRendererFormat.preferred()
         fmt.opaque = false
         fmt.scale = UIScreen.main.scale
         return UIGraphicsImageRenderer(size: size, format: fmt)
     }
 
-    private static func uiColor(_ color: Color) -> UIColor {
+    static func uiColor(_ color: Color) -> UIColor {
         UIColor(color)
     }
-
 }

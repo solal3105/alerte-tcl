@@ -1,6 +1,5 @@
 import Foundation
 import CoreLocation
-import SwiftUI
 
 /// Type de chantier basé sur nature_chantier du dataset
 enum TravauxNatureChantier: String, CaseIterable {
@@ -406,19 +405,6 @@ struct TravauxProperties: Decodable {
 extension Travaux: Clusterable {
     var coordinate: CLLocationCoordinate2D {
         centroid
-    }
-    
-    var clusterColor: Color {
-        switch importance {
-        case .tresPerturbant: return .appError
-        case .perturbant: return .appWarning
-        case .peuPerturbant: return .appSuccess
-        case .inconnu: return .appNeutral
-        }
-    }
-    
-    var clusterIcon: String {
-        type.icon
     }
 }
 

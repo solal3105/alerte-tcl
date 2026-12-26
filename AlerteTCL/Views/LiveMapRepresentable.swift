@@ -44,12 +44,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
     // MARK: - Lifecycle
 
     func makeUIView(context: Context) -> MKMapView {
-        let mapView = MKMapView(frame: .zero)
-        mapView.delegate = context.coordinator
-        mapView.showsUserLocation = true
-        mapView.showsCompass = false
-        mapView.showsScale = false
-        mapView.pointOfInterestFilter = .excludingAll
+        let mapView = MKMapView.forApp(delegate: context.coordinator, isSatellite: isSatellite)
 
         // Ne pas laisser UIKit ajuster les insets de la MKMapView en fonction
         // de la safe area du UIHostingController parent (tab bar, status bar).
@@ -58,8 +53,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         mapView.register(VehicleAnnotationView.self,   forAnnotationViewWithReuseIdentifier: VehicleAnnotationView.identifier)
         mapView.register(MergedStopAnnotationView.self, forAnnotationViewWithReuseIdentifier: MergedStopAnnotationView.identifier)
-
-        applyMapStyle(to: mapView, satellite: isSatellite)
 
         // Le toucher d'une ligne coupée attend qu'un deuxième toucher n'arrive pas : toucher deux fois
         // pour zoomer près d'une ligne en pointillés n'ouvre pas sa page.
@@ -85,7 +78,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         // Style (plan / satellite)
         if coord.lastAppliedSatellite != isSatellite {
-            applyMapStyle(to: mapView, satellite: isSatellite)
+            mapView.showSatellite(isSatellite)
             coord.lastAppliedSatellite = isSatellite
         }
 
@@ -135,15 +128,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
         }
     }
 
-    /// Force `UIViewRepresentable` à utiliser toute la taille proposée par SwiftUI,
-    /// exactement comme SwiftUI `Map`. Sans ça, `MKMapView.intrinsicContentSize`
-    /// peut prendre le dessus et produire une hauteur incorrecte dans un ZStack.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: MKMapView, context: Context) -> CGSize? {
-        CGSize(
-            width:  proposal.width  ?? UIScreen.main.bounds.width,
-            height: proposal.height ?? UIScreen.main.bounds.height
-        )
-    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: MKMapView, context: Context) -> CGSize? { MKMapView.size(in: proposal) }
 
     static func dismantleUIView(_ uiView: MKMapView, coordinator: Coordinator) {
         coordinator.tearDown()
@@ -738,47 +723,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
             regionDebounce = item
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: item)
         }
-
-        // MARK: Constants
-
-    }
-
-    // MARK: - Style
-
-    private func applyMapStyle(to mapView: MKMapView, satellite: Bool) {
-        if satellite {
-            mapView.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
-        } else {
-            let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .default)
-            config.pointOfInterestFilter = .excludingAll
-            mapView.preferredConfiguration = config
-        }
-    }
-}
-
-private extension MKMapView {
-    /// Niveau de zoom (grille partagée `MapStyle`), le même que la carte soit tournée, inclinée ou non.
-    var zoomLevel: Double {
-        let degrees = 360 * groundWidth(at: bounds.midY) / MKMapSize.world.width
-        return MapStyle.shared.zoomLevel(longitudeDelta: degrees, widthPoints: Double(bounds.width))
-    }
-
-    /// De combien le sol rapetisse à chaque point d'écran vers le haut, sa taille au milieu valant 1 (`MiniatureCamera`).
-    var shrink: Double {
-        let step = bounds.height / 4
-        return (groundWidth(at: bounds.midY) / groundWidth(at: bounds.midY + step) - 1) / step
-    }
-
-    func offsetFromCenter(of coordinate: CLLocationCoordinate2D) -> CGPoint {
-        let place = convert(coordinate, toPointTo: self)
-        return CGPoint(x: place.x - bounds.midX, y: place.y - bounds.midY)
-    }
-
-    /// Ce que l'écran montre d'un bord à l'autre à cette hauteur, en points de carte.
-    private func groundWidth(at y: CGFloat) -> Double {
-        let left = MKMapPoint(convert(CGPoint(x: bounds.minX, y: y), toCoordinateFrom: self))
-        let right = MKMapPoint(convert(CGPoint(x: bounds.maxX, y: y), toCoordinateFrom: self))
-        return hypot(right.x - left.x, right.y - left.y)
     }
 }
 

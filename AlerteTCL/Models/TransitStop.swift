@@ -1,7 +1,6 @@
 import Foundation
 import Shared
 import CoreLocation
-import SwiftUI
 
 // MARK: - Transit Stop Model
 
@@ -152,20 +151,7 @@ extension Array where Element: Hashable {
 
 // MARK: - Clusterable Conformance (for viewport filtering)
 
-extension TransitStop: Clusterable {
-    // coordinate is already defined in the struct
-    
-    var clusterColor: Color {
-        if let firstPassage = nextPassage {
-            return TransportMode.detectFromLine(firstPassage.ligne).color
-        }
-        return .appNeutral
-    }
-    
-    var clusterIcon: String {
-        "bus.fill"
-    }
-}
+extension TransitStop: Clusterable {}
 
 // MARK: - Merged Stop (groups stops within 30m)
 

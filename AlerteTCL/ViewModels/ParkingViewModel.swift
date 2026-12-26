@@ -17,12 +17,12 @@ final class ParkingViewModel: ObservableObject {
     }
     @Published var showParcRelais: Bool = true
     /// Stations Vélo'v (type « Vélo'v » seulement), rechargées toutes les minutes comme les parkings voiture.
-    @Published private(set) var velovStations: [VelovStation] = []
+    @Published private(set) var velovStations: [VelovStation] = [] { didSet { showVelovMarkers() } }
     /// Ce que les marqueurs Vélo'v comptent : tous les vélos, une motorisation, ou les places libres.
     /// Le choix est conservé entre deux lancements.
     @Published private(set) var velovFilter: VelovFilter = VelovFilter.companion.fromName(
         name: UserDefaults.standard.string(forKey: ParkingViewModel.velovFilterKey)
-    )
+    ) { didSet { showVelovMarkers() } }
     private static let velovFilterKey = "parking.velovFilter"
     /// Heure où `velovStations` a été relevé (epoch, ms) : le départ des prévisions, le même pour la
     /// carte et pour la fiche d'une station.
@@ -35,13 +35,16 @@ final class ParkingViewModel: ObservableObject {
     private(set) var velovForecastStep: Int32 = 0
     /// Marqueurs prévus à l'échéance du curseur. Nil à « Maintenant », et tant que la première prévision
     /// demandée n'est pas arrivée : la carte dessine alors l'état réel.
-    @Published private var velovForecastMarkers: [VelovMapMarker]?
+    private var velovForecastMarkers: [VelovMapMarker]? { didSet { showVelovMarkers() } }
+    /// Ce que la carte dessine : l'état réel de chaque station, ou sa prévision quand la barre d'heure a quitté « Maintenant ».
+    @Published private(set) var velovMarkers: [VelovMapMarker] = []
     @Published var isLoading = false
     @Published var error: String?
     @Published var lastUpdate: Date?
     @Published var isViewActive = false
-    @Published var currentZoomLevel: Double = 0.15
-    @Published var visibleRegion: MKCoordinateRegion?
+    /// Ce que la carte montre depuis qu'elle s'est arrêtée, et sa hauteur en degrés.
+    private var visibleRegion: MKCoordinateRegion?
+    private var currentZoomLevel: Double { visibleRegion?.span.latitudeDelta ?? 0.15 }
     @Published var isLoadingInBackground = false
     
     // Debounce pour éviter trop de requêtes lors du pan/zoom
@@ -107,7 +110,8 @@ final class ParkingViewModel: ObservableObject {
     // Cache par type pour éviter de recharger
     private var parkingsCache: [ParkingType: [Parking]] = [:]
     
-    @Published var mapRegion: MKCoordinateRegion = MKCoordinateRegion(
+    /// Ce qu'on charge tant que la carte n'a pas dit ce qu'elle montre.
+    private let defaultRegion = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659),
         span: MKCoordinateSpan(latitudeDelta: 0.15, longitudeDelta: 0.15)
     )
@@ -117,22 +121,6 @@ final class ParkingViewModel: ObservableObject {
     
     private let clusteringConfig: ClusteringEngine.Configuration = .default
 
-    var totalPlacesDisponibles: Int {
-        parkings.reduce(0) { $0 + $1.placesDisponibles }
-    }
-    
-    var totalCapacite: Int {
-        parkings.reduce(0) { $0 + $1.capaciteTotale }
-    }
-    
-    var parkingsOuverts: Int {
-        parkings.filter { $0.etat == .ouvert }.count
-    }
-    
-    var parkingsAvecPlaces: Int {
-        parkings.filter { $0.placesDisponibles > 0 && $0.etat == .ouvert }.count
-    }
-    
     // MARK: - Viewport Filtering
     
     /// Parkings visibles dans la région actuelle (avec buffer)
@@ -149,33 +137,25 @@ final class ParkingViewModel: ObservableObject {
     @Published private(set) var displayClusters: [MapCluster<Parking>] = []
     @Published private(set) var displayParkings: [Parking] = []
     private var lastClusteringZoom: Double = 0
-    private var lastClusteringParkingCount: Int = 0
+    private var lastClusteringIds: [String] = []
 
     /// Clustering actif dès que ≥ 50 points visibles (vélo/2-roues), ou selon le zoom (voitures).
-    private var shouldCluster: Bool {
+    private func shouldCluster(_ visible: [Parking]) -> Bool {
         if selectedParkingType == .bike || selectedParkingType == .motorized2Wheel {
-            return visibleParkings.count >= 50
+            return visible.count >= 50
         }
         return ClusteringEngine.shouldCluster(zoomLevel: currentZoomLevel, config: clusteringConfig)
     }
 
     private func updateClustersIfNeeded(force: Bool = false) {
-        let zoomChanged = abs(currentZoomLevel - lastClusteringZoom) > 0.003
-        let countChanged = visibleParkings.count != lastClusteringParkingCount
-        guard force || zoomChanged || countChanged else { return }
-
-        // Appliquer le filtre temps réel avant le clustering
-        let visible: [Parking]
-        if selectedParkingType == .car && !showRealtimeParkings {
-            // Masquer les parkings voiture (laisser seulement les P+R via showParcRelais)
-            visible = []
-        } else {
-            visible = visibleParkings
-        }
+        // Le filtre temps réel masque les parkings voiture et laisse les P+R (showParcRelais)
+        let visible = selectedParkingType == .car && !showRealtimeParkings ? [] : visibleParkings
+        let ids = visible.map(\.id)
+        guard force || abs(currentZoomLevel - lastClusteringZoom) > 0.003 || ids != lastClusteringIds else { return }
         lastClusteringZoom = currentZoomLevel
-        lastClusteringParkingCount = visible.count
+        lastClusteringIds = ids
 
-        if shouldCluster {
+        if shouldCluster(visible) {
             let result = ClusteringEngine.createClusters(from: visible, zoomLevel: currentZoomLevel, config: clusteringConfig)
             displayClusters = result.clusters
             displayParkings = result.unclustered
@@ -190,15 +170,11 @@ final class ParkingViewModel: ObservableObject {
         displayClusters = []
         displayParkings = []
         lastClusteringZoom = -1
-        lastClusteringParkingCount = -1
+        lastClusteringIds = []
     }
-    
-    func updateZoomLevel(_ span: MKCoordinateSpan) {
-        currentZoomLevel = span.latitudeDelta
-        updateClustersIfNeeded()
-    }
-    
-    func updateVisibleRegion(_ region: MKCoordinateRegion) {
+
+    /// La carte s'est arrêtée là.
+    func show(_ region: MKCoordinateRegion) {
         let previousRegion = visibleRegion
         visibleRegion = region
         updateClustersIfNeeded()
@@ -251,9 +227,6 @@ final class ParkingViewModel: ObservableObject {
             updateClustersIfNeeded(force: true)
             
             AppLogger.debug("✅ ParkingViewModel: \(parkings.count) parkings \(selectedParkingType.rawValue) chargés avec succès")
-            AppLogger.debug("📊 ParkingViewModel: Total places: \(totalPlacesDisponibles)/\(totalCapacite)")
-            AppLogger.debug("🅿️ ParkingViewModel: Parkings ouverts: \(parkingsOuverts)")
-            
         } catch {
             AppLogger.debug("⚠️ Erreur parkings (non-bloquante): \(error.localizedDescription)")
             self.error = error.localizedDescription
@@ -307,7 +280,7 @@ final class ParkingViewModel: ObservableObject {
     /// Chargement initial pour vélos/2-roues basé sur la région courante
     func loadParkingsProgressively() async {
         // Utiliser la région visible ou la région par défaut
-        let region = visibleRegion ?? mapRegion
+        let region = visibleRegion ?? defaultRegion
         await loadParkingsInRegion(region)
     }
 
@@ -334,16 +307,8 @@ final class ParkingViewModel: ObservableObject {
         }
     }
 
-    /// Ce que la carte dessine dans la région visible, comme les parkings : l'état réel de chaque
-    /// station, ou sa prévision quand le curseur d'heure a quitté « Maintenant ».
-    var visibleVelovMarkers: [VelovMapMarker] {
-        let markers = velovForecastMarkers ?? velovStations.map { VelovMapMarker(station: $0, filter: velovFilter) }
-        guard let region = visibleRegion else { return markers }
-        let minLat = region.center.latitude - region.span.latitudeDelta
-        let maxLat = region.center.latitude + region.span.latitudeDelta
-        let minLon = region.center.longitude - region.span.longitudeDelta
-        let maxLon = region.center.longitude + region.span.longitudeDelta
-        return markers.filter { $0.station.lat >= minLat && $0.station.lat <= maxLat && $0.station.lng >= minLon && $0.station.lng <= maxLon }
+    private func showVelovMarkers() {
+        velovMarkers = velovForecastMarkers ?? velovStations.map { VelovMapMarker(station: $0, filter: velovFilter) }
     }
 
     /// La station `id` dans le dernier relevé : une fiche ouverte suit ainsi les rafraîchissements.
@@ -482,12 +447,12 @@ final class ParkingViewModel: ObservableObject {
                 self.updateClustersIfNeeded(force: true)
             }
             
-            // Charger les P+R en parallèle
+            // Les P+R, en parallèle, sur la carte des voitures
             async let prLoad: Void = self.loadParcRelais()
 
             // Voitures et Vélo'v : recharger si le dernier relevé date de plus d'une minute (temps réel) ;
             // un simple retour sur l'onglet garde ce qui est à l'écran, prévision comprise.
-            // Vélos/2-roues : charger via updateVisibleRegion.
+            // Vélos/2-roues : charger ce que la carte montre (`show`).
             if self.hasLiveData {
                 if !self.isFresh { await self.refreshLiveData() }
             } else if self.parkings.isEmpty {
@@ -498,9 +463,10 @@ final class ParkingViewModel: ObservableObject {
         }
     }
 
-    func loadParcRelais(forceRefresh: Bool = false) async {
+    private func loadParcRelais() async {
+        guard selectedParkingType == .car else { return }
         do {
-            parcRelais = try await ParcRelaisService.shared.fetchParcRelais(forceRefresh: forceRefresh)
+            parcRelais = try await ParcRelaisService.shared.fetchParcRelais(forceRefresh: false)
         } catch {
             AppLogger.debug("⚠️ ParcRelais: \(error.localizedDescription)")
         }

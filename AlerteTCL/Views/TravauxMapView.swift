@@ -10,24 +10,21 @@ struct TravauxMapView: View {
     @State private var selectedTravaux: Travaux?
     @State private var pendingWorkId: String?
     @State private var showFilters = false
-    @State private var mapCameraPosition: MapCameraPosition = .region(
-        MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659),
-            span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
-        )
-    )
-    @State private var currentSpan: MKCoordinateSpan = MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+    @State private var move = MapMove.to(CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659), span: 0.08, isAnimated: false)
     @State private var hasSetInitialLocation = false
     @State private var isSatellite = false
 
-    // Afficher les polygones à partir d'un zoom moyen
-    private var shouldShowPolygons: Bool {
-        currentSpan.latitudeDelta < 0.03 // Zoom moyen (< 3km)
-    }
-    
     var body: some View {
         ZStack {
-            mapContent
+            map
+            if viewModel.isLoading && viewModel.travaux.isEmpty {
+                loadingOverlay
+            }
+            if let error = viewModel.error, viewModel.travaux.isEmpty {
+                ServerErrorOverlay(error: error) {
+                    Task { await viewModel.loadTravaux() }
+                }
+            }
             MapBottomFade()
             overlayControls
         }
@@ -50,10 +47,7 @@ struct TravauxMapView: View {
             resolvePendingWork()
         }
         .onChange(of: viewModel.travaux) { _, _ in resolvePendingWork() }
-        .withInitialLocation(
-            mapCameraPosition: $mapCameraPosition,
-            hasSetInitialLocation: $hasSetInitialLocation
-        )
+        .withInitialLocation(move: $move, hasSetInitialLocation: $hasSetInitialLocation)
     }
 
     /// Un lien sans chantier ouvre seulement la carte ; avec un chantier, sa fiche suit dès les données.
@@ -67,91 +61,32 @@ struct TravauxMapView: View {
         guard let id = pendingWorkId, let travaux = viewModel.travaux.first(where: { $0.id == id }) else { return }
         pendingWorkId = nil
         hasSetInitialLocation = true
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-            mapCameraPosition = .region(MKCoordinateRegion(
-                center: travaux.centroid,
-                span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006)
-            ))
-        }
+        move = .to(travaux.centroid, span: 0.006)
         Task {
             try? await Task.sleep(for: .milliseconds(500))
             await MainActor.run { selectedTravaux = travaux }
         }
     }
     
-    private var mapContent: some View {
-        MapReader { proxy in
-            Map(position: $mapCameraPosition) {
-                // Afficher les polygones pour les travaux qui ne sont PAS dans des clusters
-                if shouldShowPolygons {
-                    let nonClusteredTravaux = viewModel.nonClusteredTravaux
-                    
-                    ForEach(nonClusteredTravaux.indices, id: \.self) { travauxIndex in
-                        let travaux = nonClusteredTravaux[travauxIndex]
-                        ForEach(travaux.coordinates.indices, id: \.self) { polygonIndex in
-                            MapPolygon(coordinates: travaux.coordinates[polygonIndex])
-                                .foregroundStyle(travaux.progressColor.opacity(0.3))
-                                .stroke(travaux.progressColor, lineWidth: 2)
-                        }
-                    }
-                }
-                
-                // Afficher les clusters de travaux
-                ForEach(viewModel.displayClusters, id: \.id) { cluster in
-                    Annotation("", coordinate: cluster.coordinate) {
-                        TravauxClusterMarker(cluster: cluster)
-                            .onTapGesture {
-                                // Zoom sur le cluster au tap
-                                withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                    mapCameraPosition = .region(
-                                        MKCoordinateRegion(
-                                            center: cluster.coordinate,
-                                            span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015)
-                                        )
-                                    )
-                                }
-                            }
-                    }
-                }
-                
-                // Afficher les travaux non clusterisés
-                ForEach(viewModel.displayTravaux) { travaux in
-                    Annotation(travaux.nomChantier, coordinate: travaux.centroid, anchor: .bottom) {
-                        TravauxMarker(travaux: travaux)
-                            .onTapGesture {
-                                selectedTravaux = travaux
-                            }
-                    }
-                    .annotationTitles(.hidden)
-                    .tag(travaux.id)
-                }
-                
-                if locationService.currentLocation != nil {
-                    UserAnnotation()
-                }
-            }
-            .mapStyle(isSatellite ? .imagery(elevation: .realistic) : .standard(pointsOfInterest: .excludingAll))
-            .mapControlVisibility(.hidden)
-            .ignoresSafeArea(edges: .top)
-            .onMapCameraChange { context in
-                currentSpan = context.region.span
-                viewModel.updateZoomLevel(context.region.span)
-                viewModel.updateVisibleRegion(context.region)
-            }
-            .overlay {
-                if viewModel.isLoading && viewModel.travaux.isEmpty {
-                    loadingOverlay
-                }
-                
-                if let error = viewModel.error, viewModel.travaux.isEmpty {
-                    ServerErrorOverlay(error: error) {
-                        Task { await viewModel.loadTravaux() }
-                    }
-                }
-            }
+    private var map: some View {
+        PlacesMap(move: move, places: places, shapes: viewModel.areas.flatMap(\.shapes), isSatellite: isSatellite) { viewModel.show($0) }
+            .ignoresSafeArea()
+    }
+
+    /// Les groupes, que l'on touche pour s'en approcher, puis les chantiers.
+    private var places: [MapPlace] {
+        let clusters = viewModel.clusters.map { cluster in
+            MapPlace(id: cluster.id, coordinate: cluster.coordinate, name: "\(cluster.count) chantiers") { _ in
+                MarkerImageCache.cluster(count: cluster.count, tint: cluster.tint)
+            } onTap: { move = .to(cluster.coordinate, span: 0.015) }
+        }
+        return clusters + viewModel.displayTravaux.map { travaux in
+            MapPlace(id: travaux.id, coordinate: travaux.centroid, name: travaux.nomChantier) { _ in
+                MarkerImageCache.worksDisc(travaux)
+            } onTap: { selectedTravaux = travaux }
         }
     }
-    
+
     private var loadingOverlay: some View {
         VStack(spacing: 16) {
             ProgressView()
@@ -188,14 +123,7 @@ struct TravauxMapView: View {
 
                     MapGlassButton(systemImage: "location.fill") {
                         if let userLocation = locationService.currentLocation {
-                            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                mapCameraPosition = .region(
-                                    MKCoordinateRegion(
-                                        center: userLocation.coordinate,
-                                        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                                    )
-                                )
-                            }
+                            move = .to(userLocation.coordinate, span: 0.01)
                         } else {
                             locationService.requestPermission()
                             locationService.startUpdatingLocation()
@@ -210,50 +138,13 @@ struct TravauxMapView: View {
     
 }
 
-// MARK: - Travaux Marker
+// MARK: - Emprise
 
-struct TravauxMarker: View {
-    let travaux: Travaux
-    
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(travaux.progressColor)
-                .frame(width: 32, height: 32)
-                .shadow(color: travaux.progressColor.opacity(0.4), radius: 4, x: 0, y: 2)
-            
-            Image(systemName: travaux.type.icon)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.3), radius: 1, x: 0, y: 1)
-        }
-        .overlay(
-            importanceBadge
-                .offset(x: 12, y: -12)
-        )
-    }
-    
-    private var importanceBadge: some View {
-        Group {
-            switch travaux.importance {
-            case .tresPerturbant:
-                Circle()
-                    .fill(Color.appError)
-                    .frame(width: 14, height: 14)
-                    .overlay(
-                        Text("!")
-                            .font(.system(size: 10, weight: .black))
-                            .foregroundStyle(.white)
-                    )
-                    .overlay(Circle().stroke(.white, lineWidth: 2))
-            case .perturbant:
-                Circle()
-                    .fill(Color.appWarning)
-                    .frame(width: 12, height: 12)
-                    .overlay(Circle().stroke(.white, lineWidth: 2))
-            default:
-                EmptyView()
-            }
+private extension Travaux {
+    /// L'emprise du chantier, à la couleur de son avancement.
+    var shapes: [MapShape] {
+        coordinates.indices.map { index in
+            MapShape(id: "\(id) \(index) \(progressToken)", coordinates: { coordinates[index] }, color: progressColor, width: 2, fill: 0.3)
         }
     }
 }
