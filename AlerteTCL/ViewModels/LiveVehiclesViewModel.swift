@@ -13,12 +13,16 @@ final class LiveVehiclesViewModel: ObservableObject {
     /// pas besoin de déclencher `objectWillChange` pour faire rafraîchir la vue.
     /// Eviter de publier ce dict (~1000 entrées) économise des invalidations SwiftUI.
     var animatedVehicles: [String: AnimatedVehicle] = [:]
-    @Published var busLines: [BusLine] = [] {
-        didSet { streetRoutes = [:] }
+    /// Les lignes de bus et leurs tracés.
+    private var busLines: [NetworkLine] = [] {
+        didSet { linesChanged() }
     }
-    @Published var transitLines: [TransitLine] = [] {
-        didSet { streetRoutes = [:] }
+    /// Le métro, les funiculaires, les trams et le Rhônexpress, avec leurs tracés.
+    private var transitLines: [NetworkLine] = [] {
+        didSet { linesChanged() }
     }
+    /// Les lignes dont la carte dessine le tracé, du dessous vers le dessus.
+    @Published private(set) var shownLines: [NetworkLine] = []
     @Published var isLoading = false
     @Published var error: String?
     @Published var lastUpdate: Date?
@@ -39,16 +43,19 @@ final class LiveVehiclesViewModel: ObservableObject {
     /// Filtre « bus de cet arrêt » (ligne + sens) choisi depuis la fiche d'un arrêt.
     /// Volontairement non persisté : il disparaît à la fermeture de l'application.
     @Published private(set) var stopFocus: StopLineFocus? {
-        didSet { updateFilteredVehicles() }
+        didSet {
+            updateFilteredVehicles()
+            updateShownLines()
+        }
     }
     @Published var showBusTraces = false {
-        didSet { UserDefaults.standard.set(showBusTraces, forKey: PersistenceKey.showBusTraces) }
+        didSet { tracesChanged(showBusTraces, key: PersistenceKey.showBusTraces) }
     }
     @Published var showTramTraces = true {
-        didSet { UserDefaults.standard.set(showTramTraces, forKey: PersistenceKey.showTramTraces) }
+        didSet { tracesChanged(showTramTraces, key: PersistenceKey.showTramTraces) }
     }
     @Published var showMetroTraces = true {
-        didSet { UserDefaults.standard.set(showMetroTraces, forKey: PersistenceKey.showMetroTraces) }
+        didSet { tracesChanged(showMetroTraces, key: PersistenceKey.showMetroTraces) }
     }
     /// Non-@Published : lu par le filtre de l'écran mais pas par
     /// les Views SwiftUI (la carte est en UIKit). Publier cette propriété
@@ -170,15 +177,38 @@ final class LiveVehiclesViewModel: ObservableObject {
         showsStreets ? filteredVehicles : filteredVehicles.filter { $0.id == stopFocus?.vehicleId }
     }
 
+    /// D'autres lignes viennent d'arriver.
+    private func linesChanged() {
+        streetRoutes = [:]
+        prepareStreets()
+        updateShownLines()
+    }
+
+    /// Un réglage des tracés vient de changer.
+    private func tracesChanged(_ areShown: Bool, key: String) {
+        UserDefaults.standard.set(areShown, forKey: key)
+        updateShownLines()
+    }
+
+    /// Celle qu'on suit, seule, quels que soient les réglages ; sinon celles qu'ils laissent voir.
+    private func updateShownLines() {
+        let lines: [NetworkLine] = if let focus = stopFocus {
+            (busLines + transitLines).filter { focus.isLine(name: $0.name) }
+        } else {
+            (showBusTraces ? busLines : []) + transitLines.filter { $0.isTram ? showTramTraces : showMetroTraces }
+        }
+        if lines != shownLines { shownLines = lines }
+    }
+
     /// Prépare, hors du fil de l'interface, les rues de leurs lignes : elles servent dès la position suivante.
     private func prepareStreets() {
-        let (bus, transit) = (busLines, transitLines)
+        let lines = transitLines + busLines
         for line in Set(streetVehicles.map(\.lineName)) where streetRoutes[line] == nil {
             let straight = StreetRoutes(traces: [])
             streetRoutes[line] = straight
             Task {
                 let ready = await Task.detached(priority: .utility) {
-                    StreetRoutes(traces: Self.traces(of: line, busLines: bus, transitLines: transit))
+                    StreetRoutes(name: line, lines: lines)
                 }.value
                 // D'autres tracés sont peut-être arrivés entre-temps
                 if streetRoutes[line] === straight { streetRoutes[line] = ready }
@@ -186,13 +216,6 @@ final class LiveVehiclesViewModel: ObservableObject {
         }
     }
 
-    /// Les tracés de la ligne `line`, dans l'ordre du fichier.
-    nonisolated static func traces(of line: String, busLines: [BusLine], transitLines: [TransitLine]) -> [[LatLng]] {
-        let coordinates = transitLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.coordinates)
-            + busLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.coordinates)
-        return coordinates.map { $0.map(\.latLng) }
-    }
-    
     /// Relu à chaque synchronisation de la carte : un véhicule peut franchir le délai
     /// d'obsolescence entre deux fetchs, il ne doit alors plus être redessiné.
     var displayVehicles: [Vehicle] { filteredVehicles.filter(\.isShownOnMap) }
@@ -255,8 +278,8 @@ final class LiveVehiclesViewModel: ObservableObject {
     
     func loadBusLines() async {
         do {
-            busLines = try await BusLineService.shared.fetchBusLines()
-            AppLogger.debug("✅ ViewModel: \(busLines.count) lignes C chargées")
+            busLines = try await BusLineService.companion.shared.fetchBusLines()
+            AppLogger.debug("✅ ViewModel: \(busLines.count) lignes de bus chargées")
         } catch {
             AppLogger.debug("❌ Erreur chargement lignes de bus: \(error)")
         }
@@ -264,8 +287,8 @@ final class LiveVehiclesViewModel: ObservableObject {
     
     func loadTransitLines() async {
         do {
-            transitLines = try await TransitLineService.shared.fetchTransitLines()
-            AppLogger.debug("✅ ViewModel: \(transitLines.count) lignes de transport chargées")
+            transitLines = try await TransitLineService.companion.shared.fetchTransitLines()
+            AppLogger.debug("✅ ViewModel: \(transitLines.count) lignes de métro et de tram chargées")
         } catch {
             AppLogger.debug("❌ Erreur chargement lignes de transport: \(error)")
         }

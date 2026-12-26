@@ -16,7 +16,7 @@ struct VelovMapView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var move = MapMove.to(CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659), span: 0.03, isAnimated: false)
     @State private var hasSetInitialLocation = false
-    @State private var transitLines: [TransitLine] = []
+    @State private var transitLines: [NetworkLine] = []
     /// La station de la fiche compacte.
     @State private var selected: VelovStation?
     /// La station de la fiche complète.
@@ -74,7 +74,7 @@ struct VelovMapView: View {
             viewModel.onAppear()
             // Les tracés du réseau ne changent pas : chargés une fois, pas à chaque retour sur l'onglet.
             if transitLines.isEmpty {
-                Task { transitLines = (try? await TransitLineService.shared.fetchTransitLines()) ?? [] }
+                Task { transitLines = (try? await TransitLineService.companion.shared.fetchTransitLines()) ?? [] }
             }
         }
         .onDisappear { viewModel.onDisappear() }
@@ -109,7 +109,7 @@ struct VelovMapView: View {
 
     private var map: some View {
         PlacesMap(
-            move: move, places: tripPlaces ?? stationPlaces, shapes: transitLines.shapes(opacity: trip.isActive ? 0.35 : 0.85) + tripShapes,
+            move: move, places: tripPlaces ?? stationPlaces, shapes: transitLines.map { $0.shape(opacity: trip.isActive ? 0.35 : 0.85) } + tripShapes,
             pin: trip.to.map { MapPin(name: $0.name, coordinate: $0.coordinate.clCoordinate) }, bottomMargin: timeBarReserve
         )
         .ignoresSafeArea()

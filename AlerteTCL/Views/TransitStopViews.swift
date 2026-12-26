@@ -284,7 +284,6 @@ private struct MiniLine: View {
 
 struct MergedStopDetailSheet: View {
     let mergedStop: MergedStop
-    let stopsVM: TransitStopViewModel
     /// Positions des véhicules, pour dire où est le bus de chaque passage (mises à jour toutes les 15 s).
     @ObservedObject var liveVM: LiveVehiclesViewModel
     /// Appelé quand l'utilisateur veut voir sur la carte les bus d'une ligne dans un sens
@@ -296,6 +295,8 @@ struct MergedStopDetailSheet: View {
     var networkCuts: NetworkCutsFile? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var allPassages: [Passage] = []
+    /// Les derniers reçus de chaque quai.
+    @State private var passages: [Int32: [Passage]] = [:]
     @State private var isLoading = false
     @State private var showWidgetSheet = false
     /// Terminus par ligne et sens, pour déduire le sens d'une destination affichée.
@@ -312,7 +313,7 @@ struct MergedStopDetailSheet: View {
     /// Les sens viennent des dessertes des quais, donc connus même sans passage annoncé.
     private var widgetOptions: [WidgetStop] {
         passageGroups.map { group in
-            let stopId = group.stopId.map { Int(truncating: $0) } ?? mergedStop.stops[0].id
+            let stopId = group.stopId.map { Int(truncating: $0) } ?? Int(mergedStop.stops[0].id)
             return WidgetStop(stopId: stopId, stopName: mergedStop.nom, line: group.line, direction: group.terminus)
         }
     }
@@ -330,13 +331,11 @@ struct MergedStopDetailSheet: View {
 
     /// Tous les sens connus, y compris ceux qui ne font qu'arriver ; sert à charger les fiches horaires.
     private var allGroups: [PassageGroup] {
-        let dessertes = Dictionary(uniqueKeysWithValues: mergedStop.stops.map { (KotlinInt(value: Int32($0.id)), $0.desserte) })
-        return StopPassages.shared.group(passages: allPassages.map(\.shared), dessertes: dessertes, termini: termini)
+        let dessertes = Dictionary(uniqueKeysWithValues: mergedStop.stops.map { (KotlinInt(value: $0.id), $0.desserte) })
+        return StopPassages.shared.group(passages: allPassages, dessertes: dessertes, termini: termini)
     }
 
-    private var stopIds: [KotlinInt] { mergedStop.stops.map { KotlinInt(value: Int32($0.id)) } }
-
-    private var commune: String? { mergedStop.stops.map(\.commune).first { !$0.isEmpty } }
+    private var stopIds: [KotlinInt] { mergedStop.stops.map { KotlinInt(value: $0.id) } }
 
     var body: some View {
         NavigationStack {
@@ -407,28 +406,17 @@ struct MergedStopDetailSheet: View {
         // Charger les passages de TOUS les quais du groupe en parallèle, et afficher dès qu'un
         // quai a répondu : l'attente perçue est celle du plus rapide, pas du plus lent.
         await withTaskGroup(of: Void.self) { group in
-            for stop in mergedStop.stops {
-                let stopId = stop.id
+            for stopId in mergedStop.stops.map(\.id) {
                 group.addTask { @MainActor in
-                    await stopsVM.loadAllPassagesForStop(stopId: stopId)
-                    mergeLoadedPassages()
+                    guard let received = try? await TransitStopService.companion.shared.fetchPassagesForStop(stopId: stopId) else { return }
+                    passages[stopId] = received
+                    let all = passages.values.joined().sorted { $0.heurepassage < $1.heurepassage }
+                    if all != allPassages { allPassages = all }
+                    if !all.isEmpty { isLoading = false }
                 }
             }
         }
-        mergeLoadedPassages()
         isLoading = false
-    }
-
-    /// Rassemble les passages déjà chargés de tous les quais du groupe, triés par heure.
-    @MainActor
-    private func mergeLoadedPassages() {
-        let ids = Set(mergedStop.stops.map(\.id))
-        let passages = stopsVM.transitStops
-            .filter { ids.contains($0.id) }
-            .flatMap(\.passages)
-            .sorted { $0.heurepassage < $1.heurepassage }
-        if passages != allPassages { allPassages = passages }
-        if !passages.isEmpty { isLoading = false }
     }
 
     /// Charge l'ordre des arrêts de chaque ligne et sens affichés (une seule requête par sens, gardée en cache).
@@ -490,7 +478,7 @@ struct MergedStopDetailSheet: View {
         StopTimetableRequest(
             line: group.line,
             destination: group.terminus,
-            stopIds: mergedStop.stops.map(\.id).sorted(),
+            stopIds: mergedStop.stops.map { Int($0.id) }.sorted(),
             stopName: mergedStop.nom
         )
     }
@@ -503,7 +491,7 @@ struct MergedStopDetailSheet: View {
                     .font(.title3.weight(.bold))
                     .lineLimit(2)
                 HStack(spacing: 6) {
-                    if let commune {
+                    if let commune = mergedStop.commune {
                         Text(commune)
                     }
                     if mergedStop.pmr {

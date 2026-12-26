@@ -29,21 +29,6 @@ enum MapDetail {
     }
 }
 
-/// Un trait ou une zone, sous les repères. Le même identifiant garde le même dessin, à son opacité près : il doit donc changer avec la
-/// couleur ou le tracé.
-struct MapShape: Identifiable {
-    let id: String
-    /// Ses morceaux, dessinés ensemble, sans s'assombrir là où ils se croisent ; demandés une seule fois, quand la carte le dessine.
-    let paths: () -> [[CLLocationCoordinate2D]]
-    let color: Color
-    let width: CGFloat
-    var opacity: CGFloat = 1
-    /// Longueurs des traits et des blancs ; plein sans elles.
-    var dash: [CGFloat] = []
-    /// L'opacité de l'intérieur ; un simple trait sans elle.
-    var fill: CGFloat?
-}
-
 /// Le lieu où l'on va : l'épingle de Plans, son nom dessous.
 struct MapPin {
     let name: String
@@ -129,8 +114,7 @@ struct PlacesMap: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate {
         private var shown: PlacesMap?
         private var places: [String: PlaceAnnotation] = [:]
-        private var overlays: [String: MKShape & MKOverlay] = [:]
-        private var shapes: [String: MapShape] = [:]
+        private let shapes = MapShapeLayer()
         private var pin: MKPointAnnotation?
         private var detail = MapDetail.district
 
@@ -142,7 +126,7 @@ struct PlacesMap: UIViewRepresentable {
                 map.layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8 + content.bottomMargin, right: 8)
             }
             if before?.move != content.move { content.move.apply(to: map) }
-            show(content.shapes, on: map)
+            shapes.show(content.shapes, on: map)
             show(content.places, on: map)
             show(content.pin, on: map)
         }
@@ -214,43 +198,7 @@ struct PlacesMap: UIViewRepresentable {
 
         // MARK: Tracés
 
-        private func show(_ new: [MapShape], on map: MKMapView) {
-            var gone = overlays
-            var added: [MKOverlay] = []
-            for shape in new {
-                if let overlay = gone.removeValue(forKey: shape.id) {
-                    if shapes[shape.id]?.opacity != shape.opacity { map.renderer(for: overlay)?.alpha = shape.opacity }
-                } else {
-                    let paths = shape.paths()
-                    let overlay: MKShape & MKOverlay = shape.fill == nil
-                        ? MKMultiPolyline(paths.map { MKPolyline(coordinates: $0, count: $0.count) })
-                        : MKMultiPolygon(paths.map { MKPolygon(coordinates: $0, count: $0.count) })
-                    (overlay as MKShape).title = shape.id
-                    overlays[shape.id] = overlay
-                    added.append(overlay)
-                }
-                shapes[shape.id] = shape
-            }
-            if !gone.isEmpty {
-                for id in gone.keys { (overlays[id], shapes[id]) = (nil, nil) }
-                map.removeOverlays(Array(gone.values))
-            }
-            if !added.isEmpty { map.addOverlays(added, level: .aboveRoads) }
-        }
-
-        func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            guard let id = (overlay as? MKShape)?.title, let shape = shapes[id] else { return MKOverlayRenderer(overlay: overlay) }
-            let renderer: MKOverlayPathRenderer = shape.fill == nil ? MKMultiPolylineRenderer(overlay: overlay) : MKMultiPolygonRenderer(overlay: overlay)
-            let color = UIColor(shape.color)
-            renderer.strokeColor = color
-            renderer.fillColor = shape.fill.map { color.withAlphaComponent($0) }
-            renderer.lineWidth = shape.width
-            renderer.lineDashPattern = shape.dash.isEmpty ? nil : shape.dash.map { NSNumber(value: Double($0)) }
-            renderer.lineCap = .round
-            renderer.lineJoin = .round
-            renderer.alpha = shape.opacity
-            return renderer
-        }
+        func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer { shapes.renderer(for: overlay) }
 
         // MARK: Mouvement
 
@@ -266,20 +214,6 @@ struct PlacesMap: UIViewRepresentable {
             guard map.bounds.width > 0 else { return }
             // La carte peut le dire pendant que SwiftUI met l'écran à jour : la suite attend qu'il ait fini
             Task { @MainActor [weak self, region = map.region] in self?.shown?.onMove(region) }
-        }
-    }
-}
-
-extension [TransitLine] {
-    /// Le réseau en fond, sous les lieux : un seul tracé par ligne, là où il y en a des centaines de morceaux.
-    func shapes(opacity: CGFloat) -> [MapShape] {
-        let pieces = Dictionary(grouping: self, by: \.name)
-        var seen = Set<String>()
-        return filter { seen.insert($0.name).inserted }.map { line in
-            MapShape(
-                id: "\(line.name) \(line.lineColor)", paths: { (pieces[line.name] ?? []).map(\.coordinates) },
-                color: line.lineColor, width: line.lineWidth, opacity: opacity
-            )
         }
     }
 }

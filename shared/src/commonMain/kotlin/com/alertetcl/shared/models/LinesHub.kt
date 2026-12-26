@@ -195,9 +195,9 @@ object LinesHub {
      * Les arrêts de la carte prêts à chercher, à préparer une fois : un seul par nom et commune (les quais
      * d'un même lieu), avec toutes leurs lignes dans l'ordre du réseau, sans les lignes scolaires.
      */
-    fun searchableStops(stops: List<SearchStop>): List<SearchStop> =
-        stops.groupBy { "${it.normalized}|${it.commune}" }.values.mapNotNull { group ->
-            val lines = sortLines(group.flatMap { it.lines }.filter { TransitStop.isDisplayedLine(it) }.distinctBy { it.uppercase() })
+    fun searchableStops(stops: List<MergedStop>): List<SearchStop> =
+        stops.map { SearchStop(it.id, it.nom, it.commune, it.allLines) }.groupBy { "${it.normalized}|${it.commune}" }.values.mapNotNull { group ->
+            val lines = sortLines(group.flatMap { it.lines }.distinctBy { it.uppercase() })
             if (lines.isEmpty()) return@mapNotNull null
             val main = group.maxBy { it.lines.size }
             SearchStop(main.key, main.name, main.commune, lines)

@@ -7,6 +7,7 @@ import com.alertetcl.shared.models.CutTrace
 import com.alertetcl.shared.models.CutWindowDto
 import com.alertetcl.shared.models.LineSubscriptions
 import com.alertetcl.shared.models.LinesHub
+import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
@@ -14,6 +15,7 @@ import com.alertetcl.shared.models.TCLAlert
 import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableLineSummary
+import com.alertetcl.shared.models.TransitStop
 import com.alertetcl.shared.models.TransportLine
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.util.parsePassageEpoch
@@ -150,11 +152,15 @@ class LinesHubTest {
 
     @Test
     fun theSearchFindsLinesStopsAndTermini() {
+        fun stop(id: Int, name: String, commune: String, vararg lines: String): MergedStop {
+            val quay = TransitStop(id, name, commune, latitude = 45.77, longitude = 4.83, desserte = lines.joinToString(",") { "$it:A" }, pmr = false)
+            return MergedStop("$id", name, quay.latitude, quay.longitude, listOf(quay), quay.directions)
+        }
         val stops = LinesHub.searchableStops(listOf(
-            LinesHub.SearchStop("1", "Croix-Rousse", "Lyon 4e", listOf("C13", "C")),
-            LinesHub.SearchStop("2", "Croix-Rousse", "Lyon 4e", listOf("33", "C", "JD101")),
-            LinesHub.SearchStop("3", "Hôpital Croix-Rousse", "Lyon 4e", listOf("C13")),
-            LinesHub.SearchStop("4", "Bellecour", "Lyon 2e", listOf("A", "D"))
+            stop(1, "Croix-Rousse", "Lyon 4e", "C13", "C"),
+            stop(2, "Croix-Rousse", "Lyon 4e", "33", "C", "JD101"),
+            stop(3, "Hôpital Croix-Rousse", "Lyon 4e", "C13"),
+            stop(4, "Bellecour", "Lyon 2e", "A", "D")
         ))
         val found = LinesHub.search("croix-r", index.lines, stops)
         assertEquals(listOf("Croix-Rousse", "Hôpital Croix-Rousse"), found.stops.map { it.name })

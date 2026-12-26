@@ -96,7 +96,7 @@ struct LiveMapView: View {
         }
         .sheet(item: $selectedMergedStop) { mergedStop in
             MergedStopDetailSheet(
-                mergedStop: mergedStop, stopsVM: stopsViewModel, liveVM: viewModel, onFocus: focusOnStop,
+                mergedStop: mergedStop, liveVM: viewModel, onFocus: focusOnStop,
                 onLocateVehicle: { vehicle in focusOnApproach(vehicle: vehicle, stop: mergedStop) },
                 networkCuts: alertViewModel.networkCuts
             )
@@ -165,8 +165,8 @@ struct LiveMapView: View {
                         if DemoShowcase.current?.hasPrefix("fiche") == true { selectedVehicle = vehicle }
                     }
                     switch DemoShowcase.current {
-                    case "arret", "horaires-arret", "horaires-course": selectedMergedStop = DemoShowcase.mergedStop()
-                    case "bus-arret":              focusOnStop(DemoShowcase.stopLineFocus())
+                    case "arret", "horaires-arret", "horaires-course": selectedMergedStop = MergedStop(Shared.DemoShowcase.shared.mergedStop())
+                    case "bus-arret":              focusOnStop(Shared.DemoShowcase.shared.stopLineFocus())
                     case "alertes", "horaires": openLines(.hub)
                     case "alertes-ligne", "alertes-options", "horaires-ligne": openLines(.line(DemoShowcase.line))
                     case "horaires-arrets":
@@ -240,7 +240,7 @@ struct LiveMapView: View {
         #if DEBUG
         if wanted == nil, selectedMergedStop == nil { wanted = DemoShowcase.stopToOpen }
         #endif
-        guard let id = wanted, let stop = stops.first(where: { $0.stops.contains { $0.id == id } }) else { return }
+        guard let id = wanted, let stop = stops.first(where: { $0.stops.contains { Int($0.id) == id } }) else { return }
         stopLink = nil
         mapRegion = region(around: stop)
         selectedMergedStop = stop
@@ -346,38 +346,22 @@ struct LiveMapView: View {
     }
     
     private func startBackgroundLoading() {
-        // Charger les données de manière échelonnée pour éviter la contention réseau au cold start
-        
-        Task { @MainActor in
-            // 1. Charger les véhicules en premier (priorité haute, inclut retry automatique)
-            await loadSafely("Véhicules") { await self.viewModel.loadVehicles() }
-            
-            // 2. Charger les alertes juste après (priorité haute, inclut retry automatique)
-            await loadSafely("Alertes") { await self.alertViewModel.loadAlerts() }
-            
-            // 3. Démarrer le live stream APRÈS les chargements critiques
-            self.viewModel.startLiveStream()
-            
-            // 4. Charger les données secondaires en parallèle (réseau déjà "chaud")
-            // Lancer en parallèle mais dans des Tasks séparées
-            async let busTask: () = loadInBackground("Lignes bus") { 
-                await self.viewModel.loadBusLines() 
-            }
-            async let transitTask: () = loadInBackground("Lignes transport") { 
-                await self.viewModel.loadTransitLines() 
-            }
-            async let stopsTask: () = loadInBackground("Arrêts") { 
-                await stopsViewModel.loadTransitStops() 
-            }
-            async let paletteTask: () = loadInBackground("Couleurs des lignes") {
-                await self.viewModel.loadLinePalette()
-            }
-            
-            // Attendre que tout soit terminé (mais chacun gère ses erreurs)
-            _ = await (busTask, transitTask, stopsTask, paletteTask)
+        // Ce qui est gardé sur le téléphone : la carte se remplit sans attendre le réseau
+        Task { await loadInBackground("Lignes de métro et de tram") { await viewModel.loadTransitLines() } }
+        Task { await loadInBackground("Arrêts") { await stopsViewModel.loadTransitStops() } }
+
+        // Le reste à la suite, pour ne pas encombrer le réseau au lancement
+        Task {
+            await loadSafely("Véhicules") { await viewModel.loadVehicles() }
+            await loadSafely("Alertes") { await alertViewModel.loadAlerts() }
+            viewModel.startLiveStream()
+
+            async let bus: () = loadInBackground("Lignes de bus") { await viewModel.loadBusLines() }
+            async let palette: () = loadInBackground("Couleurs des lignes") { await viewModel.loadLinePalette() }
+            _ = await (bus, palette)
         }
     }
-    
+
     /// Charge une donnée en background avec logging
     @MainActor
     private func loadInBackground(_ name: String, action: () async -> Void) async {

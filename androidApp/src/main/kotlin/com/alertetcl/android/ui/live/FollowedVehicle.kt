@@ -77,8 +77,9 @@ internal class FollowedVehicle(
         ))
     }
 
-    /** Le véhicule dont la miniature est à l'écran : il n'a plus besoin de son marqueur. */
-    val withoutMarker: String? get() = followed?.takeIf { it.isPainted }?.id
+    /** Le véhicule dont la miniature est à l'écran : il n'a plus besoin de son marqueur, qui ne s'en va qu'une fois caché derrière elle. */
+    var withoutMarker: String? = null
+        private set
 
     /**
      * Montre [vehicle] là où il est, en [place], à l'instant [now] ; `null` si on n'en suit aucun.
@@ -101,6 +102,7 @@ internal class FollowedVehicle(
         val features = listOfNotNull(leaving, followed).mapNotNull { it.feature(now) }.joinToString(",", "{\"type\":\"FeatureCollection\",\"features\":[", "]}")
         if (features != shown) source.setGeoJson(features)
         shown = features
+        withoutMarker = followed?.takeIf { it.isOpaque(now) }?.id
         return leaving != null || followed?.isArriving(now) == true
     }
 
@@ -145,9 +147,11 @@ internal class FollowedVehicle(
         private var leftAt: Double? = null
         private var isClosed = false
 
-        val isPainted: Boolean get() = pixels > 0
+        private val isPainted: Boolean get() = pixels > 0
 
         fun isArriving(now: Double): Boolean = isPainted && now - (startedAt ?: now) < ARRIVAL
+
+        fun isOpaque(now: Double): Boolean = now - (startedAt ?: now) >= ARRIVAL / 2
 
         fun leave(now: Double) {
             leftAt = now

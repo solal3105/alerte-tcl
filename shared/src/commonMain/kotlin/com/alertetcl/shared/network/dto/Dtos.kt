@@ -1,6 +1,7 @@
 package com.alertetcl.shared.network.dto
 
 import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.LinePath
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -69,16 +70,15 @@ data class PassageDto(
 
 // ─── Bus / Transit lines ─────────────────────────────────────────────────────
 
+/** Les tracés d'une couche de Grand Lyon : bus, métro et funiculaires, trams ou Rhônexpress. */
 @Serializable
-data class BusLineResponse(
-    val features: List<BusLineFeature> = emptyList(),
-    val numberMatched: Int? = null,
-    val numberReturned: Int? = null
+data class LineTracesResponse(
+    val features: List<LineTraceFeature> = emptyList(),
+    val numberMatched: Int? = null
 )
 
 @Serializable
-data class BusLineFeature(
-    val id: String,
+data class LineTraceFeature(
     val geometry: MultiLineGeometry,
     val properties: LineProperties
 )
@@ -91,16 +91,6 @@ data class BusTerminiResponse(val features: List<BusTerminiFeature> = emptyList(
 data class BusTerminiFeature(val properties: LineProperties)
 
 @Serializable
-data class TransitLineResponse(val features: List<TransitLineFeature> = emptyList())
-
-@Serializable
-data class TransitLineFeature(
-    val id: String,
-    val geometry: MultiLineGeometry,
-    val properties: LineProperties
-)
-
-@Serializable
 data class LineProperties(
     val ligne: String? = null,
     @SerialName("famille_transport") val familleTransport: String? = null,
@@ -111,7 +101,8 @@ data class LineProperties(
 @Serializable
 data class MultiLineGeometry(
     val type: String? = null,
-    val coordinates: List<List<List<Double>>> = emptyList()
+    /** Ses morceaux : les relier entre eux tracerait des lignes qui n'existent pas. */
+    val coordinates: List<LinePath> = emptyList()
 )
 
 // ─── Parking ─────────────────────────────────────────────────────────────────

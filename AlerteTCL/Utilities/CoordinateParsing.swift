@@ -15,12 +15,8 @@ extension CLLocationCoordinate2D {
     /// Returns nil if the array is too short, contains non-finite values,
     /// or is outside valid ranges.
     static func fromGeoJSON(_ pair: [Double]) -> CLLocationCoordinate2D? {
-        pair.count >= 2 ? fromGeoJSON(longitude: pair[0], latitude: pair[1]) : nil
-    }
-
-    static func fromGeoJSON(longitude: Double, latitude: Double) -> CLLocationCoordinate2D? {
-        guard longitude.isFinite, latitude.isFinite else { return nil }
-        let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        guard pair.count >= 2, pair[0].isFinite, pair[1].isFinite else { return nil }
+        let coordinate = CLLocationCoordinate2D(latitude: pair[1], longitude: pair[0])
         return CLLocationCoordinate2DIsValid(coordinate) ? coordinate : nil
     }
 
@@ -28,19 +24,12 @@ extension CLLocationCoordinate2D {
     var latLng: LatLng { LatLng(latitude: latitude, longitude: longitude) }
 }
 
-/// Un point d'un tracé GeoJSON, `[longitude, latitude]`, lu sans en faire un tableau : ceux du réseau se comptent par centaines de
-/// milliers, et un tableau pour chacun pèse trois fois plus que le point lui-même.
-struct GeoJSONPoint: Decodable {
-    /// Nul hors du globe.
-    let coordinate: CLLocationCoordinate2D?
-
-    init(from decoder: Decoder) throws {
-        var pair = try decoder.unkeyedContainer()
-        let longitude = try pair.decode(Double.self)
-        coordinate = .fromGeoJSON(longitude: longitude, latitude: try pair.decode(Double.self))
-    }
-}
-
 extension LatLng {
     var clCoordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
+
+extension LinePath {
+    var coordinates: [CLLocationCoordinate2D] {
+        MapKitData.shared.coordinates(path: self).withUnsafeBytes { Array($0.bindMemory(to: CLLocationCoordinate2D.self)) }
+    }
 }

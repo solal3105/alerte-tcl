@@ -88,12 +88,16 @@ Avant de déclarer une tâche terminée, confirmer :
 ### Pagination du endpoint `/bus-lines`
 
 Le endpoint GeoServer `/bus-lines` retourne **1727 features** mais avec une limite par défaut de 1000.
-Toujours paginer via `startIndex` jusqu'à avoir récupéré `numberMatched` features.
-
-- iOS : `BusLineService.fetchAllPages()` — boucle `repeat/while` avec `startIndex`
-- KMP/Android : `BusLineService.fetchBusLines()` — boucle `do-while` avec `lastPageSize`
-
+Toujours paginer via `startIndex` jusqu'à avoir récupéré `numberMatched` features (`BusLineService`, module partagé).
 Sans pagination, les lignes 15, 52, 89, C5, C7, C12, S4A (et d'autres) sont silencieusement absentes.
+
+### Tracés et arrêts gardés sur le téléphone
+
+Les tracés des lignes (22 Mo chez Grand Lyon) et les arrêts ne changent presque jamais : `KeptList` (module partagé, testé)
+les garde sur le téléphone, et la carte s'ouvre avec eux sans rien demander. Au bout de deux jours, une copie neuve se
+prépare en arrière-plan pour l'ouverture suivante. Le premier chargement manqué est retenté. Une ligne est un `NetworkLine`,
+avec tous ses tracés ; un tracé est un `LinePath` : ses points sont rangés en nombres entiers, sans ceux qui ne changent rien
+à moins d'un mètre. Ne pas les ranger autrement : un objet par point prenait des dizaines de Mo.
 
 ### Codes SIRI opérationnels (mapping dynamique)
 
@@ -220,9 +224,11 @@ Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais
 entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
 l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères
 (`MapPlace`) dont l'image, dessinée une fois, vient de `PlaceImages.swift`, et des tracés (`MapShape`), comparés par identifiant
-pour ne toucher que ce qui change. L'écran ne déplace la carte qu'en lui donnant un `MapMove`.
+pour ne toucher que ce qui change. L'écran ne déplace la carte qu'en lui donnant un `MapMove`. Les tracés de toutes les cartes,
+Transport comprise, passent par `MapShapeLayer` : il les prépare hors du fil de l'interface, puis les pose tous d'un coup.
 
-Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position. Ce
+Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position, et la carte se redessine quand ce
+qu'elle observe change : ce qui n'intéresse qu'une feuille (les passages d'un arrêt) vit dans cette feuille. Ce
 qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
 suivies, alertes converties pour le module partagé) est gardé par `AlertViewModel` et ne se recalcule
 que si les données changent, ou à la minute ; les couleurs des lignes sont lues une fois par ligne
@@ -347,7 +353,7 @@ lecture : `coupures/README.md`. Côté applications, `NetworkCutsService` lit le
 marques des arrêts, blocs de la page d'une ligne, page « Coupures annoncées », phrases. `StopBoard` retire
 les horaires prévus pendant une coupure (`cutWindows`). La carte ne dessine qu'une coupure en cours, placée et
 à des heures connues : la ligne y passe en pointillés à sa couleur (`NetworkCuts.mapCuts` et
-`linePieces`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
+`drawnLine`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
 `LiveMapRepresentable.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
 dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé de déviation.
 

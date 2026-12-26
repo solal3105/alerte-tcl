@@ -378,7 +378,7 @@ final class MergedStopAnnotationView: MKAnnotationView {
     ///   apparaissent en douceur.
     func apply(stop: MergedStop, showBadges: Bool, mark: NetworkCuts.StopMark, animated: Bool = false) {
         let before = shown
-        show(stop.allLines.filter { !$0.hasPrefix("JD") }, hasBadges: showBadges, mark: mark)
+        show(stop.allLines, hasBadges: showBadges, mark: mark)
         if animated, let before, let shown, before.hasBadges != shown.hasBadges { change(from: before.side / shown.side) }
     }
 

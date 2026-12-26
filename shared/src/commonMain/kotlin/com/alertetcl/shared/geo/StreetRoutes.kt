@@ -1,10 +1,10 @@
 package com.alertetcl.shared.geo
 
+import com.alertetcl.shared.models.NetworkLine
 import com.alertetcl.shared.vehicle3d.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
 
 /**
@@ -14,6 +14,10 @@ import kotlin.math.hypot
  * @param traces les tracés de la ligne, dans l'ordre du fichier ; un tracé en plusieurs morceaux est remis bout à bout.
  */
 class StreetRoutes(traces: List<List<LatLng>>) {
+    /** Celles de la ligne [name], parmi toutes les [lines] du réseau ; aucune si Grand Lyon ne donne pas son tracé. */
+    constructor(name: String, lines: List<NetworkLine>) :
+        this(lines.filter { it.name.equals(name, ignoreCase = true) }.flatMap { it.paths }.map { it.points })
+
     private val tracks = joined(traces.filter { it.isNotEmpty() }.map { it.map(::flat) }).map(::FlatPath)
 
     /**
@@ -150,13 +154,10 @@ internal class Flat(val x: Double, val y: Double) {
 
     fun toward(other: Flat, share: Double) = this + (other - this) * share
 
-    fun toLatLng() = LatLng(y / NORTH, x / EAST)
+    fun toLatLng() = LatLng(y / METERS_NORTH, x / METERS_EAST)
 }
 
-private fun flat(place: LatLng) = Flat(place.longitude * EAST, place.latitude * NORTH)
-
-private const val NORTH = 111_320.0
-private val EAST = NORTH * cos(45.7575 * PI / 180)
+internal fun flat(place: LatLng) = Flat(place.longitude * METERS_EAST, place.latitude * METERS_NORTH)
 
 /** Un endroit où une rue passe près d'une position : à [gap] mètres d'elle, et à [along] mètres du début de la rue. */
 internal class Passage(val gap: Double, val along: Double)

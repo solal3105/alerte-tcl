@@ -44,6 +44,7 @@ struct AlerteTCLApp: App {
         )
         _introSteps = State(initialValue: steps)
         _isAppReady = State(initialValue: steps.isEmpty)
+        IosBundleSetup.shared.install()
         // Couleurs officielles des lignes : rechargées avant tout accès réseau, puis
         // conservées dans le conteneur partagé à chaque mise à jour de l'index des fiches horaires.
         LinePalette.shared.restore(encoded: AppGroup.paletteStorage.string(forKey: AppGroup.linePaletteKey))

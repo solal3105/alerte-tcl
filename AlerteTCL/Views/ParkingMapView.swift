@@ -17,7 +17,7 @@ struct ParkingMapView: View {
     @State private var hasSetInitialLocation = false
     @State private var isSatellite = false
     @State private var showFilters = false
-    @State private var transitLines: [TransitLine] = []
+    @State private var transitLines: [NetworkLine] = []
     @Binding var link: WidgetLink?
 
     init(parkingType: ParkingType, link: Binding<WidgetLink?>) {
@@ -52,7 +52,7 @@ struct ParkingMapView: View {
             consumeLink()
             viewModel.onAppear()
             Task {
-                transitLines = (try? await TransitLineService.shared.fetchTransitLines()) ?? []
+                transitLines = (try? await TransitLineService.companion.shared.fetchTransitLines()) ?? []
             }
         }
         .onDisappear {
@@ -82,7 +82,7 @@ struct ParkingMapView: View {
     }
 
     private var map: some View {
-        PlacesMap(move: move, places: places, shapes: transitLines.shapes(opacity: 0.85), isSatellite: isSatellite) { viewModel.show($0) }
+        PlacesMap(move: move, places: places, shapes: transitLines.map { $0.shape(opacity: 0.85) }, isSatellite: isSatellite) { viewModel.show($0) }
             .ignoresSafeArea()
     }
 

@@ -135,18 +135,15 @@ import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.recenterOnUser
 import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
-import com.alertetcl.shared.models.BusLine
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.MergedStop
+import com.alertetcl.shared.models.NetworkLine
 import com.alertetcl.shared.models.Passage
 import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.StopLineFocus
-import com.alertetcl.shared.models.StopMergingEngine
-import com.alertetcl.shared.models.TransitLine
 import com.alertetcl.shared.models.TransportMode
-import com.alertetcl.shared.models.TransitStop
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.StopApproach
@@ -161,6 +158,7 @@ import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.components.rememberReducedMotion
 import com.alertetcl.android.ui.vehicle3d.LiveVehicleView
+import com.alertetcl.shared.geo.LinePath
 import com.alertetcl.shared.geo.StreetRide
 import com.alertetcl.shared.geo.StreetRoutes
 import com.alertetcl.android.ui.theme.Tokens
@@ -337,14 +335,14 @@ fun LiveMapScreen(
     val isDark = isSystemInDarkTheme()
     var isSatellite    by remember { mutableStateOf(false) }
 
-    val transitLines = produceState<List<TransitLine>>(initialValue = emptyList()) {
+    val transitLines = produceState<List<NetworkLine>>(initialValue = emptyList()) {
         value = runCatching { TransitLineService.shared.fetchTransitLines() }.getOrDefault(emptyList())
     }
-    val busLines = produceState<List<BusLine>>(initialValue = emptyList()) {
+    val busLines = produceState<List<NetworkLine>>(initialValue = emptyList()) {
         value = runCatching { BusLineService.shared.fetchBusLines() }.getOrDefault(emptyList())
     }
     // Chargé une seule fois au démarrage (comme iOS), affichage contrôlé par zoom/toggle
-    val stops = produceState<List<TransitStop>>(initialValue = emptyList()) {
+    val mergedStops by produceState(initialValue = emptyList<MergedStop>()) {
         value = runCatching { TransitStopService.shared.fetchStops() }.getOrDefault(emptyList())
     }
     // Index des fiches horaires : rafraîchit la palette officielle des couleurs de lignes.
@@ -383,14 +381,10 @@ fun LiveMapScreen(
     val vehiclesRef    = remember { mutableStateOf<List<Vehicle>>(emptyList()) }
     val mergedStopsRef = remember { mutableStateOf<List<MergedStop>>(emptyList()) }
     vehiclesRef.value  = filteredVehicles
-    // StopMergingEngine.merge est mémoïsé — recalculé uniquement si stops.value change
-    val mergedStops = remember(stops.value) { StopMergingEngine.merge(stops.value) }
     LaunchedEffect(mergedStops) { mergedStopsRef.value = mergedStops }
     // Arrêts prêts pour la recherche de « Lignes et horaires » : un par lieu, avec toutes ses lignes.
     val searchStops by produceState(emptyList<LinesHub.SearchStop>(), mergedStops) {
-        value = withContext(Dispatchers.Default) {
-            LinesHub.searchableStops(mergedStops.map { LinesHub.SearchStop(it.id, it.nom, it.commune, it.allLines) })
-        }
+        value = withContext(Dispatchers.Default) { LinesHub.searchableStops(mergedStops) }
     }
 
     val density = LocalDensity.current.density
@@ -725,13 +719,13 @@ fun LiveMapScreen(
         // Construction des GeoJSON en string directe — évite d'allouer des milliers d'objets Point MapLibre
         val allGeoJsons = withContext(Dispatchers.Default) {
             val none = RoutesGeoJson(EMPTY_FEATURE_COLLECTION, emptyList())
-            fun routes(shown: Boolean, lines: List<Pair<String, List<List<Double>>>>) =
+            fun routes(shown: Boolean, lines: List<NetworkLine>) =
                 if (shown) buildRoutesGeoJson(lines, capturedFilters, capturedCuts) else none
             listOf(
-                routes(capturedBusTraces, capturedBus.filter { !it.name.startsWith("C") }.map { it.name to it.coordinates }),
-                routes(capturedBusTraces, capturedBus.filter { it.name.startsWith("C") }.map { it.name to it.coordinates }),
-                routes(capturedTramTraces, capturedTransit.filter { it.familyTransport.contains("tram", ignoreCase = true) }.map { it.name to it.coordinates }),
-                routes(capturedMetroTraces, capturedTransit.filter { !it.familyTransport.contains("tram", ignoreCase = true) }.map { it.name to it.coordinates })
+                routes(capturedBusTraces, capturedBus.filter { !it.name.startsWith("C") }),
+                routes(capturedBusTraces, capturedBus.filter { it.name.startsWith("C") }),
+                routes(capturedTramTraces, capturedTransit.filter { it.isTram }),
+                routes(capturedMetroTraces, capturedTransit.filter { !it.isTram })
             )
         }
 
@@ -861,7 +855,7 @@ fun LiveMapScreen(
         vm.followStreets { v -> if (ridesStreets(v)) streets[v.lineName] else null }
         val lines = vehicles.filter(::ridesStreets).map { it.lineName }.toSet() - streets.keys
         withContext(Dispatchers.Default) {
-            for (line in lines) streets[line] = StreetRoutes(lineTraces(line, transitLines.value, busLines.value))
+            for (line in lines) streets[line] = StreetRoutes(line, transitLines.value + busLines.value)
         }
     }
 
@@ -2071,67 +2065,53 @@ private fun vehicleIconKey(line: String, type: VehicleType) = "v${LinePalette.ve
 private fun vehicleDotKey(line: String)   = "vd${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
 private fun vehicleArrowKey(line: String) = "va${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
 
-/** Les tracés de [line], dans l'ordre du fichier. */
-private fun lineTraces(line: String, transitLines: List<TransitLine>, busLines: List<BusLine>) =
-    transitLines.filter { it.name.equals(line, ignoreCase = true) }.map { it.points } +
-        busLines.filter { it.name.equals(line, ignoreCase = true) }.map { it.points }
-
 internal const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
-/** GeoJSON des tracés d'un mode : [solid] pour sa couche, [dotted] les morceaux en pointillés (`syncCutRoutes`). */
+/** Ce qu'une ligne y ajoute, et chacun des points de ses tracés : `[4.835659,45.764043],`. */
+private const val GEOJSON_LINE_LENGTH = 128
+private const val GEOJSON_POINT_LENGTH = 21
+
+/** GeoJSON des tracés d'un mode : [solid] pour sa couche, [dotted] ce qui est en pointillés (`syncCutRoutes`). */
 private class RoutesGeoJson(val solid: String, val dotted: List<String>)
 
 /**
- * GeoJSON des tracés [routes] (ligne, suite de [lon, lat]) sans allouer d'objets Point, les lignes absentes
- * des [filters] non vides écartées. Les tracés d'une ligne coupée en ce moment ([cuts], par ligne en
- * majuscules) sont découpés par `NetworkCuts.linePieces` : leurs morceaux pleins restent avec les autres
- * tracés, leurs morceaux en pointillés partent à part, avec leur ligne, leur couleur et leur épaisseur.
+ * GeoJSON des tracés de ces [lines] sans allouer d'objets Point, les lignes absentes des [filters] non vides écartées. Une
+ * ligne coupée en ce moment ([cuts], par ligne en majuscules) se dessine comme le dit `NetworkCuts.drawnLine` : ses traits
+ * pleins restent avec les autres tracés, ses pointillés partent à part, avec leur ligne, leur couleur et leur épaisseur.
  */
-private fun buildRoutesGeoJson(
-    routes: List<Pair<String, List<List<Double>>>>,
-    filters: Set<String>,
-    cuts: Map<String, List<NetworkCuts.MapCut>>
-): RoutesGeoJson {
-    val solid = StringBuilder("{\"type\":\"FeatureCollection\",\"features\":[")
+private fun buildRoutesGeoJson(lines: List<NetworkLine>, filters: Set<String>, cuts: Map<String, List<NetworkCuts.MapCut>>): RoutesGeoJson {
+    val shown = lines.filter { filters.isEmpty() || it.name in filters }
+    // Sa taille d'avance : en grandissant, ce texte de plusieurs Mo se recopierait à chaque fois
+    val solid = StringBuilder(shown.sumOf { line -> GEOJSON_LINE_LENGTH + line.paths.sumOf { it.size } * GEOJSON_POINT_LENGTH })
+    solid.append("{\"type\":\"FeatureCollection\",\"features\":[")
     val dotted = mutableListOf<String>()
-    var first = true
-    fun StringBuilder.lineFeature(count: Int, lon: (Int) -> Double, lat: (Int) -> Double, properties: String) {
-        append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
-        for (i in 0 until count) {
-            if (i > 0) append(',')
-            append('[').append(lon(i)).append(',').append(lat(i)).append(']')
+    for (line in shown) {
+        val drawn = NetworkCuts.drawnLine(line, cuts[line.name.uppercase()].orEmpty())
+        val color = "\"color\":\"${toMapColor(LineColors.routeStrokeHex(line.name))}\""
+        if (drawn.solid.isNotEmpty()) {
+            if (!solid.endsWith("[")) solid.append(',')
+            solid.appendLine(drawn.solid, color)
         }
-        append("]},\"properties\":{").append(properties).append("}}")
-    }
-    fun addSolid(count: Int, lon: (Int) -> Double, lat: (Int) -> Double, color: String) {
-        if (!first) solid.append(',')
-        first = false
-        solid.lineFeature(count, lon, lat, "\"color\":\"$color\"")
-    }
-    val cutRoutes = mutableListOf<Pair<String, List<List<Double>>>>()
-    for ((name, coordinates) in routes) {
-        if (filters.isNotEmpty() && name !in filters) continue
-        val coords = coordinates.filter { it.size >= 2 }
-        if (coords.size < 2) continue
-        if (cuts.containsKey(name.uppercase())) { cutRoutes += name to coords; continue }
-        addSolid(coords.size, { coords[it][0] }, { coords[it][1] }, toMapColor(LineColors.routeStrokeHex(name)))
-    }
-    // Les tracés d'une ligne coupée se découpent ensemble : là où l'aller et le retour se superposent, un seul
-    // garde ses pointillés.
-    for ((key, lineRoutes) in cutRoutes.groupBy { it.first.uppercase() }) {
-        val name = lineRoutes.first().first
-        val color = toMapColor(LineColors.routeStrokeHex(name))
-        val properties = "\"line\":\"${name.jsonEscape()}\",\"color\":\"$color\",\"width\":${MapStyle.routeWidth(name)}"
-        val points = lineRoutes.map { (_, coords) -> coords.mapNotNull { com.alertetcl.shared.geo.LatLng.fromGeoJSON(it) } }
-        for (piece in NetworkCuts.linePieces(points, cuts.getValue(key)).flatten()) {
-            val p = piece.points
-            if (p.size < 2) continue
-            if (piece.cut) dotted += StringBuilder().apply { lineFeature(p.size, { p[it].longitude }, { p[it].latitude }, properties) }.toString()
-            else addSolid(p.size, { p[it].longitude }, { p[it].latitude }, color)
+        if (drawn.dotted.isNotEmpty()) dotted += buildString {
+            appendLine(drawn.dotted, "\"line\":\"${line.name.jsonEscape()}\",$color,\"width\":${MapStyle.routeWidth(line.name)}")
         }
     }
     solid.append("]}")
     return RoutesGeoJson(solid.toString(), dotted)
+}
+
+/** Ajoute à ce GeoJSON une ligne et tous ses tracés. */
+private fun StringBuilder.appendLine(paths: List<LinePath>, properties: String) {
+    append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"MultiLineString\",\"coordinates\":[")
+    paths.forEachIndexed { rank, path ->
+        append(if (rank == 0) "[" else ",[")
+        for (i in 0 until path.size) {
+            if (i > 0) append(',')
+            append('[').append(path.longitude(i)).append(',').append(path.latitude(i)).append(']')
+        }
+        append(']')
+    }
+    append("]},\"properties\":{").append(properties).append("}}")
 }
 
 /** Échappe les caractères JSON spéciaux dans une string. */

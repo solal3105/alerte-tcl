@@ -109,48 +109,5 @@ enum DemoShowcase {
             }
         )
     }
-
-    /// Passages factices : deux estimés en temps réel (E) et deux théoriques (T).
-    static func passages(stopId: Int) -> [Passage] {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        formatter.locale = Locale(identifier: "fr_FR")
-        func at(_ minutes: Int) -> String { formatter.string(from: Date().addingTimeInterval(TimeInterval(minutes * 60))) }
-        return [
-            Passage(stopId: stopId, ligne: "C12", direction: "Hôpital Feyzin Vénissieux", delaipassage: "3 min",  heurepassage: at(3),  type: "E"),
-            Passage(stopId: stopId, ligne: "C12", direction: "Hôpital Feyzin Vénissieux", delaipassage: "12 min", heurepassage: at(12), type: "E"),
-            Passage(stopId: stopId, ligne: "C12", direction: "Hôpital Feyzin Vénissieux", delaipassage: "25 min", heurepassage: at(25), type: "T"),
-            Passage(stopId: stopId, ligne: "C12", direction: "Hôpital Feyzin Vénissieux", delaipassage: "40 min", heurepassage: at(40), type: "T"),
-        ]
-    }
-
-    /// Filtre « bus de cet arrêt » pour la première ligne de l'arrêt de démo.
-    static func stopLineFocus() -> StopLineFocus {
-        let stop = mergedStop()
-        let passage = passages(stopId: stop.stops[0].id)[0]
-        return StopLineFocus(line: passage.ligne, direction: "A", destination: passage.direction,
-                             stopName: stop.nom, latitude: stop.coordinate.latitude, longitude: stop.coordinate.longitude, vehicleId: nil, vehicleModel: nil)
-    }
-
-    /// Arrêt fusionné factice pointant sur un vrai id d'arrêt (11518, Bellecour A. Poncet),
-    /// pour que le chargement des passages passe par le circuit normal.
-    static func mergedStop() -> MergedStop {
-        let stop = TransitStop(
-            id: 11518,
-            nom: "Bellecour A. Poncet",
-            commune: "Lyon 2ème",
-            adresse: nil,
-            coordinate: center,
-            desserte: "C12:A",
-            pmr: true
-        )
-        return MergedStop(
-            id: "demo-11518",
-            nom: "Bellecour A. Poncet",
-            coordinate: center,
-            stops: [stop],
-            directions: ["Hôpital Feyzin Vénissieux"]
-        )
-    }
 }
 #endif
