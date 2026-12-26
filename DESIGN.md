@@ -134,16 +134,14 @@ La présentation est la même sur iOS (`TransitStopViews.swift`, `TimetableViews
 
 ## Autour de moi
 
-L'onglet « Autour de moi » (Transport, Vélo'v, Autour de moi, Info : quatre onglets) s'ouvre sur la
-carte de la ville, immobile et centrée sur la position, sous un voile qui s'épaissit vers le bas ;
-par-dessus, des tuiles de verre neutre, avec un pictogramme à l'accent sur un disque bleuté (une seule
-couleur pour tout l'accueil), une par entrée de `CityTile` (module partagé, dans l'ordre de
-l'énumération) : « Parkings voiture », « Arceaux vélos » et « Places deux-roues motorisés », deux par
-rangée, une tuile seule sur sa rangée prenant toute la largeur, puis « Travaux » en pleine largeur. Les
-Vélo'v n'y sont plus : ils ont leur onglet (refonte du 1er décembre 2026, voir « Vélo'v »). Chaque tuile
-porte son titre, une ligne descriptive (`CityTile.title` / `subtitle`, couleur `AppColors.cityTile`) et,
-quand la donnée est là, le chiffre du moment en couleur : places libres, chantiers en cours
-(`CityOverview.liveLine`, chargé par `CityOverviewService`, chaque source indépendante).
+L'onglet « Autour de moi » (Transport, Vélo'v, Autour de moi, Info : quatre onglets) s'ouvre sur la carte de la ville,
+immobile et centrée sur la position, sous un voile qui s'épaissit vers le bas ; par-dessus, des tuiles de verre neutre,
+chacune avec le tram de l'icône dans une petite scène (« Mascotte »), une par entrée de `CityTile` (module partagé, dans
+l'ordre de l'énumération) : « Parkings voiture », « Arceaux vélos » et « Places deux-roues motorisés », deux par rangée, une
+tuile seule sur sa rangée prenant toute la largeur, puis « Travaux » en pleine largeur. Les Vélo'v n'y sont plus : ils ont
+leur onglet (refonte du 1er décembre 2026, voir « Vélo'v »). Chaque tuile porte son titre, une ligne descriptive
+(`CityTile.title` / `subtitle`) et, quand la donnée est là, le chiffre du moment en couleur : places libres, chantiers en
+cours (`CityOverview.liveLine`, chargé par `CityOverviewService`, chaque source indépendante).
 
 Une tuile ouvre la carte correspondante (parkings ou chantiers). Sur iOS elle est poussée dans une
 `NavigationStack` : bouton de retour système, geste de balayage, titre de la tuile en ligne, barre
@@ -162,8 +160,8 @@ répond au toucher sans délai ; jamais un effet de verre posé par-dessus un bo
 chaque carte (`MapTopBar` : retour, titre, recherche et filtres des Vélo'v) est posé sur un dégradé de
 `appMapChrome` vers le transparent, et le bas, derrière la barre d'onglets, sur le même dégradé à
 l'envers (`MapBottomFade`) : la barre d'onglets se lit sur n'importe quel fond et garde la teinte du
-haut, en clair comme en sombre. Aucun des deux ne capte de toucher. Jamais de verre dans du verre :
-l'icône d'une tuile est sur un disque uni. L'accent de l'application est la teinte de toute l'interface
+haut, en clair comme en sombre. Aucun des deux ne capte de toucher. Jamais de verre dans du verre.
+L'accent de l'application est la teinte de toute l'interface
 (interrupteurs compris), pas la couleur « primaire » du système. La fiche d'un parking ne montre que ce
 que la donnée contient (plus de « type d'usagers » ni de « type d'ouvrage » inventés).
 
@@ -175,19 +173,23 @@ prévision peut s'y montrer, et jusqu'au 1er mars 2027 à minuit, heure de Lyon.
 ## Accueil
 
 À la première ouverture, l'accueil fait connaissance en trois écrans au plus, sans jamais couper le mouvement : l'icône
-de l'application s'ouvre et son tram en sort en 3D, puis on choisit les lignes qu'on prend, puis on dit si l'on donne sa
+de l'application s'ouvre et son tram en sort, puis on choisit les lignes qu'on prend, puis on dit si l'on donne sa
 position. Qui avait déjà l'application voit une seule page (`IntroStep.NEWS`), une fois par mise à jour qui change
-`Intro.REVISION`. Les textes et l'ordre viennent d'`Intro`, l'avancement d'`IntroProgress`, le décor et les véhicules de
-`WelcomeStage` et `WelcomeCast` (module partagé, testés) ; chaque plateforme retient la révision vue
+`Intro.REVISION`. Les textes et l'ordre viennent d'`Intro`, l'avancement d'`IntroProgress`, le décor et les véhicules
+d'`IconBackdrop`, `WelcomeStage` et `WelcomeMove` (module partagé, testés) ; chaque plateforme retient la révision vue
 (`intro.seenRevision` dans les préférences iOS, `intro_seen_revision` dans le stockage Android). Vues : `IntroView.swift`,
 `IntroScene.swift` et `IntroCard.swift` sur iOS, `ui/intro/` sur Android.
 
-L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : la 3D avec parcimonie, aucun détail inutile).
+L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : aucun détail inutile), et rien ne doit y saccader (demande du
+26 décembre) : c'est une vidéo et des images que le système déplace, jamais de la 3D calculée sur le moment.
 
 - **Un seul véhicule à la fois** : le tram de l'icône, puis celui de la dernière ligne choisie, qui arrive en roulant
-  pendant que l'autre s'en va. Sa girouette porte le numéro et la destination.
+  pendant que l'autre s'en va ; l'autre attend qu'il soit prêt, pour que la scène ne soit jamais vide. Sa girouette porte le
+  numéro et la destination. Quand le même modèle sert la ligne suivante, il reste, sa girouette change et il s'en réjouit ; les
+  lignes de tram gardent celui de l'icône, qui n'a pas de girouette.
 - **Le décor est l'icône elle-même**, agrandie jusqu'à remplir l'écran : disque `iconGreen`, secteur `iconBlue`, aux
-  teintes de nuit quand le téléphone est en sombre. Au départ, l'icône dessinée et le tram en 3D se superposent.
+  teintes de nuit quand le téléphone est en sombre. Au départ, l'icône dessinée et la première image du film se superposent ;
+  sur Android, l'écran de démarrage, qui montre déjà l'icône, reste là jusqu'à ce que la nôtre soit dessinée.
 - **Une carte en bas de l'écran** (coins de 34, fond du système) porte un titre en 28 gras, une phrase ou deux en 17, un
   bouton plein à l'accent et au plus un bouton discret. Sa hauteur suit son contenu. Ni points d'avancement, ni
   compteur, ni « Passer » : chaque question a son « plus tard ». Un bouton de verre ramène à l'écran d'avant.
@@ -197,7 +199,7 @@ L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : la 3D avec 
   lignes suivies, ou plus tard avec la cloche d'une ligne ; la position sur « Utiliser ma position ». Cet écran ne paraît
   pas si la personne a déjà répondu.
 - **La position a son repère** : quand l'écran la demande, une goutte au bleu de l'icône tombe du ciel à côté du véhicule,
-  qui la suit des yeux et joue avec elle. C'est le seul objet de l'accueil avec les véhicules, sur ce seul écran.
+  qui s'en réjouit. C'est le seul objet de l'accueil avec les véhicules, sur ce seul écran.
 - **À la fin**, la vraie carte se découvre par un disque qui grandit, comme l'icône au début. Elle s'est chargée dessous
   pendant le dernier écran. Position donnée : le repère bondit jusqu'au milieu de la carte et s'y enfonce, le disque s'ouvre
   à cet endroit, celui où la carte met notre position ; elle s'y est cadrée sans glisser, pour être en place avant lui.
@@ -465,8 +467,8 @@ le tramway est la mascotte de l'application. `VehicleModel` (module partagé, te
 numéro de parc d'un véhicule suivi en direct dit sa série, donc un C13 articulé et un C13 à perches n'ont pas
 le même dessin ; une ligne sans véhicule connu prend le modèle de son mode dans l'index des fiches horaires.
 
-Trois images par modèle, chacune en deux versions, de jour et avec les fenêtres allumées pour le thème
-sombre : petite, grande, et de profil. De trois quarts, les huit modèles sont à la même échelle et posés sur
+Quatre images par modèle, chacune en deux versions, de jour et avec les fenêtres allumées pour le thème
+sombre : petite, grande, l'air embêté, et de profil. De trois quarts, les huit modèles sont à la même échelle et posés sur
 la même ligne de sol (`VehicleDrawing`, module partagé, qui fixe aussi la place réservée à chaque endroit).
 L'ombre et les perches débordent de cette place : la carte qui accueille le dessin ne les rogne pas.
 
@@ -477,22 +479,21 @@ L'ombre et les perches débordent de cette place : la carte qui accueille le des
 | Prochains passages d'un arrêt | de profil, sur la mini-ligne |
 | Filtres de la carte | petit, un par type présent |
 | « Toutes les lignes » | petit, devant le titre de chaque famille |
-| Page d'une ligne | grand, dans la carte « Circule normalement » seulement |
+| Page d'une ligne | grand, à côté de ce qui s'y passe : content quand elle circule, l'air embêté quand elle est perturbée ou coupée |
 
-Un dessin ne remplace jamais un mot : le nom du modèle, de la ligne ou de la famille est toujours écrit à côté,
-et le lecteur d'écran ne l'annonce pas. Il ne se colore pas, ne se retourne pas et ne se recadre pas. Jamais de
-véhicule souriant à côté d'une coupure, d'une perturbation ou d'une panne. iOS : `VehicleIllustration` et `VehicleProfile`
-(`Views/Components/VehicleIllustration.swift`, images dans `Assets.xcassets/Vehicules`) ; Android : les mêmes noms
-(`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable-nodpi` et `drawable-night-nodpi`).
+Un dessin ne remplace jamais un mot : le nom du modèle, de la ligne ou de la famille est toujours écrit à côté, et le lecteur
+d'écran ne l'annonce pas. Il ne se colore pas, ne se retourne pas et ne se recadre pas. Jamais de véhicule souriant à côté
+d'une coupure, d'une perturbation ou d'une panne : c'est à cela que sert l'air embêté. iOS : `VehicleIllustration` et
+`VehicleProfile` (`Views/Components/VehicleIllustration.swift`, images dans `Assets.xcassets/Vehicules`) ; Android : les mêmes
+noms (`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable-nodpi` et `drawable-night-nodpi`).
 
 ### En 3D
 
-Un véhicule ne bouge en 3D qu'à trois endroits, un seul à la fois : la fiche d'un véhicule, l'accueil et les écrans vides
-(« Mascotte »). La 3D reste rare (demande de Solal du 24 décembre 2026 : « avec parcimonie »). Dans la fiche, le
-dessin paraît d'abord, puis le même véhicule en 3D prend exactement sa place : il salue, tourne sous le doigt qui glisse sur
-le côté, revient de trois quarts quand on le lâche et réagit quand on le touche. Le doigt qui part vers le haut ou vers le
-bas fait défiler la fiche. Avec « Réduire les animations », il ne bouge que sous le doigt. Si le téléphone ne peut pas le
-dessiner, ou pas assez vite, le dessin reste.
+Un véhicule ne bouge en 3D qu'à un endroit : sa fiche. Le dessin paraît d'abord, puis le même véhicule en 3D prend exactement
+sa place : il salue, tourne sous le doigt qui glisse sur le côté, revient de trois quarts quand on le lâche et réagit quand on
+le touche. Le doigt qui part vers le haut ou vers le bas fait défiler la fiche. Avec « Réduire les animations », il ne bouge que
+sous le doigt. Si le téléphone ne peut pas le dessiner, ou pas assez vite, le dessin reste. Ailleurs, ce qui bouge est une
+vidéo (« Mascotte ») ou une image déplacée (« Accueil », « Sur la carte »), qui ne demandent presque rien au téléphone.
 
 ### Sur la carte
 
@@ -513,19 +514,25 @@ quel marqueur. En quittant les rues, les modèles rendent leur mémoire.
 
 ### Mascotte
 
-Le tram de l'icône est la mascotte de l'application. Il tient compagnie quand un écran n'a rien à montrer, et là seulement :
+Le tram de l'icône est la mascotte de l'application. En dehors de l'accueil, il joue de petites scènes sur fond transparent
+(`Film`, module partagé), des vidéos qui partent d'une image fixe et y reviennent, avec leur version de nuit :
 
 | Écran | Ce qu'il fait |
 |---|---|
+| « Parkings voiture » (« Autour de moi ») | il se gare en marche arrière et frôle le panneau, qui fait un tour sur lui-même |
+| « Arceaux vélos » | le vélo se cabre, il veut faire pareil et retombe lourdement |
+| « Places deux-roues motorisés » | le scooter démarre, il lui répond, et ils prennent les virages ensemble |
+| « Travaux » | le cône saute, et son casque reste en l'air avant de retomber de travers |
+| « Mes lignes » quand on n'en suit aucune | il pousse la cloche de l'épaule, et elle sonne |
 | Une recherche qui ne donne rien (lignes et arrêts, adresses, arrêts d'une ligne) | il cherche, d'un côté puis de l'autre |
 | Une carte dont les données n'arrivent pas | l'antenne tombée, il essaie de la relever |
 | La même carte la nuit, quand Grand Lyon coupe ses serveurs | il dort |
 
-Il est au-dessus du texte, qui dit toujours ce qui se passe et quoi faire ; posé sur une carte, il s'efface devant les très
-grandes tailles de texte de l'iPhone. Jamais à côté d'une heure, d'un nombre de vélos
-ou d'une perturbation, jamais dans une liste, une tuile ou l'onglet Info, jamais deux dans un écran. Vues : `Mascot` et
-`NothingFound` sur les deux plateformes ; ce qu'il fait vient de `MascotMood`, ce qu'écrit une carte en panne de
-`DataOutage` (module partagé, testé).
+Dans « Autour de moi », les scènes passent l'une après l'autre : une seule bouge à la fois, et rien ne bouge hors de l'écran ni
+avec « Réduire les animations ». Le texte dit toujours tout ce qu'il faut savoir ; avec un très grand texte, la scène passe
+au-dessus et lui laisse la largeur (`PictureAndText`), et une carte en panne s'en passe. Jamais à côté d'une heure, d'un nombre
+de vélos ou d'une perturbation, jamais dans une liste. Vues : `FilmView` et `NothingFound` sur les deux plateformes ; ce
+qu'écrit une carte en panne vient de `DataOutage` (module partagé, testé).
 
 ## Badge de ligne
 
@@ -569,7 +576,7 @@ Chaque écran qui charge des données a trois états et un message pour chacun :
 - chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ;
 - vide : une phrase qui dit ce qui manque et, si possible, l'action pour y remédier ; quand c'est une recherche qui ne
   donne rien, la mascotte au-dessus (« Mascotte ») ; sinon une icône
-  (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page) ;
+  (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page, que la mascotte fait sonner) ;
 - erreur : la phrase traduite du module partagé (`ApiError`), jamais un message technique brut,
   et un bouton « Réessayer ».
 
@@ -649,10 +656,10 @@ iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
   badges avec leur signe, chaque titre avec le dessin du véhicule de la famille ; les lignes scolaires
   n'y sont pas.
 
-La page d'une ligne dit en haut comment elle circule maintenant, ou porte les blocs de ses coupures
-(« Coupures du réseau »), puis les alertes de TCL qui ne sont pas déjà dans un bloc, « Horaires » (un sens
-par rangée, qui ouvre la liste de ses arrêts, puis les passages de la journée) et « À venir ». La cloche,
-en haut à droite, suit la ligne ; suivie, elle propose de choisir les notifications ou de ne plus la suivre.
+La page d'une ligne dit en haut comment elle circule maintenant, ou porte les blocs de ses coupures (« Coupures du réseau »),
+avec le véhicule de la ligne à droite du texte (« Dessins des véhicules »), puis les alertes de TCL qui ne sont pas déjà dans
+un bloc, « Horaires » (un sens par rangée, qui ouvre la liste de ses arrêts, puis les passages de la journée) et « À venir ».
+La cloche, en haut à droite, suit la ligne ; suivie, elle propose de choisir les notifications ou de ne plus la suivre.
 
 ## Parcours de référence
 

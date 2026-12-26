@@ -192,8 +192,8 @@ modèle qui passe les garde-fous et n'est pas moins bon que celui en ligne. Form
 
 Quatre onglets : Transport, Vélo'v, Autour de moi, Info (route Android `ville`, `CityView` / `CityScreen`).
 Accueil = carte immobile en fond + tuiles de verre (`CityTile`, module partagé : trois types de
-stationnement et les chantiers, textes `title`/`subtitle`, couleur `AppColors.cityTile`) avec les
-chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
+stationnement et les chantiers, textes `title`/`subtitle`, et un film de la mascotte, voir « Films de la
+mascotte ») avec les chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
 (`ParkingMapView(parkingType:)` / `TravauxMapView` ; `ParkingScreen(type)` / `TravauxScreen`) : iOS la
 pousse dans une `NavigationStack` (retour système), Android pose une capsule de retour et un
 `BackHandler`. Style verre partagé : `glassSurface` + `MapGlassButton` (iOS, `GlassStyle.swift`),
@@ -244,30 +244,42 @@ pointillés, trait droit entre les stations retenues. Vues : `VelovTripViews.swi
 
 ### Dessins des véhicules
 
-Un dessin en 3D par modèle de véhicule lyonnais, le même dans toute l'interface : `VehicleModel` (module
-partagé, `VehicleModelTest`) donne celui d'un véhicule suivi en direct d'après son numéro de parc (séries des
-trambus 49xx, des trolleybus et des bus articulés, à compléter quand TCL reçoit une nouvelle série ; sinon un bus) et celui d'une ligne
-d'après l'index des fiches horaires ; `VehicleDrawing` porte l'échelle commune et les places. `VehicleType.TROLLEY`, reçu
-pour les lignes TB, désigne le trambus : les vrais trolleybus (C1, C2, C13, C14, C18) arrivent en `BUS`. Vues :
-`VehicleIllustration` et `VehicleProfile` sur les deux plateformes, règles dans `DESIGN.md` (« Dessins des
-véhicules »). Les images et les modèles sont exportés d'un atelier 3D qui n'est pas dans ce dépôt : ne pas les retoucher
-à la main.
+Un dessin en 3D par modèle de véhicule lyonnais, le même dans toute l'interface : `VehicleModel` (module partagé,
+`VehicleModelTest`) donne celui d'un véhicule suivi en direct d'après son numéro de parc (séries des trambus 49xx, des
+trolleybus et des bus articulés, à compléter quand TCL reçoit une nouvelle série ; sinon un bus) et celui d'une ligne d'après
+l'index des fiches horaires ; `VehicleDrawing` porte l'échelle commune et les places. `VehicleType.TROLLEY`, reçu pour les
+lignes TB, désigne le trambus : les vrais trolleybus (C1, C2, C13, C14, C18) arrivent en `BUS`. Vues : `VehicleIllustration`
+et `VehicleProfile` sur les deux plateformes, règles dans `DESIGN.md` (« Dessins des véhicules »). Sur la page d'une ligne
+perturbée, le véhicule a l'air embêté (`isWorried`). Les images et les modèles sont exportés d'un atelier 3D qui n'est pas
+dans ce dépôt : ne pas les retoucher à la main.
 
 ### Véhicules en 3D
 
 Le moteur est écrit dans le module partagé (`vehicle3d/`, testé), sans bibliothèque : `Model3D` lit un modèle
-(`modeles3d/<clé>.l3d`), `Actor` et `Gestures` le font bouger, `LiveVehicle` rend à chaque instant une `Frame` (les réglages
-de l'image) et `VehicleShader` donne aux deux plateformes le même programme de dessin, écrit une fois pour OpenGL ES 3 et
-Metal. Chaque plateforme ne fait que peindre : `VehicleRenderer` (Metal sur iOS, OpenGL ES sur Android) sur une file à elle
-(`VehicleStage`), dans une toile transparente (`VehicleCanvas`). Trois véhicules : `SheetVehicle` dans la fiche d'un véhicule
-(`LiveVehicleView`), `WelcomeVehicle` dans l'accueil, `MascotVehicle` dans les écrans vides (`Mascot` : recherche sans
-résultat, données absentes, nuit). La 3D reste rare (demande de Solal du 24 décembre 2026) : ne pas en ajouter ailleurs sans
-son accord.
+(`modeles3d/<clé>.l3d`), une `Frame` porte les réglages d'une image, et `VehicleShader` donne aux deux plateformes le même
+programme de dessin, écrit une fois pour OpenGL ES 3 et Metal ; `VehicleRenderer` (Metal sur iOS, OpenGL ES sur Android) ne
+fait que peindre.
+
+Il ne tourne en direct qu'à un endroit : la fiche d'un véhicule (`LiveVehicle` ; vues `LiveVehicleView` et `VehicleStage`,
+une file à elle). Partout ailleurs, il peint une image une seule fois (`StillVehicle`, `StillPainter` sur chaque plateforme),
+que l'interface déplace ensuite : les miniatures de la carte et les véhicules de l'accueil. Ne pas ajouter de 3D en direct :
+sur l'iPhone de Solal, elle saccadait l'accueil et la page d'info (26 décembre 2026). Ce qui doit bouger est un film.
+
+### Films de la mascotte
+
+`Film` (module partagé) donne la liste de ces vidéos sur fond transparent : l'accueil, les quatre tuiles d'« Autour de moi »,
+la cloche de « Mes lignes » vide et les trois écrans vides (`NothingFound`, `DataOutage`). Chacun part d'une image fixe et y
+revient, avec une version de nuit. Le système lit la vidéo de son côté ; `FilmView` montre l'image fixe tant qu'elle n'est pas
+prête, hors de l'écran et avec « Réduire les animations ». Dans « Autour de moi », un seul bouge à la fois (`CityTile.next`).
+iOS lit la transparence (`AlerteTCL/Films/<clé>.mov`, HEVC avec couche alpha, encodé par Apple). Android ne sait pas : sa
+vidéo (`res/raw/film_<clé>.mp4`, H.264) porte l'image en haut et son opacité en bas, que `FilmStage` réunit sur la carte
+graphique. Les films sortent du même atelier que les dessins ; `PicturesTest` vérifie que chaque film et chaque dessin a tous
+ses fichiers sur les deux plateformes. Règles dans `DESIGN.md` (« Mascotte »).
 
 ### Miniatures de la carte
 
 Au niveau des rues (`MapStyle.ZOOM_MINIATURES`), et là seulement (demande de Solal du 24 décembre 2026), les véhicules de la
-carte Transport sont des miniatures. Ce sont des images fixes : `Miniature` (module partagé) règle le moteur 3D,
+carte Transport sont des miniatures. Ce sont des images fixes : `StillVehicle` (module partagé) règle le moteur 3D,
 `MiniatureStore` (sur chaque plateforme) peint l'image d'un modèle dans une direction la première fois qu'on la demande, puis
 la garde ; aucune 3D ne tourne sur la carte, et les modèles rendent leur mémoire peu après qu'elle a quitté les rues. Taille,
 netteté, choix de la direction et place du numéro : `MapMiniature` (testé). Trajets par les rues : `StreetRoutes` (testé),
@@ -280,15 +292,18 @@ suivante, jamais plus loin. Vues : `VehicleAnnotationView` (`MapAnnotations.swif
 
 Refait le 24 décembre 2026. Un nouveau venu choisit ses lignes et dit s'il donne sa position ; qui avait déjà l'application
 voit une seule page après une mise à jour qui change `Intro.REVISION`. Tout ce qui s'écrit est dans `Intro` (`IntroStep`),
-tout ce qui avance dans `IntroProgress`, tout ce qui bouge dans `WelcomeStage`, `WelcomeCast`, `Pin` et `IconBackdrop` (module
-partagé, testés) ; les vues (`IntroView.swift`, `IntroScene.swift`, `IntroCard.swift`, `ui/intro/`) ne font que dessiner, règles
-dans `DESIGN.md` (« Accueil »). Chaque plateforme dit à quelle hauteur sa carte met notre position (`mapCenter`) : le repère
-(`Pin`) s'y enfonce et la carte s'ouvre là. Un téléphone qui a déjà répondu à la question de la position ne voit pas cet écran.
-Pour annoncer une nouvelle version : changer le texte de `IntroStep.NEWS` et augmenter la révision.
-Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les notifications ne sont demandées qu'à ce moment-là et
-sur la cloche d'une ligne, la position sur son écran et sur le bouton de recentrage. La carte et la prévision Vélo'v (un
-modèle de plusieurs Mo) se chargent sous le dernier écran (`onLastStep`), jamais avant : elles ralentiraient la scène. Seule la
-liste des lignes est demandée dès l'ouverture, pour être là quand on y arrive.
+tout ce qui avance dans `IntroProgress` et `WelcomeCast`, tout ce qui bouge dans `WelcomeStage`, `WelcomeMove`,
+`WelcomePicture` et `IconBackdrop` (module partagé, testés) ; les vues (`IntroView.swift`, `IntroScene.swift`,
+`IntroPictures.swift`, `IntroCard.swift`, `ui/intro/`) ne font que dessiner, règles dans `DESIGN.md` (« Accueil »). Aucune 3D
+n'y tourne : le tram de l'icône est un film (`Film.WELCOME`), les autres véhicules ont trois visages peints d'avance
+(`WelcomeFace`), et le système déplace ces images (Core Animation sur iOS, des couches sur Android). Chaque plateforme dit à
+quelle hauteur sa carte met notre position (`mapCenter`) : le repère (`WelcomePin`) s'y enfonce et la carte s'ouvre là. Un
+téléphone qui a déjà répondu à la question de la position ne voit pas cet écran. Pour annoncer une nouvelle version : changer
+le texte de `IntroStep.NEWS` et augmenter la révision. Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les
+notifications ne sont demandées qu'à ce moment-là et sur la cloche d'une ligne, la position sur son écran et sur le bouton de
+recentrage. La carte et la prévision Vélo'v (un modèle de plusieurs Mo) se chargent sous le dernier écran (`onLastStep`),
+jamais avant : elles ralentiraient la scène. Seule la liste des lignes est demandée dès l'ouverture, pour être là quand on y
+arrive.
 
 ### Fiches horaires théoriques (GTFS)
 
