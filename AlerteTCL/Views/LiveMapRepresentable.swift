@@ -62,8 +62,15 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         applyMapStyle(to: mapView, satellite: isSatellite)
 
+        // Le toucher d'une ligne coupée attend qu'un deuxième toucher n'arrive pas : toucher deux fois
+        // pour zoomer près d'une ligne en pointillés n'ouvre pas sa page.
+        let doubleTap = UITapGestureRecognizer()
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.delegate = context.coordinator
+        mapView.addGestureRecognizer(doubleTap)
         let cutTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleCutTap(_:)))
         cutTap.delegate = context.coordinator
+        cutTap.require(toFail: doubleTap)
         mapView.addGestureRecognizer(cutTap)
 
         context.coordinator.mapView = mapView
@@ -553,7 +560,8 @@ struct LiveMapRepresentable: UIViewRepresentable {
         /// À cette distance du doigt (points d'écran), une ligne en pointillés est touchée.
         private static let cutTapTolerance: CGFloat = 22
 
-        /// Le toucher d'une ligne coupée s'ajoute à ceux de la carte (arrêts, véhicules), sans les gêner.
+        /// Le toucher d'une ligne coupée (et le double toucher qu'il attend) s'ajoute à ceux de la carte
+        /// (arrêts, véhicules, zoom), sans les gêner.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             true
         }

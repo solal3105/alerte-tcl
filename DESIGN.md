@@ -653,10 +653,15 @@ iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
 - Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts (un par lieu, avec
   toutes leurs lignes ; toucher un arrêt referme la feuille et ouvre sa fiche sur la carte), puis les
   lignes dont le nom commence par la saisie ou dont un terminus la contient.
-- « Mes lignes » : les lignes suivies, les plus touchées d'abord, chacune avec une phrase qui dit comment
-  elle circule (« Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus. », « Circule normalement. Ce
-  soir, dès 21 h 20, ne circulera pas entre X et Y. », « D'après TCL : … » pour une alerte que la lecture
-  des coupures n'a pas su placer). « Modifier » permet d'en retirer. Vide, elle dit comment suivre une ligne.
+- « Mes lignes » : les lignes suivies, en peu de place (`LinesHub.myLinesSummary`, demande de Solal du 26
+  décembre 2026). Chaque ligne qui a quelque chose à dire (coupée, perturbée, coupée plus tard dans la
+  journée) a sa rangée, les plus touchées d'abord : son badge et une phrase qui dit comment elle circule
+  (« Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus. », « Circule normalement. Ce soir, dès
+  21 h 20, ne circulera pas entre X et Y. », « D'après TCL : … » pour une alerte que la lecture des coupures
+  n'a pas su placer), sans son nom, que le badge dit déjà. Toutes celles qui circulent normalement tiennent
+  dans une seule rangée : une coche, « Toutes vos lignes circulent normalement. » (« Les autres lignes… »
+  quand d'autres sont touchées), puis leurs badges, chacun ouvrant la page de sa ligne. « Modifier » repasse
+  à une rangée par ligne, avec son nom, pour en retirer. Vide, elle dit comment suivre une ligne.
 - « Coupures annoncées », quand TCL a publié quelque chose pour plus tard : une puce par jour (« Ce
   soir », « Demain », « Jeudi 3 », un point quand une ligne suivie est touchée), puis des cartes qui
   regroupent les lignes d'un même évènement (même cause, même heure), les lignes suivies d'abord.

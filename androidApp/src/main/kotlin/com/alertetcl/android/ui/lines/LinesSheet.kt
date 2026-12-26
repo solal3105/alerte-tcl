@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
@@ -265,16 +266,52 @@ private fun MyLines(
         return
     }
     val states = remember(file, alerts, followed, nowEpoch) { LinesHub.myLines(file, alerts, followed, nowEpoch) }
-    LinesGroup(states) { state ->
-        if (editing) {
+    if (editing) {
+        LinesGroup(states) { state ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { onUnfollow(state.line) }, modifier = Modifier.padding(start = 4.dp)) {
                     Icon(Icons.Filled.RemoveCircle, contentDescription = "Ne plus suivre ${state.name}", tint = Tokens.error)
                 }
                 LineSignRow(state.line, state.sign, state.name, state.text, startPadding = 0.dp, onClick = null)
             }
-        } else {
-            LineSignRow(state.line, state.sign, state.name, state.text, onClick = { onOpen(LinesPage.Line(state.line)) })
+        }
+        return
+    }
+    val summary = remember(states) { LinesHub.myLinesSummary(states) }
+    val calm = summary.calmText?.let { listOf(MyLinesRow.Calm(it, summary.calm)) }.orEmpty()
+    LinesGroup(summary.touched.map { MyLinesRow.Touched(it) } + calm) { row ->
+        when (row) {
+            // Le badge dit déjà quelle ligne : seule sa phrase s'écrit.
+            is MyLinesRow.Touched -> LinesRow(
+                onClick = { onOpen(LinesPage.Line(row.state.line)) },
+                leading = { LineSquareBadge(row.state.line, size = 36.dp, sign = row.state.sign) }
+            ) { Text(row.state.text, fontSize = 14.sp) }
+            is MyLinesRow.Calm -> CalmLinesRow(row.text, row.lines, onOpen)
+        }
+    }
+}
+
+/** Une rangée de « Mes lignes » hors modification (`LinesHub.myLinesSummary`). */
+private sealed class MyLinesRow {
+    /** Une ligne qui a quelque chose à dire : coupée, perturbée, ou coupée plus tard dans la journée. */
+    class Touched(val state: LinesHub.LineState) : MyLinesRow()
+    /** Toutes celles qui circulent normalement. */
+    class Calm(val text: String, val lines: List<String>) : MyLinesRow()
+}
+
+/** Les lignes suivies qui circulent normalement, sur une seule rangée : la phrase, puis leurs badges, chacun ouvrant la page de sa ligne. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CalmLinesRow(text: String, lines: List<String>, onOpen: (LinesPage) -> Unit) {
+    LinesRow(onClick = null, leading = { LinesRowIcon(Icons.Filled.Check, tint = Tokens.success) }) {
+        Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(modifier = Modifier.padding(top = 2.dp)) {
+            lines.forEach { line ->
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { onOpen(LinesPage.Line(line)) }.padding(3.dp),
+                    contentAlignment = Alignment.Center
+                ) { LineSquareBadge(line, size = 30.dp) }
+            }
         }
     }
 }

@@ -103,6 +103,25 @@ object LinesHub {
         return states.sortedBy { it.sign?.ordinal ?: NetworkCuts.Sign.entries.size }
     }
 
+    /**
+     * « Mes lignes » rangée en peu de place : chaque ligne qui a quelque chose à dire (coupée, perturbée,
+     * coupée plus tard dans la journée) garde sa rangée et sa phrase ; celles qui circulent normalement
+     * tiennent toutes dans une seule rangée de badges, sous [calmText].
+     */
+    data class MyLinesSummary(val touched: List<LineState>, val calm: List<String>, val calmText: String?)
+
+    fun myLinesSummary(myLines: List<LineState>): MyLinesSummary {
+        val (calm, touched) = myLines.partition { it.sign == null }
+        val text = when {
+            calm.isEmpty() -> null
+            touched.isEmpty() && calm.size == 1 -> "Votre ligne circule normalement."
+            touched.isEmpty() -> "Toutes vos lignes circulent normalement."
+            calm.size == 1 -> "L'autre ligne circule normalement."
+            else -> "Les autres lignes circulent normalement."
+        }
+        return MyLinesSummary(touched, calm.map { it.line }, text)
+    }
+
     /** Une ligne suivie touchée, dans la capsule de la carte. */
     data class CapsuleBadge(val line: String, val sign: NetworkCuts.Sign)
 
