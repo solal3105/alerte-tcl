@@ -50,10 +50,9 @@ rien d'autre que la couleur de la ligne sur un véhicule. Le délai depuis la de
 lit que dans la fiche du véhicule. La grille de zoom est partagée (`MapStyle` : points sous 13,5,
 arrêts à 14,5, badges de lignes sur les arrêts à 16), convertie sur iPhone depuis la largeur visible.
 
-Ce qui bouge passe devant ce qui ne bouge pas. Du dessous vers le dessus : les tracés des lignes, les
-tracés des coupures, les arrêts (ceux du métro devant ceux du tram, devant ceux des bus), les marques
-des arrêts touchés par une coupure, les repères des coupures, les véhicules, et le véhicule touché tout
-en haut (`MapMarkerOrder` sur iPhone, ordre des couches sur Android). Un véhicule ne masque jamais un
+Ce qui bouge passe devant ce qui ne bouge pas. Du dessous vers le dessus : les lignes coupées en
+pointillés, les tracés des lignes, les arrêts (ceux du métro devant ceux du tram, devant ceux des bus),
+les marques des arrêts touchés par une coupure, les véhicules, et le véhicule touché tout en haut (`MapMarkerOrder` sur iPhone, ordre des couches sur Android). Un véhicule ne masque jamais un
 arrêt qu'il croise : l'arrêt reste dessous, visible dès que le véhicule repart. Toucher la carte ouvre
 le marqueur du dessus.
 
@@ -544,35 +543,37 @@ de la carte. Toucher une notification ouvre la page de sa ligne. Les dates des a
 
 ## Coupures du réseau
 
-La carte Transport montre ce qui ne circule pas : une ligne arrêtée, un tronçon fermé, un arrêt non
-desservi, et à quels moments. TCL ne l'écrit que dans le texte de ses alertes : la lecture tourne sur
+La carte Transport montre ce qui ne circule pas en ce moment : une ligne arrêtée, un tronçon fermé, un
+arrêt non desservi ; la page de la ligne dit aussi à quels moments. TCL ne l'écrit que dans le texte de ses alertes : la lecture tourne sur
 GitHub toutes les 5 minutes (`coupures/README.md`) et l'application ne fait que lire le résultat
 (`NetworkCutsService`), puis tout ce qu'elle montre vient de `NetworkCuts` (module partagé, testé). Un
 fichier lu il y a plus de 6 heures ne montre rien : mieux vaut rien qu'une coupure peut-être levée.
 
-La carte n'a que quatre signes, aucun ne repose sur la couleur seule. Coupé en ce moment : la ligne perd
-sa couleur sous un pointillé gris. Coupé plus tard le jour même (dès minuit) : tirets à la couleur de la
-ligne. Le long de chaque tronçon, des repères (demande de Solal du 30 novembre 2026, à la place de
-l'ancienne pastille unique) : le badge carré de la ligne, cerclé de blanc, et son signe en haut à
-droite, rond rouge barré quand elle ne circule pas, rond orange à l'horloge quand elle sera coupée plus
-tard dans la journée, rond orange « ! » quand TCL la dit perturbée sans dire où ou à quelles heures.
-Aucun texte sur la carte : le détail est dans ce qu'on ouvre en touchant. Un repère au milieu du
-tronçon, puis de part et d'autre tous les 130 à 260 points d'écran selon le zoom (`NetworkCuts.markers`,
-module partagé) : l'écart ne change qu'à chaque doublement de l'échelle et les repères déjà posés
-restent en place quand on zoome, d'autres venant s'intercaler. Les deux sens d'un même tronçon n'ont
-qu'une série de repères. Des repères qui se chevauchent à l'écran n'en font qu'un, une pastille blanche
-avec deux badges et « +N » au besoin, et le signe le plus grave. Toucher un repère ouvre la fiche de la
-ligne ; toucher un repère groupé ouvre « 3 lignes coupées ici », la cause quand elle est commune, puis
-ces lignes avec ce qui ne roule pas et jusqu'à quand, d'où l'on ouvre la page de chacune. De près, un arrêt porte un petit sens
-interdit rouge si une de ses lignes n'y passe plus, et devient un cercle gris barré si plus aucune n'y
-passe. Métro, tram et trambus se voient de loin ; un bus seulement de près, ou quand ses tracés sont
-affichés ou sa ligne choisie dans les filtres. Des arrêts seuls fermés ne grisent rien : ils gardent leur
-marque, et un seul repère orange « ! » se pose au premier qu'on voit. Les déviations ne sont jamais dessinées (décision de Solal du 20 novembre 2026).
+La carte ne dessine qu'une coupure en cours, placée sur le réseau et à des heures connues (demande de
+Solal du 26 décembre 2026, à la place des repères et du pointillé gris) : là où la ligne ne roule pas, son
+tracé devient un simple pointillé à sa propre couleur, de la même épaisseur, sans liseré ni repère. Une
+ligne coupée en entier l'est d'un bout à l'autre ; un tronçon fermé l'est seulement entre ses deux bornes
+(`NetworkCuts.routePieces`, module partagé, découpe le tracé de la ligne là où il suit le tronçon). Le
+pointillé passe sous les tracés pleins : sur un tronc commun, on voit la ligne qui roule. Toucher une ligne
+en pointillés ouvre sa page. Aucun texte sur la carte, et rien d'autre ne change : la carte se relit
+chaque minute, une coupure prévue à 20 h passe en pointillés à 20 h et redevient pleine à sa fin.
+
+Ne sont pas dessinées sur la carte, et restent dans la page de la ligne (et, pour les jours suivants, dans
+« Coupures annoncées ») : une coupure qui commence plus tard dans la journée ou un autre jour, une coupure
+dont TCL ne donne pas les heures, une alerte que la lecture n'a pas su placer, un tronçon coupé dans un
+seul sens (les deux sens se confondent sur la carte, et griser l'un ferait croire l'autre coupé). Un bus ne
+se voit en pointillés que si ses tracés sont affichés ou sa ligne choisie dans les filtres, comme ses
+tracés. De près, un arrêt porte un petit sens interdit rouge si une de ses lignes n'y passe plus, et
+devient un cercle gris barré si plus aucune n'y passe ; des arrêts seuls fermés ne changent rien d'autre.
+Les déviations ne sont jamais dessinées (décision de Solal du 20 novembre 2026).
 
 La page d'une ligne porte un bloc par coupure : son état (« Ne circule pas », « En partie coupé »,
-« Perturbé » ou « Coupure annoncée », avec le signe de la carte, plutôt que la gravité de TCL qui ne le dit
-presque jamais), ce qui ne circule pas, jusqu'à quand, un petit schéma de la ligne (arrêts barrés et
-pointillé gris maintenant, tirets à sa couleur pour plus tard), l'écart signalé quand le titre de TCL cite
+« Perturbé » ou « Coupure annoncée », avec son signe plutôt que la gravité de TCL qui ne le dit presque
+jamais : rond rouge barré quand elle ne circule pas, rond orange à l'horloge quand elle sera coupée plus
+tard dans la journée, rond orange « ! » quand TCL la dit perturbée sans dire où ou à quelles heures, le
+même que sur son badge dans « Lignes et horaires »), ce qui ne circule pas, jusqu'à quand, un petit schéma
+de la ligne (tronçon coupé en pointillés à sa couleur comme sur la carte, arrêts barrés quand c'est
+maintenant), l'écart signalé quand le titre de TCL cite
 d'autres jours que ses dates officielles, qui font foi, et le message de TCL replié sur trois lignes. Une
 coupure à venir y a « Voir sur la carte » : la carte la montre comme elle sera, sans les véhicules, sous un
 bandeau « Coupure annoncée par TCL » et « Revenir au direct ».
@@ -581,14 +582,14 @@ bandeau « Coupure annoncée par TCL » et « Revenir au direct ».
 avant le début de la coupure reste, ce qui fait du dernier horaire affiché le dernier vrai passage. La
 carte du sens touché le dit en une phrase. Ce que TCL a publié pour les jours suivants est dans
 « Coupures annoncées » (« Lignes et horaires ») ; ce qui est coupé maintenant n'y est pas, c'est sur la
-carte. Une alerte « ne circule pas » que la lecture n'a pas su placer garde ses repères
-(signe « ! ») sur le tracé de sa ligne, sans rien griser.
+carte. Une alerte « ne circule pas » que la lecture n'a pas su placer n'est que dans la page de sa ligne,
+avec le signe « ! ».
 
 ## Lignes et horaires
 
 Le trafic, les horaires et les coupures annoncées n'ont qu'une entrée, sans onglets : la capsule « Lignes
 et horaires » en bas à gauche de la carte Transport, en verre, avec jusqu'à trois lignes suivies touchées
-(leur badge et le signe de la carte) puis « +N » ; le titre s'efface quand la place manque. Elle ouvre une
+(leur badge et le signe de leur coupure) puis « +N » ; le titre s'efface quand la place manque. Elle ouvre une
 feuille à mi-hauteur, qui se déploie dès qu'on cherche ou qu'on ouvre une page ; chaque page garde le
 retour et « Fermer ». Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
 iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.

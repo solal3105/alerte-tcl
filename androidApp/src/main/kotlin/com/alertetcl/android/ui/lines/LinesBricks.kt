@@ -52,6 +52,7 @@ import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.live.cutSignBitmap
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.models.AlertSeverity
 import com.alertetcl.shared.models.LineRegistry
 import com.alertetcl.shared.models.LineSubscription
@@ -117,7 +118,7 @@ internal fun rememberLineFollowing(): LineFollowing {
 // ── Badge de ligne avec son signe ────────────────────────────────────────
 
 /**
- * Badge d'une ligne dans les listes, avec le même signe que sur la carte en haut à droite quand la ligne
+ * Badge d'une ligne dans les listes, avec le signe de sa coupure en haut à droite quand la ligne
  * est touchée. Le numéro suit la taille du texte du téléphone et n'est jamais coupé ([LineBadge]).
  */
 @Composable
@@ -127,9 +128,9 @@ internal fun LineSquareBadge(line: String, size: Dp, sign: NetworkCuts.Sign? = n
         if (sign != null) {
             val isDark = isSystemInDarkTheme()
             // Le signe et son liseré : le diamètre suit la taille du badge, comme sur iOS.
-            val diameter = size.value * 0.3f + 3f
+            val diameter = MapStyle.cutSignDiameter(size.value.toDouble()).toFloat()
             val bitmap = remember(sign, isDark, diameter) { cutSignBitmap(sign, isDark, diameter).asImageBitmap() }
-            val outer = (diameter + 2 * 2f).dp
+            val outer = (diameter + 2 * MapStyle.CUT_SIGN_RING.toFloat()).dp
             Image(
                 bitmap, contentDescription = null,
                 modifier = Modifier.size(outer).align(Alignment.TopEnd).offset(x = outer * 0.45f, y = -outer * 0.45f)
@@ -252,7 +253,7 @@ internal fun LinesRow(
 
 /**
  * Une ligne dans une liste : son badge avec son signe, son nom et une phrase (comment elle circule, ou ses
- * terminus). Dans « Mes lignes », la recherche et la feuille d'un repère de coupure.
+ * terminus). Dans « Mes lignes » et la recherche.
  */
 @Composable
 internal fun LineSignRow(line: String, sign: NetworkCuts.Sign?, title: String, text: String, startPadding: Dp = 16.dp, onClick: (() -> Unit)?) {

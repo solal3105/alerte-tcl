@@ -312,7 +312,7 @@ object NetworkCuts {
         val note: String?,
         /** Schéma de la ligne, vide quand seuls des arrêts sont fermés. */
         val diagram: List<DiagramStop>,
-        /** Le même signe que sur la carte. */
+        /** Son signe, celui de son badge dans « Lignes et horaires ». */
         val sign: Sign,
         /** Titre du bloc quand la coupure est en cours : « Ne circule pas », « En partie coupé », « Perturbé ». */
         val status: String?
