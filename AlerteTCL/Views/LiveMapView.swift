@@ -253,13 +253,13 @@ struct LiveMapView: View {
 
     // MARK: - Filtre « bus de cet arrêt »
 
-    /// Applique le filtre choisi dans la fiche d'un arrêt, referme la fiche et cadre la carte
-    /// sur l'arrêt et les véhicules concernés.
     /// Toucher un véhicule : la carte ne montre plus que sa ligne, et le bandeau décrit le véhicule.
     private func focusOnVehicle(_ vehicle: Vehicle) {
         viewModel.focusOnStop(StopLineFocus.companion.forVehicle(vehicle: vehicle.shared))
     }
 
+    /// Applique le filtre choisi dans la fiche d'un arrêt, referme la fiche et cadre la carte
+    /// sur l'arrêt et les véhicules concernés.
     private func focusOnStop(_ focus: StopLineFocus) {
         selectedMergedStop = nil
         viewModel.focusOnStop(focus)

@@ -15,7 +15,8 @@ final class LocationService: NSObject, ObservableObject {
     private override init() {
         super.init()
         locationManager.delegate = self
-        locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        // Une position tous les cinquante mètres : viser plus fin que dix userait la batterie pour rien
+        locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         locationManager.distanceFilter = 50
         
         authorizationStatus = locationManager.authorizationStatus

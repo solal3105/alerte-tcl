@@ -2,13 +2,6 @@ import SwiftUI
 import MapKit
 import Shared
 
-// MARK: - Merged Stop Marker (supprimé)
-//
-// Le marqueur SwiftUI a été supprimé au profit de `MergedStopAnnotationView`
-// (UIKit, UIImage pré-rendue). Voir `MarkerImageCache` + `MapAnnotations`.
-
-// MARK: - Transit Stop Detail Sheet
-
 // MARK: - Line Badge (réutilisable)
 
 struct LineBadge: View {
