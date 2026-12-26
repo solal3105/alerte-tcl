@@ -42,6 +42,6 @@ internal class FrameWriter {
         for (i in 0 until 4 * count) values[at + i] = matrix[i].toFloat()
     }
 
-    fun frame(mouth: MouthMesh) =
-        Frame(values, block + 4 * ShaderLayout.DRAW_SIZE, draws.toList(), mouth.vertices, mouth.version)
+    fun frame(width: Int, height: Int, mouth: MouthMesh) =
+        Frame(width, height, values, block + 4 * ShaderLayout.DRAW_SIZE, draws.toList(), mouth.vertices, mouth.version)
 }

@@ -1,7 +1,6 @@
 import SwiftUI
 import Shared
 import MapKit
-import Combine
 
 // MARK: - LiveMapRepresentable
 //
@@ -14,8 +13,8 @@ import Combine
 //
 // Responsabilités :
 //   1. Diff minimal des annotations à chaque `updateUIView` (pas de retrait global).
-//   2. Animation : s'abonne à `AnimationClock.time` et met à jour seulement
-//      `VehicleAnnotation.coordinate` + `transform` de la flèche (≈ 10 Hz).
+//   2. Animation : à chaque top de l'`AnimationClock` (≈ 10 Hz), ne touche que les véhicules qui
+//      avancent (`VehicleAnnotation.coordinate` + `transform` de la flèche).
 //   3. Bridge bidirectionnel de la région caméra (avec garde anti-boucle).
 //   4. Rendu des polylignes via `MKPolylineRenderer` (1 overlay par ligne).
 
@@ -75,7 +74,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         context.coordinator.mapView = mapView
         context.coordinator.setInitialRegion(region)
-        context.coordinator.startClockSubscription()
 
         return mapView
     }
@@ -83,13 +81,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
     func updateUIView(_ mapView: MKMapView, context: Context) {
         let coord = context.coordinator
         coord.setAnimating(isShown)
-
-        // Véhicule sélectionné : halo et premier plan sur son marqueur.
-        let focusedVehicleId = viewModel.stopFocus?.vehicleId
-        if coord.focusedVehicleId != focusedVehicleId {
-            coord.focusedVehicleId = focusedVehicleId
-            coord.refreshHighlight()
-        }
+        coord.follow(viewModel.stopFocus?.vehicleId)
 
         // Style (plan / satellite)
         if coord.lastAppliedSatellite != isSatellite {
@@ -163,18 +155,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         let owner: LiveMapRepresentable
-        /// Identifiant du véhicule sélectionné (filtre de ligne lancé depuis la carte).
-        var focusedVehicleId: String?
-
-        /// Applique ou retire le halo sur les marqueurs déjà rendus.
-        func refreshHighlight() {
-            guard let mapView else { return }
-            for annotation in mapView.annotations {
-                guard let vehicle = annotation as? VehicleAnnotation,
-                      let view = vehicle.annotationView as? VehicleAnnotationView else { continue }
-                view.isFocusedVehicle = vehicle.vehicle.id == focusedVehicleId
-            }
-        }
         weak var mapView: MKMapView?
 
         // Diff state
@@ -194,11 +174,15 @@ struct LiveMapRepresentable: UIViewRepresentable {
         /// Marque de chaque arrêt (ligne qui ne passe plus), calculée à la demande pour les arrêts affichés.
         private var stopMarks: [String: NetworkCuts.StopMark] = [:]
 
-        // Animation (horloge partagée avec le ViewModel)
-        private let clock = AnimationClock()
-        private var clockCancellable: AnyCancellable?
-        private let miniatures = MiniatureStore()
+        // Animation
+        private lazy var clock = AnimationClock(rate: 10) { [weak self] time in self?.applyAnimationTick(time) }
+        /// Le dernier pas des véhicules ; `nil` quand la carte vient de se montrer, ils y sont alors tous remis à leur place.
+        private var lastStep: CFTimeInterval?
         private var currentZoomLevel: Double = 12
+
+        // Véhicule suivi
+        private var followedId: String?
+        private var miniatureStage: MiniatureStage?
 
         // Bridge région
         /// Dernière région que SwiftUI nous a demandé de pousser vers MapKit
@@ -216,41 +200,31 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
         // MARK: Horloge d'animation
 
-        func startClockSubscription() {
-            clock.start()
-            // `AnimationClock.time` est @Published ; on évite le bouncing SwiftUI
-            // en travaillant impérativement ici.
-            clockCancellable = clock.$time
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self] time in
-                    self?.applyAnimationTick(time)
-                }
-        }
-
         /// Arrête l'horloge d'animation pendant que la carte est cachée, la relance quand elle revient.
         func setAnimating(_ animating: Bool) {
             guard animating != clock.isRunning else { return }
             if animating {
+                lastStep = nil
                 clock.start()
+                miniatureStage?.start()
             } else {
                 clock.stop()
-                miniatures.rest()
+                miniatureStage?.stop()
             }
         }
 
         func tearDown() {
-            clockCancellable?.cancel()
-            clockCancellable = nil
-            clock.stop()
+            setAnimating(false)
             regionDebounce?.cancel()
         }
 
         private var lastExpirySweep: CFTimeInterval = 0
 
-        /// Applique la position et le cap interpolés à chaque véhicule affiché. Appelé ~10 fois/s.
+        /// Fait avancer d'un pas (`MapStyle.vehicleStep`) les véhicules qui roulent ; les autres ne coûtent rien.
         private func applyAnimationTick(_ time: CFTimeInterval) {
             guard let viewpoint else { return }
-            miniatures.tick(at: time, showsStreets: viewpoint.showsStreets)
+            let step = MapStyle.shared.vehicleStep(zoom: viewpoint.zoom)
+            if let lastStep, time - lastStep < step - 0.05 { return }
             // Une fois par seconde : un véhicule dont la position vient de devenir obsolète
             // (règle partagée `Vehicle.hideAfterSeconds`) quitte la carte sans attendre le prochain fetch.
             if time - lastExpirySweep >= 1 {
@@ -258,22 +232,84 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 removeVehicleAnnotations(ids: vehicleAnnotations.filter { !$0.value.vehicle.isShownOnMap }.map(\.key))
             }
             let animated = owner.viewModel.animatedVehicles
-            let places = vehicleAnnotations.compactMap { id, annotation in animated[id].map { (annotation, $0.place(at: time)) } }
-            let move = { for (annotation, place) in places { annotation.coordinate = place.coordinate } }
-            if viewpoint.showsStreets {
-                // De si près, un véhicule avance de plusieurs points entre deux tops : il glisse de l'un à l'autre
-                UIView.animate(withDuration: AnimationClock.interval, delay: 0, options: [.curveLinear, .allowUserInteraction], animations: move)
-            } else {
-                move()
+            var moved: [VehicleAnnotation] = []
+            var glides: [(annotation: VehicleAnnotation, goal: CLLocationCoordinate2D)] = []
+            for (id, annotation) in vehicleAnnotations {
+                guard let vehicle = animated[id], vehicle.hasMoved(since: lastStep) else { continue }
+                let place = vehicle.place(at: time)
+                annotation.bearing = place.bearing
+                moved.append(annotation)
+                // De si près, il avance de plusieurs points entre deux pas : il glisse de l'un à l'autre
+                if viewpoint.showsStreets || id == followedId {
+                    glides.append((annotation, place.coordinate))
+                } else {
+                    annotation.coordinate = place.coordinate
+                }
             }
-            for (annotation, place) in places { annotation.bearing = place.bearing }
-            showVehicles(from: viewpoint)
+            lastStep = time
+            if !glides.isEmpty {
+                UIView.animate(withDuration: step, delay: 0, options: [.curveLinear, .allowUserInteraction]) {
+                    for glide in glides { glide.annotation.coordinate = glide.goal }
+                }
+            }
+            if viewpoint.changesMarkers(since: shownViewpoint) {
+                showVehicles(from: viewpoint)
+            } else {
+                // La miniature se remontre à chaque pas : le thème de la carte a pu changer
+                if let followed, !moved.contains(where: { $0 === followed }) { moved.append(followed) }
+                show(moved, from: viewpoint, glide: step)
+            }
         }
 
-        /// La carte bouge sous le doigt : ses miniatures la suivent à chaque image, sans attendre le prochain top de l'horloge.
+        /// La carte bouge sous le doigt : ses véhicules la suivent à chaque image, sans attendre le prochain top de l'horloge.
         func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
-            guard clock.isRunning, let viewpoint, viewpoint.showsStreets, viewpoint.movesVehicles(since: shownViewpoint) else { return }
-            showVehicles(from: viewpoint)
+            guard clock.isRunning, let viewpoint else { return }
+            if viewpoint.changesMarkers(since: shownViewpoint) {
+                showVehicles(from: viewpoint)
+            } else if let followed {
+                show([followed], from: viewpoint)
+            }
+        }
+
+        // MARK: Véhicule suivi
+
+        private var followed: VehicleAnnotation? { followedId.flatMap { vehicleAnnotations[$0] } }
+
+        /// Suit ce véhicule : lui seul se montre en 3D, au premier plan.
+        func follow(_ vehicleId: String?) {
+            guard vehicleId != followedId else { return }
+            followedId = vehicleId
+            miniatureStage?.stop()
+            miniatureStage = nil
+            showVehicles()
+        }
+
+        /// La miniature du véhicule suivi, vue de là où il est ; `nil` si on ne sait pas vers où il va, donc comment la tourner.
+        private func miniature(of annotation: VehicleAnnotation, from viewpoint: Viewpoint, glide: TimeInterval) -> VehicleLook.Miniature? {
+            guard annotation.bearing != 0, let mapView else { return nil }
+            let stage = miniatureStage ?? openStage(for: annotation)
+            // À plat, on la voit pareil où qu'elle soit
+            let isFlat = viewpoint.pitch == 0
+            let place = isFlat ? .zero : mapView.offsetFromCenter(of: annotation.coordinate)
+            let view = MiniatureCamera(heading: viewpoint.rotation, pitch: viewpoint.pitch, shrink: isFlat ? 0 : mapView.shrink)
+                .view(bearing: annotation.bearing, right: place.x, up: -place.y)
+            let traits = mapView.traitCollection
+            let isDark = traits.userInterfaceStyle == .dark && !lastAppliedSatellite
+            let middleSide = MapMiniature.shared.side(zoom: viewpoint.zoom)
+            let side = middleSide * view.size
+            stage.look(view, light: isDark ? .night : .day, pixels: MapMiniature.shared.pixels(side: side, density: traits.displayScale), glide: glide)
+            let width = MapMiniature.shared.HALO * side
+            return VehicleLook.Miniature(
+                canvas: stage.canvas, isPainted: stage.isPainted, side: side, foot: view.foot * middleSide,
+                ground: CGSize(width: width, height: width * view.flatness)
+            )
+        }
+
+        private func openStage(for annotation: VehicleAnnotation) -> MiniatureStage {
+            let stage = MiniatureStage(model: annotation.model, line: annotation.vehicle.lineName) { [weak self] in self?.showVehicles() }
+            if clock.isRunning { stage.start() }
+            miniatureStage = stage
+            return stage
         }
 
         // MARK: Apparence des véhicules
@@ -285,86 +321,67 @@ struct LiveMapRepresentable: UIViewRepresentable {
             let rotation: Double
             /// L'inclinaison de la carte, en degrés ; 0 vue d'aplomb.
             let pitch: Double
-            let center: CLLocationCoordinate2D
-            /// D'où se voient ses miniatures ; `nil` quand elle ne montre pas les rues.
-            let camera: MiniatureCamera?
-            let light: StageLight
-            let density: Double
 
-            var showsStreets: Bool { camera != nil }
+            var showsBodies: Bool { zoom >= MapStyle.shared.ZOOM_VEHICLE_BODY }
+            var showsStreets: Bool { zoom >= MapStyle.shared.ZOOM_MINIATURES }
 
-            /// Faux si ses miniatures se voient comme depuis `other` : à plat, faire glisser la carte ne les tourne pas.
-            func movesVehicles(since other: Viewpoint?) -> Bool {
+            /// Faux si les marqueurs se voient comme depuis `other` : faire glisser la carte ne les change pas.
+            func changesMarkers(since other: Viewpoint?) -> Bool {
                 guard let other else { return true }
-                let slides = center.latitude != other.center.latitude || center.longitude != other.center.longitude
-                return pitch > 0 && slides || abs(pitch - other.pitch) > 0.01 || abs(rotation - other.rotation) > 0.01
-                    || abs(zoom - other.zoom) > 0.001
+                return abs(rotation - other.rotation) > 0.01 || showsBodies != other.showsBodies
             }
         }
 
-        /// Celui des véhicules tels qu'ils sont à l'écran.
+        /// Celui des marqueurs tels qu'ils sont à l'écran.
         private var shownViewpoint: Viewpoint?
 
         private var viewpoint: Viewpoint? {
             guard let mapView else { return nil }
-            let isDark = mapView.traitCollection.userInterfaceStyle == .dark && !lastAppliedSatellite
-            let (zoom, camera) = (mapView.zoomLevel, mapView.camera)
-            let pitch = camera.pitch < 0.5 ? 0 : camera.pitch
-            let showsStreets = zoom >= MapStyle.shared.ZOOM_MINIATURES
-            return Viewpoint(
-                zoom: zoom, rotation: camera.heading, pitch: pitch, center: camera.centerCoordinate,
-                camera: showsStreets ? MiniatureCamera(heading: camera.heading, pitch: pitch, shrink: pitch == 0 ? 0 : mapView.shrink) : nil,
-                light: isDark ? .night : .day, density: Double(mapView.traitCollection.displayScale)
-            )
+            let camera = mapView.camera
+            return Viewpoint(zoom: mapView.zoomLevel, rotation: camera.heading, pitch: camera.pitch < 0.5 ? 0 : camera.pitch)
+        }
+
+        private func showVehicles() {
+            if let viewpoint { showVehicles(from: viewpoint) }
         }
 
         private func showVehicles(from viewpoint: Viewpoint) {
-            let glides = !viewpoint.movesVehicles(since: shownViewpoint)
             shownViewpoint = viewpoint
+            show(Array(vehicleAnnotations.values), from: viewpoint)
+        }
+
+        /// - Parameter glide: le temps qu'a la miniature pour venir à sa nouvelle place ; 0 quand la carte bouge.
+        private func show(_ annotations: [VehicleAnnotation], from viewpoint: Viewpoint, glide: TimeInterval = 0) {
             // Un seul envoi à l'écran pour tous les véhicules : avec un envoi chacun, l'interface attendait à chaque fois
             CATransaction.begin()
-            miniatures.pass {
-                for annotation in vehicleAnnotations.values { show(annotation, on: annotation.annotationView, from: viewpoint, glides: glides) }
+            for annotation in annotations {
+                // MapKit a pu donner la vue d'un véhicule sorti de l'écran à un autre
+                guard let view = annotation.annotationView, view.annotation === annotation else { continue }
+                show(annotation, on: view, from: viewpoint, glide: glide)
             }
             CATransaction.commit()
         }
 
-        private func show(_ annotation: VehicleAnnotation, on view: VehicleAnnotationView?, from viewpoint: Viewpoint, glides: Bool = false) {
-            // MapKit a pu donner la vue d'un véhicule sorti de l'écran à un autre
-            guard let view, view.annotation === annotation else { return }
-            let heading = annotation.bearing == 0 ? nil : annotation.bearing - viewpoint.rotation
-            view.apply(vehicle: annotation.vehicle, heading: heading, look: look(of: annotation, heading: heading, from: viewpoint), glides: glides)
-        }
-
-        private func look(of annotation: VehicleAnnotation, heading: Double?, from viewpoint: Viewpoint) -> VehicleLook {
-            guard viewpoint.zoom >= MapStyle.shared.ZOOM_VEHICLE_BODY else { return .dot }
-            // Sans cap, on ne saurait pas comment tourner la miniature : le véhicule garde son marqueur
-            guard let camera = viewpoint.camera, heading != nil, let mapView else {
-                annotation.miniature = nil
-                return .marker
-            }
-            // À plat, on les voit tous pareil où qu'ils soient
-            let place = viewpoint.pitch == 0 ? .zero : mapView.offsetFromCenter(of: annotation.coordinate)
-            let view = camera.view(bearing: annotation.bearing, right: place.x, up: -place.y)
-            let side = MapMiniature.shared.side(zoom: viewpoint.zoom)
-            let shown = annotation.miniature
-            let wanted = view.picture(model: annotation.model, light: viewpoint.light, side: side, density: viewpoint.density, shown: shown?.picture)
-            annotation.miniature = miniatures.miniature(wanted, for: view, shown: shown)
-            guard let (image, picture) = annotation.miniature else { return .marker }
-            return .miniature(image, picture: picture, side: side, view: view)
+        private func show(_ annotation: VehicleAnnotation, on view: VehicleAnnotationView, from viewpoint: Viewpoint, glide: TimeInterval) {
+            let look: VehicleLook = annotation.id == followedId ? .followed(miniature(of: annotation, from: viewpoint, glide: glide))
+                : viewpoint.showsBodies ? .marker : .dot
+            view.apply(
+                vehicle: annotation.vehicle, heading: annotation.bearing == 0 ? nil : annotation.bearing - viewpoint.rotation, look: look, glide: glide
+            )
         }
 
         // MARK: Couleurs de lignes
 
-        /// Purge les images et tracés rendus avec l'ancienne palette : les véhicules se redessinent au prochain top de
-        /// l'horloge, les tracés sont ré-ajoutés par le prochain `syncPolylineOverlays`.
+        /// Purge les images et tracés rendus avec l'ancienne palette ; les tracés sont ré-ajoutés par le prochain
+        /// `syncPolylineOverlays`.
         func refreshLineColors() {
             guard let mapView else { return }
             MarkerImageCache.clearAll()
             for annotation in vehicleAnnotations.values { annotation.annotationView?.invalidateLineColors() }
-            let showBadges = currentZoomLevel >= MapStyle.shared.ZOOM_STOP_BADGES
-            for annotation in stopAnnotations.values {
-                (mapView.view(for: annotation) as? MergedStopAnnotationView)?.apply(stop: annotation.stop, showBadges: showBadges, mark: stopMark(annotation.stop))
+            showVehicles()
+            forEachStopView { view, stop in
+                view.invalidateLineColors()
+                view.apply(stop: stop, showBadges: showsStopBadges, mark: stopMark(stop))
             }
             let overlays = (Array(busOverlaysById.values) + Array(transitOverlaysById.values)).flatMap { $0 }
             busOverlaysById.removeAll()
@@ -386,17 +403,20 @@ struct LiveMapRepresentable: UIViewRepresentable {
 
             // Ajouts et mises à jour ; l'horloge fait le reste
             var toAdd: [VehicleAnnotation] = []
+            var toRedraw: [VehicleAnnotation] = []
             for vehicle in vehicles {
                 if let existing = vehicleAnnotations[vehicle.id] {
+                    if existing.vehicle.lineName != vehicle.lineName || existing.vehicle.vehicleType != vehicle.vehicleType { toRedraw.append(existing) }
                     existing.vehicle = vehicle
                 } else {
-                    let place = animated[vehicle.id]?.place(at: clock.time) ?? (coordinate: vehicle.coordinate, bearing: vehicle.bearing)
+                    let place = animated[vehicle.id]?.place(at: CACurrentMediaTime()) ?? (coordinate: vehicle.coordinate, bearing: vehicle.bearing)
                     let annotation = VehicleAnnotation(vehicle: vehicle, coordinate: place.coordinate, bearing: place.bearing)
                     vehicleAnnotations[vehicle.id] = annotation
                     toAdd.append(annotation)
                 }
             }
             if !toAdd.isEmpty { mapView.addAnnotations(toAdd) }
+            if !toRedraw.isEmpty, let viewpoint { show(toRedraw, from: viewpoint) }
         }
 
         /// Retire de la carte les marqueurs des véhicules indiqués.
@@ -445,11 +465,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 ?? NetworkCuts.shared.mapCuts(file: file, nowEpoch: now)
             cutsByLine = Dictionary(grouping: mapCuts) { $0.line.uppercased() }
             stopMarks.removeAll()
-            guard let mapView else { return }
-            let showBadges = currentZoomLevel >= MapStyle.shared.ZOOM_STOP_BADGES
-            for annotation in stopAnnotations.values {
-                (mapView.view(for: annotation) as? MergedStopAnnotationView)?.apply(stop: annotation.stop, showBadges: showBadges, mark: stopMark(annotation.stop))
-            }
+            forEachStopView { view, stop in view.apply(stop: stop, showBadges: showsStopBadges, mark: stopMark(stop)) }
         }
 
         /// Marque d'un arrêt : aucune pendant un aperçu, qui montre un autre moment que maintenant.
@@ -602,22 +618,23 @@ struct LiveMapRepresentable: UIViewRepresentable {
             return best
         }
 
-        // MARK: Re-apply après changement de zoom
+        // MARK: Badges des arrêts
 
-        private func refreshMarkers(for zoom: Double) {
-            let prevZoom = currentZoomLevel
+        private var showsStopBadges: Bool { currentZoomLevel >= MapStyle.shared.ZOOM_STOP_BADGES }
+
+        /// Au zoom des rues, les arrêts portent les badges de leurs lignes.
+        private func refreshStopBadges(for zoom: Double) {
+            let before = showsStopBadges
             currentZoomLevel = zoom
-            guard let mapView else { return }
+            guard showsStopBadges != before else { return }
+            forEachStopView { view, stop in view.apply(stop: stop, showBadges: showsStopBadges, mark: stopMark(stop), animated: true) }
+        }
 
-            // Badges de ligne sur les arrêts.
-            let prevBadges = prevZoom >= MapStyle.shared.ZOOM_STOP_BADGES
-            let nextBadges = zoom     >= MapStyle.shared.ZOOM_STOP_BADGES
-            if prevBadges != nextBadges {
-                for annotation in stopAnnotations.values {
-                    if let view = mapView.view(for: annotation) as? MergedStopAnnotationView {
-                        view.apply(stop: annotation.stop, showBadges: nextBadges, mark: stopMark(annotation.stop))
-                    }
-                }
+        /// Les arrêts à l'écran.
+        private func forEachStopView(_ body: (MergedStopAnnotationView, MergedStop) -> Void) {
+            guard let mapView else { return }
+            for annotation in stopAnnotations.values {
+                if let view = mapView.view(for: annotation) as? MergedStopAnnotationView { body(view, annotation.stop) }
             }
         }
 
@@ -641,9 +658,9 @@ struct LiveMapRepresentable: UIViewRepresentable {
                     for: vehicle
                 ) as? VehicleAnnotationView ?? VehicleAnnotationView(annotation: vehicle, reuseIdentifier: VehicleAnnotationView.identifier)
                 view.annotation = vehicle
-                view.isFocusedVehicle = vehicle.vehicle.id == focusedVehicleId
-                if let viewpoint { show(vehicle, on: view, from: viewpoint) }
                 vehicle.annotationView = view
+                if vehicle.id == followedId { miniatureStage?.refresh() }
+                if let viewpoint { show(vehicle, on: view, from: viewpoint, glide: 0) }
                 return view
 
             case let stop as MergedStopAnnotation:
@@ -652,7 +669,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
                     for: stop
                 ) as? MergedStopAnnotationView ?? MergedStopAnnotationView(annotation: stop, reuseIdentifier: MergedStopAnnotationView.identifier)
                 view.annotation = stop
-                view.apply(stop: stop.stop, showBadges: currentZoomLevel >= MapStyle.shared.ZOOM_STOP_BADGES, mark: stopMark(stop.stop))
+                view.apply(stop: stop.stop, showBadges: showsStopBadges, mark: stopMark(stop.stop))
                 return view
 
             default:
@@ -683,7 +700,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
         func mapView(_ mapView: MKMapView, didSelect annotation: MKAnnotation) {
             switch annotation {
             case let v as VehicleAnnotation:
-                owner.onVehicleTap(v.vehicle)
+                if v.id == followedId { miniatureStage?.touch() } else { owner.onVehicleTap(v.vehicle) }
             case let s as MergedStopAnnotation:
                 owner.selectedMergedStop = s.stop
             default:
@@ -705,7 +722,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             owner.viewModel.showsStreets = zoom >= MapStyle.shared.ZOOM_MINIATURES
             owner.viewModel.updateVisibleRegion(mapView.region)
             owner.stopsViewModel.updateVisibleStops(zoom: zoom, region: mapView.region)
-            refreshMarkers(for: zoom)
+            refreshStopBadges(for: zoom)
 
             // Remonte vers le binding SwiftUI uniquement si le mouvement vient
             // de l'utilisateur (pas de notre setRegion programmatique).

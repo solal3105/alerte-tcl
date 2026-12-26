@@ -1,5 +1,7 @@
 package com.alertetcl.shared.vehicle3d
 
+import kotlin.math.abs
+
 /** Où sont les sommets d'un dessin : ceux du modèle, des paupières, ou de la bouche, recalculée. */
 enum class Mesh { MODEL, LIDS, MOUTH }
 
@@ -47,8 +49,10 @@ class Draw internal constructor(
     val image: ModelImage?,
 )
 
-/** Une image prête à dessiner. */
+/** Une image prête à dessiner, de [width] sur [height] points d'écran. */
 class Frame internal constructor(
+    val width: Int,
+    val height: Int,
     /** Le bloc de l'image, celui de chaque dessin, puis celui de l'ombre au sol ([ShaderLayout]). */
     val uniforms: FloatArray,
     val uniformCount: Int,
@@ -59,4 +63,11 @@ class Frame internal constructor(
 ) {
     /** Où commence le bloc du dessin de ce rang, en nombres ; celui de l'ombre suit le dernier. */
     fun blockOf(draw: Int): Int = 4 * (ShaderLayout.FRAME_SIZE + draw * ShaderLayout.DRAW_SIZE)
+
+    /** Vrai si on ne verrait pas la différence, à la taille d'une miniature, avec une image faite de ces données. */
+    internal fun looksLike(other: FloatArray?): Boolean {
+        if (other == null || other.size != uniformCount) return false
+        // Le cadrage et la place de l'appareil se comptent de loin : les mêmes écarts s'y voient vingt fois moins
+        return other.indices.all { abs(uniforms[it] - other[it]) < if (it / 4 <= ShaderLayout.EYE_NIGHT) 0.04f else 0.002f }
+    }
 }

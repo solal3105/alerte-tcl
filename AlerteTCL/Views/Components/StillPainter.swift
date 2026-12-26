@@ -4,12 +4,8 @@ import Shared
 /// Peint des véhicules immobiles (`StillVehicle`) sur une file à lui, sans rien montrer ni faire attendre l'interface ; chaque
 /// modèle n'y est chargé qu'une fois. Parité Android StillPainter.
 final class StillPainter {
-    private let queue: DispatchQueue
+    private let queue = DispatchQueue(label: "peintre", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private var easels: [VehicleModel: (vehicle: StillVehicle, renderer: VehicleRenderer)] = [:]
-
-    init(priority: DispatchQoS) {
-        queue = DispatchQueue(label: "peintre", qos: priority, autoreleaseFrequency: .workItem)
-    }
 
     /// - Parameter onPainted: reçoit, sur l'interface, ce que `work` a peint ; rien si le téléphone n'y arrive pas.
     func paint<Picture>(_ model: VehicleModel, work: @escaping (StillVehicle, VehicleRenderer) throws -> Picture, onPainted: @escaping (Picture?) -> Void) {
@@ -23,11 +19,6 @@ final class StillPainter {
             }
             DispatchQueue.main.async { [picture] in onPainted(picture) }
         }
-    }
-
-    /// Les modèles rendent leur mémoire.
-    func rest() {
-        queue.async { [self] in easels.removeAll() }
     }
 
     private func easel(for model: VehicleModel) throws -> (vehicle: StillVehicle, renderer: VehicleRenderer) {

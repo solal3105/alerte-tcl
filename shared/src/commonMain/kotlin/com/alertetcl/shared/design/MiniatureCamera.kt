@@ -3,6 +3,8 @@ package com.alertetcl.shared.design
 import com.alertetcl.shared.geo.turn
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.vehicle3d.RADIANS
+import com.alertetcl.shared.vehicle3d.Sight
+import com.alertetcl.shared.vehicle3d.Slant
 import com.alertetcl.shared.vehicle3d.StageLight
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -43,9 +45,19 @@ class MiniatureCamera(private val heading: Double, pitch: Double, private val sh
         val sin = sin((bearing - heading) * RADIANS)
         val cos = cos((bearing - heading) * RADIANS)
         val flatness = size * down
+        val level3D = hypot(sideways, away)
+        val length = hypot(flatness, level3D)
+        val sight = Sight(
+            direction = bearing - heading - atan2(sideways, away) / RADIANS, elevation = atan2(flatness, level3D) / RADIANS,
+            slant = Slant(
+                a = (away + sideways * sideways * level) / level3D, b = -flatness * sideways / level3D,
+                c = sideways * down * length / level3D, d = away * length / level3D
+            )
+        )
         return MiniatureView(
-            direction = bearing - heading - atan2(sideways, away) / RADIANS,
-            elevation = atan2(flatness, hypot(sideways, away)) / RADIANS,
+            sight = sight,
+            direction = sight.direction,
+            elevation = sight.elevation,
             size = size, flatness = flatness,
             ahead = Axis(size * (sin - sideways * level * cos), size * flatness * cos),
             aside = Axis(size * (cos + sideways * level * sin), -size * flatness * sin),
@@ -71,6 +83,8 @@ internal class Axis(val x: Double, val y: Double) {
 
 /** Un véhicule de la carte vu de [MiniatureCamera]. */
 class MiniatureView internal constructor(
+    /** D'où on le voit, pour le peindre. */
+    internal val sight: Sight,
     /** Vers où il va, et de combien on le regarde de haut, en degrés. */
     private val direction: Double,
     private val elevation: Double,

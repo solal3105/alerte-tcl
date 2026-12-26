@@ -37,7 +37,7 @@
 		D3D11023B15D79C0740BA866 /* VehicleIllustration.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */; };
 		D3D16939C1742F3DE4335973 /* LiveVehicleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D06939C1742F3DE4335973 /* LiveVehicleView.swift */; };
 		D3D1932A59F41B0C284F2CAC /* VehicleStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0932A59F41B0C284F2CAC /* VehicleStage.swift */; };
-		D3D153C82EFC50B8D38FF68B /* MiniatureStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D053C82EFC50B8D38FF68B /* MiniatureStore.swift */; };
+		D3D121E13B184C5EB32C1B9B /* MiniatureStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */; };
 		D3D14076052C47DCC5E8E759 /* VehicleCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */; };
 		D3D1B0E0218D03E22DE352D8 /* VehicleRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */; };
 		4FCB1FC62F1EC6D90031B71E /* SpatialTileCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCB1FC52F1EC6D90031B71E /* SpatialTileCache.swift */; };
@@ -179,7 +179,7 @@
 		D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleIllustration.swift; sourceTree = "<group>"; };
 		D3D06939C1742F3DE4335973 /* LiveVehicleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVehicleView.swift; sourceTree = "<group>"; };
 		D3D0932A59F41B0C284F2CAC /* VehicleStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleStage.swift; sourceTree = "<group>"; };
-		D3D053C82EFC50B8D38FF68B /* MiniatureStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniatureStore.swift; sourceTree = "<group>"; };
+		D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniatureStage.swift; sourceTree = "<group>"; };
 		D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleCanvas.swift; sourceTree = "<group>"; };
 		D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleRenderer.swift; sourceTree = "<group>"; };
 		4FCB1FC52F1EC6D90031B71E /* SpatialTileCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialTileCache.swift; sourceTree = "<group>"; };
@@ -420,7 +420,7 @@
 				D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */,
 				D3D06939C1742F3DE4335973 /* LiveVehicleView.swift */,
 				D3D0932A59F41B0C284F2CAC /* VehicleStage.swift */,
-				D3D053C82EFC50B8D38FF68B /* MiniatureStore.swift */,
+				D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */,
 				D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */,
 				D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */,
 				D3D054E413B47CC29AEBE62B /* FilmView.swift */,
@@ -673,7 +673,7 @@
 				D3D11023B15D79C0740BA866 /* VehicleIllustration.swift in Sources */,
 				D3D16939C1742F3DE4335973 /* LiveVehicleView.swift in Sources */,
 				D3D1932A59F41B0C284F2CAC /* VehicleStage.swift in Sources */,
-				D3D153C82EFC50B8D38FF68B /* MiniatureStore.swift in Sources */,
+				D3D121E13B184C5EB32C1B9B /* MiniatureStage.swift in Sources */,
 				D3D14076052C47DCC5E8E759 /* VehicleCanvas.swift in Sources */,
 				D3D1B0E0218D03E22DE352D8 /* VehicleRenderer.swift in Sources */,
 				4F38BD2A2F15B0BB00E05786 /* TravauxService.swift in Sources */,

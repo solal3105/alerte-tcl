@@ -10,6 +10,7 @@ import kotlin.math.sin
  * gauche ; à cette distance, une unité du décor mesure [scale] points de l'image.
  *
  * @param fromAzimuth d'où il voit [target] quand il ne regarde pas droit vers elle, avec [fromElevation].
+ * @param slant comment l'image penche autour de [target].
  */
 internal class Camera3D(
     val azimuth: Double,
@@ -22,6 +23,7 @@ internal class Camera3D(
     val roll: Double = 0.0,
     val fromAzimuth: Double = azimuth,
     val fromElevation: Double = elevation,
+    private val slant: Slant? = null,
 ) {
     private val forward = toward(azimuth, elevation)
     private val right: Vec3
@@ -55,7 +57,7 @@ internal class Camera3D(
     fun view(width: Double, height: Double): Matrix4 {
         val across = 2 * focal / width
         val upward = 2 * focal / height
-        return Matrix4(
+        val image = Matrix4(
             doubleArrayOf(
                 across, 0.0, across * aimX - (2 * x / width - 1), 0.0,
                 0.0, upward, upward * aimY - (1 - 2 * y / height), 0.0,
@@ -67,6 +69,23 @@ internal class Camera3D(
                 right.x, right.y, right.z, -right.dot(position),
                 up.x, up.y, up.z, -up.dot(position),
                 -forward.x, -forward.y, -forward.z, forward.dot(position),
+                0.0, 0.0, 0.0, 1.0
+            )
+        )
+        return slant?.let { tilting(it, width, height) * image } ?: image
+    }
+
+    /** Penche une image de [width] sur [height] points, qui va de -1 à 1 dans les deux sens. */
+    private fun tilting(slant: Slant, width: Double, height: Double): Matrix4 {
+        val centerX = 2 * x / width - 1
+        val centerY = 1 - 2 * y / height
+        val c = slant.c * height / width
+        val b = slant.b * width / height
+        return Matrix4(
+            doubleArrayOf(
+                slant.a, c, 0.0, centerX - slant.a * centerX - c * centerY,
+                b, slant.d, 0.0, centerY - b * centerX - slant.d * centerY,
+                0.0, 0.0, 1.0, 0.0,
                 0.0, 0.0, 0.0, 1.0
             )
         )

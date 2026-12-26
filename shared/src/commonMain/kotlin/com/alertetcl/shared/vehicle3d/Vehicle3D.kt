@@ -50,7 +50,7 @@ internal class Vehicle3D(private val model: Model3D) {
         for (side in Side.BOTH) drawLids(pose, placed, side)
         writer.nextBlock()
         writeShadow(pose, light, placed, jump)
-        return writer.frame(mouth)
+        return writer.frame(width, height, mouth)
     }
 
     private fun writeFrame(pose: Pose, camera: Camera3D, light: Lighting, width: Int, height: Int, placed: Map<Bone, Matrix4>) {

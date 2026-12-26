@@ -1,5 +1,6 @@
 package com.alertetcl.shared.design
 
+import com.alertetcl.shared.models.VehicleModel
 import kotlin.math.ceil
 import kotlin.math.pow
 
@@ -28,11 +29,14 @@ object MapMiniature {
     /** Le temps, en secondes, où les modèles restent prêts quand la carte quitte les rues : on y revient souvent d'un geste. */
     const val KEPT_FOR = 10.0
 
-    /** Le côté de l'image à ce zoom, en points : elle grandit moins vite que les rues, pour rester un repère. */
-    fun side(zoom: Double): Double = (62 * 1.27.pow(zoom - MapStyle.ZOOM_MINIATURES)).coerceIn(30.0, 112.0) * SIDE / LENGTH
+    /** Le fichier de son modèle, allégé : à cette taille, on ne voit pas la différence avec celui des fiches. */
+    fun file(model: VehicleModel): String = "${model.key}-carte"
+
+    /** Le côté de l'image à ce zoom, en points : on reconnaît le véhicule de loin, et il grandit moins vite que les rues. */
+    fun side(zoom: Double): Double = (66 * 1.27.pow(zoom - MapStyle.ZOOM_MINIATURES)).coerceIn(56.0, 112.0) * SIDE / LENGTH
 
     /** La netteté d'une image de ce côté, en points de l'écran : elle ne se repeint pas à chaque cran de zoom. */
-    internal fun pixels(side: Double, density: Double): Int = (ceil(side * density / 100).toInt() * 100).coerceAtMost(SHARPEST)
+    fun pixels(side: Double, density: Double): Int = (ceil(side * density / 100).toInt() * 100).coerceAtMost(SHARPEST)
 
     private const val SHARPEST = 600
 }

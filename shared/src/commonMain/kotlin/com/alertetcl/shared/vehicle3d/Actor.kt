@@ -11,9 +11,10 @@ import kotlin.math.tanh
  * Joue des gestes l'un après l'autre et ajoute une petite physique : le wagon, l'antenne et la caisse suivent avec leur
  * propre retard.
  *
+ * @param first ce qu'il fait en arrivant.
  * @param floats c'est un bateau : l'eau le berce sous chacun de ses gestes.
  */
-internal class Actor(private val floats: Boolean = false) {
+internal class Actor(first: Gesture = Gesture.IDLE, private val floats: Boolean = false) {
     private class Playing(val gesture: Gesture, val side: Side = Side.RIGHT) {
         var elapsed = 0.0
 
@@ -35,7 +36,7 @@ internal class Actor(private val floats: Boolean = false) {
         }
     }
 
-    private var playing = Playing(Gesture.IDLE)
+    private var playing = Playing(first)
     private var previous: Playing? = null
     private var fade = 1.0
     private var fadeDuration = 0.0

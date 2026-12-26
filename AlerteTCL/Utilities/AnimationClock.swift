@@ -1,47 +1,38 @@
-//
-//  AnimationClock.swift
-//  AlerteTCL
-//
-//  Horloge d'animation partagée (~10 fps) isolée des autres @Published du ViewModel.
-//  Objectif: les ticks d'horloge n'invalident QUE les vues qui lisent `time`
-//  (typiquement les marqueurs de véhicules), pas le reste de la carte
-//  (bandeaux, contrôles, polylines, clusters, arrêts — statiques entre deux fetchs).
-//
-
-import Foundation
 import QuartzCore
 
+/// Une horloge calée sur les images de l'écran. Un minuteur ordinaire dérive de quelques millisecondes à chaque top, et cela se
+/// voit sur un véhicule qui avance lentement.
 @MainActor
-final class AnimationClock: ObservableObject {
-    /// Temps de référence lu par les interpolations. Mis à jour ~10 fps quand `isRunning == true`.
-    @Published private(set) var time: CFTimeInterval = CACurrentMediaTime()
+final class AnimationClock: NSObject {
+    private let rate: Float
+    private let onTick: (CFTimeInterval) -> Void
+    private var link: CADisplayLink?
 
-    private var tickTask: Task<Void, Never>?
+    /// - Parameters:
+    ///   - rate: le nombre de tops par seconde.
+    ///   - onTick: reçoit l'instant du top suivant, celui où l'image préparée maintenant aura fini de se montrer.
+    init(rate: Float, onTick: @escaping (CFTimeInterval) -> Void) {
+        self.rate = rate
+        self.onTick = onTick
+    }
 
-    /// ~10 fps — bon compromis fluidité/charge pour 300+ marqueurs sur MapKit SwiftUI.
-    /// À 15 fps le coût de repositionnement MKAnnotationContainerView est dominant.
-    /// 10 fps reste imperceptible pour un bus (vitesse réelle ~30 km/h = 0.8 m entre frames).
-    static let interval: TimeInterval = 0.1
-
-    var isRunning: Bool { tickTask != nil }
+    var isRunning: Bool { link != nil }
 
     func start() {
-        guard tickTask == nil else { return }
-        tickTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                self.time = CACurrentMediaTime()
-                try? await Task.sleep(for: .seconds(Self.interval))
-            }
-        }
+        guard link == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+        link.add(to: .main, forMode: .common)
+        self.link = link
     }
 
+    /// À appeler avant de se séparer de l'horloge : tant qu'elle bat, le système la garde.
     func stop() {
-        tickTask?.cancel()
-        tickTask = nil
+        link?.invalidate()
+        link = nil
     }
 
-    deinit {
-        tickTask?.cancel()
+    @objc private func tick(_ link: CADisplayLink) {
+        onTick(link.targetTimestamp)
     }
 }

@@ -8,8 +8,8 @@ import Shared
 @MainActor
 final class LiveVehiclesViewModel: ObservableObject {
     @Published var vehicles: [Vehicle] = []
-    /// Non-@Published: mis à jour à chaque fetch (30 s) mais relu à chaque tick
-    /// de l'`AnimationClock` (~10 fps) par la carte, donc
+    /// Non-@Published: mis à jour à chaque fetch (30 s) mais relu à chaque top
+    /// de l'`AnimationClock` par la carte, donc
     /// pas besoin de déclencher `objectWillChange` pour faire rafraîchir la vue.
     /// Eviter de publier ce dict (~1000 entrées) économise des invalidations SwiftUI.
     var animatedVehicles: [String: AnimatedVehicle] = [:]
@@ -165,11 +165,15 @@ final class LiveVehiclesViewModel: ObservableObject {
         prepareStreets()
     }
 
-    /// Prépare, hors du fil de l'interface, les rues des lignes affichées : elles servent dès la position suivante.
+    /// Ceux qui roulent par les rues : tous ceux de l'écran quand la carte les montre, et de loin celui qu'on suit.
+    private var streetVehicles: [Vehicle] {
+        showsStreets ? filteredVehicles : filteredVehicles.filter { $0.id == stopFocus?.vehicleId }
+    }
+
+    /// Prépare, hors du fil de l'interface, les rues de leurs lignes : elles servent dès la position suivante.
     private func prepareStreets() {
-        guard showsStreets else { return }
         let (bus, transit) = (busLines, transitLines)
-        for line in Set(filteredVehicles.map(\.lineName)) where streetRoutes[line] == nil {
+        for line in Set(streetVehicles.map(\.lineName)) where streetRoutes[line] == nil {
             let straight = StreetRoutes(traces: [])
             streetRoutes[line] = straight
             Task {
@@ -310,7 +314,7 @@ final class LiveVehiclesViewModel: ObservableObject {
         let now = CACurrentMediaTime()
         // Lu une fois par cycle (évite N appels cross-process à UIAccessibility).
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        let inTheStreets = showsStreets ? Set(filteredVehicles.map(\.id)) : []
+        let inTheStreets = Set(streetVehicles.map(\.id))
         var updated: [String: AnimatedVehicle] = [:]
         updated.reserveCapacity(newVehicles.count)
         

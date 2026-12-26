@@ -112,25 +112,34 @@ enum MarkerImageCache {
         return image
     }
 
-    /// Point d'arrêt TCL — taille et couleur selon le tier de la ligne la plus importante.
-    static func mergedStopDot(tier: StopTier, primaryLine: String?, forBadge: Bool = false) -> UIImage {
-        // Le rendu n'utilise primaryLine que pour le métro et le tramway (couleur du noyau) :
-        // l'ignorer ailleurs garde un espace de clés minimal.
-        let lineKey = tier.usesLineColor ? (primaryLine ?? "") : ""
-        let key = "stop-\(tier.rawValue)-\(lineKey)-\(forBadge ? 1 : 0)" as NSString
-        if let cached = sharedDotCache.object(forKey: key) { return cached }
-        let image = renderStopDot(tier: tier, primaryLine: primaryLine, forBadge: forBadge)
-        sharedDotCache.setObject(image, forKey: key)
-        return image
+    /// Le disque d'un arrêt, au milieu de l'image, sa taille et sa couleur selon sa ligne la plus importante ; gris et barré quand
+    /// plus aucune ligne n'y passe. Au-dessus de ses badges, il est plus grand. Son ombre est déjà dans l'image, qu'elle agrandit :
+    /// la carte n'a pas à la recalculer chaque fois qu'elle bouge.
+    static func stopDisc(tier: StopTier, primaryLine: String?, hasBadges: Bool, isClosed: Bool, traits: UITraitCollection) -> UIImage {
+        // La ligne ne compte que pour le métro et le tramway, dont elle donne la couleur
+        let line = tier.usesLineColor && !isClosed ? (primaryLine ?? "") : ""
+        return stopImage("disque \(tier.rawValue) \(line) \(hasBadges) \(isClosed)", traits: traits) {
+            renderStopDisc(tier: tier, primaryLine: primaryLine, hasBadges: hasBadges, isClosed: isClosed)
+        }
     }
 
-    /// Marque d'un arrêt où des lignes ne passent plus (coupures du réseau) : disque gris barré quand
-    /// aucune ne passe ([allLines]), sinon petit sens interdit rouge posé sur le disque de l'arrêt.
-    static func stopCutMark(allLines: Bool) -> UIImage {
-        let key = "cut-\(allLines ? 1 : 0)" as NSString
-        if let cached = sharedDotCache.object(forKey: key) { return cached }
-        let image = allLines ? renderCrossedStop() : renderNoEntry()
-        sharedDotCache.setObject(image, forKey: key)
+    /// Un badge sous le disque d'un arrêt, haut de 14 pt : le numéro d'une ligne, ou « +3 » pour celles qui n'y tiennent pas.
+    static func stopBadge(_ text: String, isLine: Bool, traits: UITraitCollection) -> UIImage {
+        stopImage("badge \(text) \(isLine)", traits: traits) { renderStopBadge(text, isLine: isLine) }
+    }
+
+    /// Petit sens interdit rouge, posé sur le disque d'un arrêt où une partie des lignes ne passe plus.
+    static func stopCutMark(traits: UITraitCollection) -> UIImage {
+        stopImage("coupure", traits: traits, render: renderNoEntry)
+    }
+
+    /// L'image d'un arrêt gardée sous cette clé, ou celle que `render` dessine dans le thème de `traits`.
+    private static func stopImage(_ key: String, traits: UITraitCollection, render: () -> UIImage) -> UIImage {
+        let key = "\(key) \(traits.userInterfaceStyle.rawValue)" as NSString
+        if let cached = stopCache.object(forKey: key) { return cached }
+        var image = UIImage()
+        traits.performAsCurrent { image = render() }
+        stopCache.setObject(image, forKey: key)
         return image
     }
 
@@ -185,7 +194,7 @@ enum MarkerImageCache {
         vehicleLabelCache.removeAllObjects()
         bearingArrowCache.removeAllObjects()
         vehicleDotCache.removeAllObjects()
-        sharedDotCache.removeAllObjects()
+        stopCache.removeAllObjects()
     }
 
     // MARK: - Types
@@ -197,7 +206,7 @@ enum MarkerImageCache {
     private static let vehicleLabelCache: NSCache<NSString, UIImage>    = makeCache(name: "marker.vehicleLabel", limit: 256)
     private static let bearingArrowCache: NSCache<NSString, UIImage>     = makeCache(name: "marker.arrow",       limit: 128)
     private static let vehicleDotCache:   NSCache<NSString, UIImage>      = makeCache(name: "marker.dot",         limit: 128)
-    private static let sharedDotCache: NSCache<NSString, UIImage>        = makeCache(name: "marker.stopDot",     limit: 64)
+    private static let stopCache: NSCache<NSString, UIImage>             = makeCache(name: "marker.stop",        limit: 512)
     // Les fourchettes prévues multiplient les textes : de quoi garder toutes celles d'un glissement du curseur.
     private static let velovCache: NSCache<NSString, UIImage>            = makeCache(name: "marker.velov",       limit: 1024)
 
@@ -218,8 +227,7 @@ enum MarkerImageCache {
     private enum Dim {
         static let vehicleDiameter: CGFloat = 32
         static let vehicleLabelHeight: CGFloat = 14
-        static let stopDotOuter:    CGFloat = 9
-        static let stopDotInner:    CGFloat = 5
+        static let stopBadgeHeight: CGFloat = 14
         static let arrowWidth:      CGFloat = 10
         static let arrowHeight:     CGFloat = 7
     }
@@ -329,23 +337,59 @@ enum MarkerImageCache {
         }
     }
 
-    private static func renderCrossedStop() -> UIImage {
-        let side: CGFloat = 16
-        let grey = uiColor(.appCutTrace)
-        return imageRenderer(size: CGSize(width: side, height: side)).image { ctx in
+    private static func renderStopDisc(tier: StopTier, primaryLine: String?, hasBadges: Bool, isClosed: Bool) -> UIImage {
+        let side = hasBadges ? tier.badgeSize : tier.compactSize
+        // Sans badges, seuls le métro et le tramway se détachent de la carte par une ombre
+        let hasShadow = hasBadges || tier.usesLineColor
+        let margin: CGFloat = hasShadow ? 6 : 0
+        let disc = CGRect(x: margin, y: margin, width: side, height: side)
+        return imageRenderer(size: CGSize(width: side + 2 * margin, height: side + 2 * margin)).image { ctx in
             let cg = ctx.cgContext
-            let disc = CGRect(x: 1, y: 1, width: side - 2, height: side - 2)
-            UIColor.white.setFill()
-            cg.fillEllipse(in: disc)
-            cg.setStrokeColor(grey.cgColor)
-            cg.setLineWidth(1.6)
-            cg.strokeEllipse(in: disc)
-            cg.setLineCap(.round)
-            let inset: CGFloat = 5
-            cg.move(to: CGPoint(x: inset, y: inset)); cg.addLine(to: CGPoint(x: side - inset, y: side - inset))
-            cg.move(to: CGPoint(x: side - inset, y: inset)); cg.addLine(to: CGPoint(x: inset, y: side - inset))
-            cg.strokePath()
+            if hasShadow {
+                let opacity = hasBadges && tier != .metro ? 0.22 : 0.30
+                cg.setShadow(offset: CGSize(width: 0, height: 1), blur: hasBadges ? 4 : 2.5, color: UIColor.black.withAlphaComponent(opacity).cgColor)
+                cg.beginTransparencyLayer(auxiliaryInfo: nil)
+            }
+            if isClosed { drawCrossedStop(in: disc, on: cg) } else { drawStopDot(tier: tier, primaryLine: primaryLine, in: disc, on: cg) }
+            if hasShadow { cg.endTransparencyLayer() }
         }
+    }
+
+    private static func renderStopBadge(_ text: String, isLine: Bool) -> UIImage {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 9.5, weight: .bold),
+            .foregroundColor: isLine ? uiColor(LineColorHelper.textColor(for: text)) : UIColor.secondaryLabel,
+        ]
+        let text = text as NSString
+        let textSize = text.size(withAttributes: attributes)
+        let size = CGSize(width: ceil(textSize.width) + 8, height: Dim.stopBadgeHeight)
+        return imageRenderer(size: size).image { _ in
+            let rect = CGRect(origin: .zero, size: size)
+            (isLine ? uiColor(LineColorHelper.backgroundColor(for: text as String)) : uiColor(.appNeutralFill)).setFill()
+            UIBezierPath(roundedRect: rect, cornerRadius: size.height / 2).fill()
+            if isLine && LineColorHelper.needsBorder(for: text as String) {
+                let border = UIBezierPath(roundedRect: rect.insetBy(dx: 0.25, dy: 0.25), cornerRadius: size.height / 2)
+                border.lineWidth = 0.5
+                uiColor(.appNeutralBorder).setStroke()
+                border.stroke()
+            }
+            text.draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: (size.height - textSize.height) / 2), withAttributes: attributes)
+        }
+    }
+
+    private static func drawCrossedStop(in disc: CGRect, on cg: CGContext) {
+        let unit = disc.width / 16
+        let ring = disc.insetBy(dx: unit, dy: unit)
+        UIColor.white.setFill()
+        cg.fillEllipse(in: ring)
+        cg.setStrokeColor(uiColor(.appCutTrace).cgColor)
+        cg.setLineWidth(1.6 * unit)
+        cg.strokeEllipse(in: ring)
+        cg.setLineCap(.round)
+        let cross = disc.insetBy(dx: 5 * unit, dy: 5 * unit)
+        cg.move(to: CGPoint(x: cross.minX, y: cross.minY)); cg.addLine(to: CGPoint(x: cross.maxX, y: cross.maxY))
+        cg.move(to: CGPoint(x: cross.maxX, y: cross.minY)); cg.addLine(to: CGPoint(x: cross.minX, y: cross.maxY))
+        cg.strokePath()
     }
 
     private static func renderNoEntry() -> UIImage {
@@ -376,56 +420,22 @@ enum MarkerImageCache {
         }
     }
 
-    private static func renderStopDot(tier: StopTier, primaryLine: String?, forBadge: Bool) -> UIImage {
-        let outer = forBadge ? tier.badgeSize : tier.compactSize
-        let stroke = tier.strokeWidth
-        let inner = outer - stroke * 2
-        let size = CGSize(width: outer, height: outer)
-
+    private static func drawStopDot(tier: StopTier, primaryLine: String?, in disc: CGRect, on cg: CGContext) {
         // Couleur du noyau : celle de la ligne principale pour le métro et le tramway, sinon celle du tier
-        let fillColor: UIColor
-        switch tier {
-        case .metro, .tramway:
-            fillColor = uiColor(LineColorHelper.backgroundColor(for: primaryLine ?? ""))
-        case .busC:
-            fillColor = UIColor(Color(hex: AppColors.shared.stopMarkerBusC))
-        case .bus:
-            fillColor = UIColor(Color(hex: AppColors.shared.stopMarkerBus))
+        let color: UIColor = switch tier {
+        case .metro, .tramway: uiColor(LineColorHelper.backgroundColor(for: primaryLine ?? ""))
+        case .busC: UIColor(Color(hex: AppColors.shared.stopMarkerBusC))
+        case .bus: UIColor(Color(hex: AppColors.shared.stopMarkerBus))
         }
-
-        return imageRenderer(size: size).image { ctx in
-            let cg = ctx.cgContext
-            let rect = CGRect(origin: .zero, size: size)
-
-            // Ombre portée pour visibilité sur carte (metro + tram uniquement)
-            if tier == .metro || tier == .tramway {
-                cg.setShadow(offset: CGSize(width: 0, height: 1),
-                             blur: 2.5,
-                             color: UIColor.black.withAlphaComponent(0.30).cgColor)
-            }
-
-            // Anneau blanc extérieur
-            UIColor.white.setFill()
-            cg.fillEllipse(in: rect)
-
-            cg.setShadow(offset: .zero, blur: 0, color: nil) // reset ombre avant noyau
-
-            // Noyau coloré
-            fillColor.setFill()
-            let innerRect = rect.insetBy(dx: stroke, dy: stroke)
-            cg.fillEllipse(in: innerRect)
-
-            // Micro-détail : point blanc central sur le métro pour effet "œil"
-            if tier == .metro {
-                UIColor.white.withAlphaComponent(0.35).setFill()
-                let pip = inner * 0.30
-                let pipRect = CGRect(
-                    x: outer / 2 - pip / 2,
-                    y: outer / 2 - pip / 2,
-                    width: pip, height: pip
-                )
-                cg.fillEllipse(in: pipRect)
-            }
+        UIColor.white.setFill()
+        cg.fillEllipse(in: disc)
+        color.setFill()
+        let core = disc.insetBy(dx: tier.strokeWidth, dy: tier.strokeWidth)
+        cg.fillEllipse(in: core)
+        // Un point plus clair au centre du métro
+        if tier == .metro {
+            UIColor.white.withAlphaComponent(0.35).setFill()
+            cg.fillEllipse(in: core.insetBy(dx: core.width * 0.35, dy: core.height * 0.35))
         }
     }
 

@@ -11,7 +11,8 @@ struct VehicleCanvas: UIViewRepresentable {
 
     func makeUIView(context: Context) -> VehicleCanvasView {
         let view = VehicleCanvasView(touchableHeight: touchableHeight)
-        state.open(on: view.metalLayer, light: light(context))
+        state.light = light(context)
+        state.open(on: view.metalLayer)
         view.onFrame = { [state] time, size in state.draw(at: time, size: size) }
         view.onTouch = { [state] in state.act { $0.touch() } }
         view.onDrag = { [state] step, speed in
@@ -24,7 +25,7 @@ struct VehicleCanvas: UIViewRepresentable {
     }
 
     func updateUIView(_ view: VehicleCanvasView, context: Context) {
-        state.setLight(light(context))
+        state.light = light(context)
     }
 
     private func light(_ context: Context) -> StageLight {
@@ -37,9 +38,10 @@ struct VehicleCanvas: UIViewRepresentable {
 final class VehicleCanvasState: ObservableObject {
     /// La 3D a peint sa première image.
     @Published private(set) var isShown = false
+    fileprivate var light = StageLight.day
     private let model: VehicleModel
     private let prepare: (Model3D) -> LiveVehicle
-    private var stage: VehicleStage?
+    private var stage: VehicleStage<LiveVehicle>?
 
     /// - Parameter prepare: fait le véhicule à partir de son modèle, hors du fil de l'interface.
     init(model: VehicleModel, prepare: @escaping (Model3D) -> LiveVehicle) {
@@ -51,20 +53,17 @@ final class VehicleCanvasState: ObservableObject {
         stage?.act(action)
     }
 
-    fileprivate func open(on layer: CAMetalLayer, light: StageLight) {
-        stage = VehicleStage(model: model, light: light, layer: layer, prepare: prepare) { [weak self] in self?.isShown = true }
-    }
-
-    fileprivate func setLight(_ light: StageLight) {
-        stage?.setLight(light)
+    fileprivate func open(on layer: CAMetalLayer) {
+        stage = VehicleStage(file: model.key, layer: layer, prepare: prepare) { [weak self] in self?.isShown = true }
     }
 
     fileprivate func draw(at time: CFTimeInterval, size: CGSize) {
-        stage?.draw(at: time, size: size)
+        guard size.width > 0, size.height > 0 else { return }
+        stage?.draw { [light] in $0.frame(now: time, light: light, width: Int32(size.width), height: Int32(size.height)) }
     }
 }
 
-/// La vue Metal d'une toile : l'horloge de l'écran, sa taille en pixels et les gestes du doigt.
+/// La vue Metal d'une toile : l'horloge de l'écran, sa taille en points de l'écran et les gestes du doigt.
 final class VehicleCanvasView: UIView, UIGestureRecognizerDelegate {
     var onFrame: ((CFTimeInterval, CGSize) -> Void)?
     var onTouch: (() -> Void)?
@@ -72,6 +71,8 @@ final class VehicleCanvasView: UIView, UIGestureRecognizerDelegate {
     var onDrag: ((_ step: Double, _ speed: Double?) -> Void)?
     private let touchableHeight: CGFloat
     private var link: CADisplayLink?
+    /// Sa taille, en points de l'écran.
+    private var size = CGSize.zero
 
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var metalLayer: CAMetalLayer { layer as? CAMetalLayer ?? CAMetalLayer() }
@@ -80,10 +81,6 @@ final class VehicleCanvasView: UIView, UIGestureRecognizerDelegate {
         self.touchableHeight = touchableHeight
         super.init(frame: .zero)
         isOpaque = false
-        metalLayer.device = MTLCreateSystemDefaultDevice()
-        metalLayer.pixelFormat = VehicleRenderer.screenFormat
-        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-        metalLayer.isOpaque = false
         let pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
         pan.delegate = self
         addGestureRecognizer(pan)
@@ -96,8 +93,7 @@ final class VehicleCanvasView: UIView, UIGestureRecognizerDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         let scale = window?.screen.scale ?? traitCollection.displayScale
-        metalLayer.contentsScale = scale
-        metalLayer.drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+        size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
     }
 
     override func didMoveToWindow() {
@@ -123,7 +119,7 @@ final class VehicleCanvasView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        onFrame?(link.timestamp, metalLayer.drawableSize)
+        onFrame?(link.timestamp, size)
     }
 
     @objc private func touch() {

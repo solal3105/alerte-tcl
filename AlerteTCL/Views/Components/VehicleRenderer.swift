@@ -35,8 +35,10 @@ final class VehicleRenderer {
 
     /// Peint l'image et l'envoie à l'écran de `layer`. Rend `false` s'il n'en prend pas ; sinon `onShown` est appelé, sur
     /// l'interface, quand elle est prête.
-    func draw(_ frame: Frame, width: Int, height: Int, on layer: CAMetalLayer, onShown: (() -> Void)?) throws -> Bool {
-        let (commands, canvas) = try paint(frame, width: width, height: height)
+    func draw(_ frame: Frame, on layer: CAMetalLayer, onShown: (() -> Void)?) throws -> Bool {
+        let (commands, canvas) = try paint(frame)
+        let size = CGSize(width: Int(frame.width), height: Int(frame.height))
+        if layer.drawableSize != size { layer.drawableSize = size }
         guard let drawable = layer.nextDrawable() else { return false }
         try finish(canvas, into: drawable.texture, with: commands)
         commands.present(drawable)
@@ -46,8 +48,9 @@ final class VehicleRenderer {
     }
 
     /// Peint l'image pour la garder, comme une photo.
-    func picture(_ frame: Frame, width: Int, height: Int) throws -> CGImage {
-        let (commands, canvas) = try paint(frame, width: width, height: height)
+    func picture(_ frame: Frame) throws -> CGImage {
+        let (commands, canvas) = try paint(frame)
+        let (width, height) = (Int(frame.width), Int(frame.height))
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.screenFormat, width: width, height: height, mipmapped: false)
         descriptor.usage = .renderTarget
         guard let texture = workshop.device.makeTexture(descriptor: descriptor) else { throw Failure.memory }
@@ -70,8 +73,8 @@ final class VehicleRenderer {
         return picture
     }
 
-    private func paint(_ frame: Frame, width: Int, height: Int) throws -> (MTLCommandBuffer, Canvas) {
-        let canvas = try canvas(width: width, height: height)
+    private func paint(_ frame: Frame) throws -> (MTLCommandBuffer, Canvas) {
+        let canvas = try canvas(width: Int(frame.width), height: Int(frame.height))
         let device = workshop.device
         guard let uniforms = device.makeBuffer(MetalData.shared.uniforms(frame: frame)), let commands = workshop.queue.makeCommandBuffer() else {
             throw Failure.memory
@@ -151,7 +154,7 @@ extension VehicleRenderer {
 
     private static let colorFormat = MTLPixelFormat.rgba8Unorm_srgb
     private static let depthFormat = MTLPixelFormat.depth32Float_stencil8
-    static let screenFormat = MTLPixelFormat.bgra8Unorm
+    private static let screenFormat = MTLPixelFormat.bgra8Unorm
 
     /// Ce que la carte graphique prépare une fois pour tous les véhicules : ses programmes et leurs réglages.
     private final class Workshop {
@@ -260,6 +263,14 @@ extension VehicleRenderer {
             encoder.setCullMode(culling)
             encoder.setFrontFacing(winding)
         }
+    }
+
+    /// Fait de `layer` une toile transparente ; elle prend la taille des images qu'on y peint (`draw`).
+    static func prepare(_ layer: CAMetalLayer) {
+        layer.device = MTLCreateSystemDefaultDevice()
+        layer.pixelFormat = screenFormat
+        layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        layer.isOpaque = false
     }
 
     /// Le programme `name`, prêt à peindre sur la toile, ou à la passer à l'écran.

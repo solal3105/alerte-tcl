@@ -78,6 +78,12 @@ final class AnimatedVehicle: Identifiable {
 
     // MARK: - Interpolation (pure computation, aucun side-effect)
 
+    /// Faux s'il était déjà arrivé à l'instant `time` : la carte n'a pas à le déplacer. Vrai sans instant.
+    func hasMoved(since time: CFTimeInterval?) -> Bool {
+        guard let time else { return true }
+        return startTime + max(ride?.duration ?? duration, StreetRide.companion.TURN) > time
+    }
+
     /// Où il est à cet instant, et vers où il va.
     func place(at time: CFTimeInterval) -> (coordinate: CLLocationCoordinate2D, bearing: Double) {
         let elapsed = time - startTime

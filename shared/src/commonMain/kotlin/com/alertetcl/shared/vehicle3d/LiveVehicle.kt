@@ -10,7 +10,7 @@ import kotlin.math.exp
  * @param line le numéro écrit sur sa girouette, suivi de la destination.
  * @param isStill « Réduire les animations » : rien ne bouge sans le doigt.
  */
-class LiveVehicle(model: Model3D, line: String, destination: String?, private val isStill: Boolean) {
+class LiveVehicle(model: Model3D, line: String, destination: String?, private val isStill: Boolean) : Performer {
     private val vehicle = Vehicle3D(model)
     private val entry = model.vehicle
     private val sign = LedSign(line, destination)
@@ -24,8 +24,7 @@ class LiveVehicle(model: Model3D, line: String, destination: String?, private va
     private var turn = 0.0
     private var spin = 0.0
 
-    /** Les triangles de sa bouche ; ses sommets sont dans [Frame.mouth]. */
-    val mouthIndices: ByteArray get() = vehicle.mouthIndices
+    override val mouthIndices: ByteArray get() = vehicle.mouthIndices
 
     init {
         if (!isStill) actor.play(Gesture.GREET, fade = 0.35)
@@ -34,7 +33,7 @@ class LiveVehicle(model: Model3D, line: String, destination: String?, private va
     /** On le touche : il réagit, chaque fois autrement. */
     fun touch() {
         if (isStill) return
-        actor.play(REACTIONS[touches++ % REACTIONS.size], fade = 0.2)
+        actor.play(Gesture.REACTIONS[touches++ % Gesture.REACTIONS.size], fade = 0.2)
         quiet = 0.0
     }
 
@@ -85,7 +84,6 @@ class LiveVehicle(model: Model3D, line: String, destination: String?, private va
 
         /** Lancé, il perd les deux tiers de sa vitesse en un tiers de seconde. */
         const val FRICTION = 3.2
-        val REACTIONS = listOf(Gesture.LAUGH, Gesture.JOY, Gesture.WINK, Gesture.SURPRISE, Gesture.DANCE, Gesture.GREET)
 
         /** La lumière des dessins, sur le fond de l'interface. */
         val BY_DAY = Lighting(night = 0.0, shadow = 0.6, edge = 0.30, ground = Vec3(0.10, 0.105, 0.115))

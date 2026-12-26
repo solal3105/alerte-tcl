@@ -16,8 +16,6 @@ final class VehicleAnnotation: NSObject, MKAnnotation {
     private(set) lazy var model = VehicleModel.companion.of(vehicle: vehicle.shared)
     /// Son cap en degrés depuis le nord, 0 si on ne le sait pas.
     var bearing: Double
-    /// La miniature qu'il montre dans les rues.
-    var miniature: Miniature?
     /// Cache direct de la vue UIKit associée — élimine le lookup `mapView.view(for:)`
     /// dans la boucle d'animation (10 Hz × N véhicules). `weak` pour ne pas
     /// bloquer le recyclage des vues par MapKit.
@@ -66,31 +64,29 @@ enum MapMarkerOrder {
 
 // MARK: - Annotation views
 
-/// Ce qu'un véhicule montre selon le zoom (`MapStyle`) : de loin un point, puis son marqueur, et sa miniature dans les rues.
+/// Ce qu'un véhicule montre : de loin un point, de près son marqueur (`MapStyle`).
 enum VehicleLook {
     case dot
     case marker
-    /// - Parameters:
-    ///   - picture: ce que montre l'image, que la vue redresse.
-    ///   - side: le côté de l'image au milieu de l'écran (`MapMiniature`).
-    ///   - view: comment on voit le véhicule là où il est.
-    case miniature(CGImage, picture: MiniaturePicture, side: CGFloat, view: MiniatureView)
+    /// Celui qu'on suit : au premier plan, cerclé de la couleur de sa ligne ; en 3D dès que sa miniature est peinte. Il garde son
+    /// marqueur sans elle, quand on ne sait pas vers où il va.
+    case followed(Miniature?)
 
-    fileprivate enum Kind { case dot, marker, miniature }
-
-    fileprivate var kind: Kind {
-        switch self {
-        case .dot: .dot
-        case .marker: .marker
-        case .miniature: .miniature
-        }
+    struct Miniature {
+        /// Là où le moteur 3D la peint (`MiniatureStage`).
+        let canvas: CALayer
+        let isPainted: Bool
+        /// Le côté de son image, la distance de son milieu à ses pieds et la taille du cercle posé sous elle, en points.
+        let side: CGFloat
+        let foot: CGFloat
+        let ground: CGSize
     }
 }
 
 /// Vue d'annotation véhicule (`VehicleLook`) :
 /// - un disque plat 14 pt portant le sens de marche en blanc (pointe tournée selon le cap, absente si le cap est inconnu) ;
 /// - un disque 32 pt portant le pictogramme du type, avec une flèche orbitale 10×7 pt et la capsule du numéro de ligne ;
-/// - la miniature du véhicule, la capsule à ses pieds.
+/// - pour celui qu'on suit, sa miniature en 3D, la capsule à ses pieds.
 ///
 /// Aucune UIHostingView, aucune View SwiftUI.
 final class VehicleAnnotationView: MKAnnotationView {
@@ -102,6 +98,7 @@ final class VehicleAnnotationView: MKAnnotationView {
         static let arrowH:   CGFloat = 7
         static let orbit:    CGFloat = 19
         static let side:     CGFloat = 76
+        static let halo:     CGFloat = 46
         static let dotSize:  CGFloat = 14
         static let dotDirectionSize: CGFloat = 8
         static let labelGap: CGFloat = 7    // sous le disque, au-delà de la course de la flèche
@@ -109,26 +106,28 @@ final class VehicleAnnotationView: MKAnnotationView {
         static let labelRing: CGFloat = 1.5 // autour du numéro d'une miniature, pour le détacher de la carte
     }
 
-    /// Le disque, ou la miniature.
+    /// Ce qui est dessiné : tant que rien n'y change, un marqueur ne fait que tourner.
+    private struct Drawing: Equatable {
+        enum Kind { case dot, marker, followed, miniature }
+
+        let kind: Kind
+        let line: String
+        let type: VehicleType
+        let style: UIUserInterfaceStyle
+    }
+
     private let bodyLayer  = CALayer()
     private let arrowLayer = CALayer()
     /// Sens de marche en blanc sur le point.
     private let dotDirectionLayer = CALayer()
     /// Numéro de ligne dans une capsule, juste sous le véhicule.
     private let labelLayer = CALayer()
-    /// Halo à la couleur de la ligne autour du véhicule sélectionné sur la carte.
+    /// Autour du véhicule suivi, un cercle de la couleur de sa ligne ; sous sa miniature, il est posé sur la chaussée.
     private let haloLayer  = CAShapeLayer()
-
-    /// Véhicule sélectionné (filtre de ligne actif sur lui) : halo et passage au premier plan.
-    var isFocusedVehicle = false {
-        didSet { if isFocusedVehicle != oldValue { updateHalo() } }
-    }
-    private var shownKind: VehicleLook.Kind?
-    private var shownLine: String?
-    private var shownType: VehicleType?
-    private var shownStyle: UIUserInterfaceStyle?
-    private var shownView: MiniatureView?
     private var haloSize = CGSize.zero
+
+    private var drawing: Drawing?
+    private var heading: Double?
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -143,12 +142,11 @@ final class VehicleAnnotationView: MKAnnotationView {
         // croisent (sans quoi les arrêts clignoteraient au passage de chaque bus).
         displayPriority = .required
         collisionMode = .none
-        zPriority = MapMarkerOrder.vehicle
 
-        haloLayer.isHidden = true
         for sublayer in [haloLayer, bodyLayer, arrowLayer, labelLayer, dotDirectionLayer] { layer.addSublayer(sublayer) }
         for imageLayer in [bodyLayer, arrowLayer, dotDirectionLayer] { imageLayer.contentsGravity = .resizeAspect }
         labelLayer.contentsGravity = .center
+        haloLayer.lineWidth = 2
 
         arrowLayer.bounds = CGRect(x: 0, y: 0, width: Layout.arrowW, height: Layout.arrowH)
         dotDirectionLayer.bounds = CGRect(x: 0, y: 0, width: Layout.dotDirectionSize, height: Layout.dotDirectionSize)
@@ -158,347 +156,309 @@ final class VehicleAnnotationView: MKAnnotationView {
 
     // MARK: - API
 
-    /// Oublie la ligne rendue : le prochain `apply` régénère le corps (changement de palette de couleurs).
+    /// Oublie ce qui est dessiné : le prochain `apply` reprend les images (changement de palette de couleurs).
     func invalidateLineColors() {
-        shownLine = nil
+        drawing = nil
     }
 
     /// - Parameters:
     ///   - heading: vers où il va sur l'écran, en degrés depuis le haut ; `nil` si on ne le sait pas.
-    ///   - glides: vrai si sa miniature a jusqu'au prochain top de l'horloge pour y venir ; faux quand la carte bouge, elle la suit
-    ///     alors sur-le-champ.
-    func apply(vehicle: Vehicle, heading: Double?, look: VehicleLook, glides: Bool = false) {
+    ///   - glide: le temps qu'a le numéro d'une miniature pour venir à ses pieds ; 0 quand la carte bouge, il la suit alors
+    ///     sur-le-champ.
+    func apply(vehicle: Vehicle, heading: Double?, look: VehicleLook, glide: TimeInterval) {
+        var miniature: VehicleLook.Miniature?
+        let kind: Drawing.Kind
+        switch look {
+        case .dot: kind = .dot
+        case .marker: kind = .marker
+        case .followed(let followed):
+            miniature = followed
+            kind = followed?.isPainted == true ? .miniature : .followed
+        }
+        let new = Drawing(kind: kind, line: vehicle.lineName, type: vehicle.vehicleType, style: traitCollection.userInterfaceStyle)
+        let before = drawing
+        guard new != before || heading != self.heading || miniature != nil else { return }
+        self.heading = heading
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if look.kind != shownKind || vehicle.lineName != shownLine || vehicle.vehicleType != shownType
-            || traitCollection.userInterfaceStyle != shownStyle {
-            if shownKind == .marker && look.kind == .miniature || shownKind == .miniature && look.kind == .marker { fade() }
-            draw(vehicle, as: look.kind)
+        if new != before {
+            if let before, (before.kind == .miniature) != (kind == .miniature) { fade() }
+            draw(new)
         }
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        let angle = CGFloat((heading ?? 0) * .pi / 180)
-        switch look {
-        case .dot:
-            dotDirectionLayer.isHidden = heading == nil
-            dotDirectionLayer.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-        case .marker:
-            arrowLayer.isHidden = heading == nil
-            arrowLayer.position = CGPoint(x: center.x + Layout.orbit * sin(angle), y: center.y - Layout.orbit * cos(angle))
-            arrowLayer.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-        case .miniature(let image, let picture, let side, let view):
-            let before = glides ? shownView : nil
-            bodyLayer.contents = image
-            bodyLayer.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            place(bodyLayer, "transform", at: view.transform(of: picture), from: before?.transform(of: picture))
-            let label = CGPoint(x: center.x, y: center.y + view.foot * side + MapMiniature.shared.LABEL_GAP + Layout.labelHeight / 2)
-            place(labelLayer, "position", at: NSValue(cgPoint: label), from: before == nil ? nil : NSValue(cgPoint: labelLayer.position))
-            shownView = view
-            // Un cercle posé sur la chaussée
-            let width = MapMiniature.shared.HALO * view.size * side
-            haloSize = CGSize(width: width, height: width * view.flatness)
-        }
-        updateHalo()
+        turn()
+        if let miniature { place(miniature, glide: new == before ? glide : 0) }
+        if kind == .miniature, before?.kind == .followed { miniature?.canvas.add(Self.arrival, forKey: "arrivée") }
         CATransaction.commit()
     }
 
-    /// Pose un morceau de la miniature ; s'il vient de quelque part, il y glisse au rythme où elle avance, sans à-coups.
-    private func place(_ layer: CALayer, _ key: String, at end: NSValue, from start: NSValue?) {
-        layer.setValue(end, forKey: key)
-        guard let start, start != end else {
-            layer.removeAnimation(forKey: key)
-            return
-        }
-        let glide = CABasicAnimation(keyPath: key)
-        glide.fromValue = start
-        glide.duration = AnimationClock.interval
-        layer.add(glide, forKey: key)
-    }
+    // MARK: - Dessin
 
-    /// Ce qui ne change qu'avec la ligne, le zoom et le thème : la taille du marqueur, son disque et son numéro.
-    private func draw(_ vehicle: Vehicle, as kind: VehicleLook.Kind) {
-        let isDot = kind == .dot
+    /// Ce qui ne change qu'avec la ligne, le zoom et le thème.
+    private func draw(_ new: Drawing) {
+        drawing = new
+        let (isDot, isMiniature) = (new.kind == .dot, new.kind == .miniature)
+        let isFollowed = isMiniature || new.kind == .followed
         let side = isDot ? Layout.dotSize : Layout.side
         bounds = CGRect(x: 0, y: 0, width: side, height: side)
         let center = CGPoint(x: side / 2, y: side / 2)
-        arrowLayer.isHidden = true
-        dotDirectionLayer.isHidden = true
-        dotDirectionLayer.position = center
-        labelLayer.isHidden = isDot
-        // Une miniature se redresse autour du point de la chaussée où se tient le véhicule
-        bodyLayer.anchorPoint = CGPoint(x: 0.5, y: kind == .miniature ? MapMiniature.shared.GROUND : 0.5)
+
+        let body = isDot ? MarkerImageCache.vehicleDot(lineName: new.line) : MarkerImageCache.vehicleBody(lineName: new.line, type: new.type)
+        let bodySide = isDot ? Layout.dotSize : Layout.bodySize
+        bodyLayer.contents = body.cgImage
+        bodyLayer.bounds = CGRect(x: 0, y: 0, width: bodySide, height: bodySide)
         bodyLayer.position = center
-        for layer in [bodyLayer, labelLayer] { layer.removeAllAnimations() }
-        bodyLayer.setAffineTransform(.identity)
-        shownView = nil
-        if kind != .miniature {
-            let body = isDot ? MarkerImageCache.vehicleDot(lineName: vehicle.lineName)
-                             : MarkerImageCache.vehicleBody(lineName: vehicle.lineName, type: vehicle.vehicleType)
-            let bodySide = isDot ? Layout.dotSize : Layout.bodySize
-            bodyLayer.contents = body.cgImage
-            bodyLayer.bounds = CGRect(x: 0, y: 0, width: bodySide, height: bodySide)
-            haloSize = isDot ? CGSize(width: 24, height: 24) : CGSize(width: 46, height: 46)
-        }
+        bodyLayer.isHidden = isMiniature
+        dotDirectionLayer.position = center
+
+        labelLayer.isHidden = isDot
         if !isDot {
-            arrowLayer.contents = MarkerImageCache.vehicleBearingArrow(lineName: vehicle.lineName).cgImage
-            let label = MarkerImageCache.vehicleLabel(lineName: vehicle.lineName)
-            let ring = kind == .miniature ? Layout.labelRing : 0
+            arrowLayer.contents = MarkerImageCache.vehicleBearingArrow(lineName: new.line).cgImage
+            let label = MarkerImageCache.vehicleLabel(lineName: new.line)
+            let ring = isMiniature ? Layout.labelRing : 0
             labelLayer.contents = label.cgImage
             labelLayer.contentsScale = label.scale
             labelLayer.bounds = CGRect(origin: .zero, size: label.size).insetBy(dx: -ring, dy: -ring)
             labelLayer.cornerRadius = labelLayer.bounds.height / 2
-            labelLayer.backgroundColor = kind == .miniature ? UIColor(Color.appMapChrome).resolvedColor(with: traitCollection).cgColor : nil
+            labelLayer.backgroundColor = isMiniature ? UIColor(Color.appMapChrome).resolvedColor(with: traitCollection).cgColor : nil
             labelLayer.position = CGPoint(x: center.x, y: center.y + Layout.bodySize / 2 + Layout.labelGap + Layout.labelHeight / 2)
         }
-        shownKind = kind
-        shownLine = vehicle.lineName
-        shownType = vehicle.vehicleType
-        shownStyle = traitCollection.userInterfaceStyle
+
+        let order = isFollowed ? MapMarkerOrder.focusedVehicle : MapMarkerOrder.vehicle
+        if zPriority != order { zPriority = order }
+        haloLayer.isHidden = !isFollowed
+        if isFollowed {
+            let color = UIColor(LineColorHelper.backgroundColor(for: new.line))
+            haloLayer.fillColor = color.withAlphaComponent(0.22).cgColor
+            haloLayer.strokeColor = color.cgColor
+            drawHalo(CGSize(width: Layout.halo, height: Layout.halo))
+        } else {
+            removeCanvas()
+        }
     }
 
-    /// Du marqueur à la miniature, un fondu.
+    private func turn() {
+        dotDirectionLayer.isHidden = drawing?.kind != .dot || heading == nil
+        arrowLayer.isHidden = drawing?.kind == .dot || drawing?.kind == .miniature || heading == nil
+        guard let heading else { return }
+        let angle = CGFloat(heading * .pi / 180)
+        let rotation = CGAffineTransform(rotationAngle: angle)
+        if !dotDirectionLayer.isHidden { dotDirectionLayer.setAffineTransform(rotation) }
+        if !arrowLayer.isHidden {
+            arrowLayer.position = CGPoint(x: bounds.midX + Layout.orbit * sin(angle), y: bounds.midY - Layout.orbit * cos(angle))
+            arrowLayer.setAffineTransform(rotation)
+        }
+    }
+
+    private func drawHalo(_ size: CGSize) {
+        guard abs(size.width - haloSize.width) > 0.5 || abs(size.height - haloSize.height) > 0.5 else { return }
+        haloSize = size
+        haloLayer.path = CGPath(ellipseIn: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height), transform: nil)
+        haloLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
+
+    // MARK: - Miniature
+
+    /// Sa toile, là dès qu'on suit le véhicule : elle reste invisible jusqu'à sa première image.
+    private weak var canvas: CALayer?
+
+    private func place(_ miniature: VehicleLook.Miniature, glide: TimeInterval) {
+        let canvas = miniature.canvas
+        if canvas.superlayer !== layer {
+            removeCanvas()
+            layer.insertSublayer(canvas, above: haloLayer)
+            canvas.anchorPoint = CGPoint(x: 0.5, y: MapMiniature.shared.GROUND)
+            self.canvas = canvas
+        }
+        canvas.opacity = miniature.isPainted ? 1 : 0
+        canvas.bounds = CGRect(x: 0, y: 0, width: miniature.side, height: miniature.side)
+        canvas.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        guard miniature.isPainted else { return }
+        drawHalo(miniature.ground)
+        slideLabel(to: CGPoint(x: bounds.midX, y: bounds.midY + miniature.foot + MapMiniature.shared.LABEL_GAP + Layout.labelHeight / 2), for: glide)
+    }
+
+    private func slideLabel(to place: CGPoint, for duration: TimeInterval) {
+        let start = labelLayer.position
+        labelLayer.position = place
+        guard duration > 0, start != place else {
+            labelLayer.removeAnimation(forKey: "place")
+            return
+        }
+        let slide = CABasicAnimation(keyPath: "position")
+        slide.fromValue = NSValue(cgPoint: start)
+        slide.duration = duration
+        labelLayer.add(slide, forKey: "place")
+    }
+
+    private func removeCanvas() {
+        if let canvas, canvas.superlayer === layer { canvas.removeFromSuperlayer() }
+        canvas = nil
+    }
+
+    /// Du marqueur à la miniature, et retour : un fondu.
     private func fade() {
         let fade = CATransition()
         fade.duration = 0.25
         layer.add(fade, forKey: "fondu")
     }
 
-    /// Halo autour du corps du véhicule sélectionné.
-    private func updateHalo() {
-        guard isFocusedVehicle, let shownLine else {
-            haloLayer.isHidden = true
-            if zPriority != MapMarkerOrder.vehicle { zPriority = MapMarkerOrder.vehicle }
-            return
-        }
-        let color = UIColor(LineColorHelper.backgroundColor(for: shownLine))
-        haloLayer.path = UIBezierPath(ovalIn: CGRect(
-            x: bounds.midX - haloSize.width / 2, y: bounds.midY - haloSize.height / 2, width: haloSize.width, height: haloSize.height
-        )).cgPath
-        haloLayer.fillColor   = color.withAlphaComponent(0.22).cgColor
-        haloLayer.strokeColor = color.cgColor
-        haloLayer.lineWidth   = 2
-        haloLayer.isHidden    = false
-        if zPriority != MapMarkerOrder.focusedVehicle { zPriority = MapMarkerOrder.focusedVehicle }
+    /// La miniature arrive en grandissant, avec un léger rebond.
+    private static var arrival: CAAnimation {
+        let growth = CASpringAnimation(keyPath: "transform.scale")
+        growth.fromValue = 0.6
+        growth.damping = 14
+        growth.stiffness = 260
+        growth.duration = growth.settlingDuration
+        return growth
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        shownKind = nil
+        drawing = nil
+        removeCanvas()
         layer.removeAnimation(forKey: "fondu")
     }
 }
 
-private extension MiniatureView {
-    /// Ce qui redresse l'image de `picture` pour qu'elle montre exactement cette vue.
-    func transform(of picture: MiniaturePicture) -> NSValue {
-        let stretch = stretch(picture: picture)
-        return NSValue(caTransform3D: CATransform3DMakeAffineTransform(CGAffineTransform(a: stretch.a, b: stretch.b, c: stretch.c, d: stretch.d, tx: 0, ty: 0)))
-    }
-}
-
-/// Vue d'annotation arrêt fusionné.
+/// Vue d'annotation arrêt fusionné : un disque dont la taille et la couleur disent sa ligne la plus importante (métro, tram, bus C,
+/// bus), posé sur l'endroit de l'arrêt ; de près, les badges de ses lignes dessous.
 ///
-/// Mode compact (zoom éloigné) : simple disque dont la taille et la couleur
-///   reflètent la hiérarchie de la ligne la plus importante (metro > tram > busC > bus).
-/// Mode badges  (zoom serré)   : disque + capsules de ligne colorées en dessous.
-///
-///    ●          ← dot (coordonnée map = centre du dot)
-///  C26 T1 …    ← badges (visibles en dessous à partir du seuil de zoom)
+/// Que des images toutes faites (`MarkerImageCache`), une par badge et par sorte de disque : quand la carte bouge, le téléphone les
+/// déplace sans rien redessiner.
 final class MergedStopAnnotationView: MKAnnotationView {
     static let identifier = "stop"
 
-    private enum L {
-        // Badges
-        static let badgeH:   CGFloat = 14
-        static let gap:      CGFloat = 3
-        static let hPad:     CGFloat = 4
-        static let spacing:  CGFloat = 2
-        static let font = UIFont.systemFont(ofSize: 9.5, weight: .bold)
+    private enum Layout {
+        /// Entre le disque et les badges, puis entre deux badges.
+        static let gap: CGFloat = 3
+        static let spacing: CGFloat = 2
         static let maxBadges = 4
+        /// Le temps que mettent les badges à apparaître et le disque à changer de taille.
+        static let change: CFTimeInterval = 0.2
     }
 
-    private let dotLayer: CALayer = {
-        let l = CALayer()
-        l.contentsGravity = .resizeAspect
-        l.shadowColor  = UIColor.black.cgColor
-        l.shadowOpacity = 0
-        l.shadowRadius  = 2
-        l.shadowOffset  = CGSize(width: 0, height: 1)
-        return l
-    }()
+    /// Ce que montre la vue.
+    private struct Look: Equatable {
+        let lines: [String]
+        let hasBadges: Bool
+        let mark: NetworkCuts.StopMark
+        let style: UIUserInterfaceStyle
+
+        /// Le côté du disque.
+        var side: CGFloat {
+            let tier = StopTier.from(lines: lines)
+            return hasBadges ? tier.badgeSize : tier.compactSize
+        }
+    }
+
+    private let discLayer = CALayer()
     private var badgeLayers: [CALayer] = []
-    /// Ligne coupée à cet arrêt : petit sens interdit rouge sur le disque, ou disque gris barré si plus rien ne passe.
-    private let markLayer: CALayer = {
-        let l = CALayer()
-        l.contentsGravity = .resizeAspect
-        l.isHidden = true
-        return l
-    }()
-    private var currentTier: StopTier = .bus
-    private var currentPrimaryLine: String? = nil
+    /// Petit sens interdit rouge sur le disque : une partie des lignes ne passe plus.
+    private let markLayer = CALayer()
+    private var shown: Look?
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
-        displayPriority = .defaultLow
-        zPriority = MapMarkerOrder.stop(.bus)
-        layer.addSublayer(dotLayer)
+        layer.addSublayer(discLayer)
+        markLayer.zPosition = 1
         layer.addSublayer(markLayer)
-        setCompact(tier: .bus, primaryLine: nil)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _: UITraitCollection) in
+            guard let shown = view.shown else { return }
+            view.show(shown.lines, hasBadges: shown.hasBadges, mark: shown.mark)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
     // MARK: - API
 
-    func apply(stop: MergedStop, showBadges: Bool, mark: NetworkCuts.StopMark) {
-        let visibleLines = stop.allLines.filter { !$0.hasPrefix("JD") }
-        let tier        = StopTier.from(lines: visibleLines)
-        let primaryLine = StopTier.primaryLine(from: visibleLines)
+    /// - Parameter animated: vrai quand la carte vient de s'approcher ou de s'éloigner sous les yeux de l'utilisateur : les badges
+    ///   apparaissent en douceur.
+    func apply(stop: MergedStop, showBadges: Bool, mark: NetworkCuts.StopMark, animated: Bool = false) {
+        let before = shown
+        show(stop.allLines.filter { !$0.hasPrefix("JD") }, hasBadges: showBadges, mark: mark)
+        if animated, let before, let shown, before.hasBadges != shown.hasBadges { change(from: before.side / shown.side) }
+    }
 
-        // Priorité d'affichage et ordre selon la hiérarchie
-        switch tier {
-        case .metro:   displayPriority = .required
-        case .tramway: displayPriority = .defaultHigh
-        case .busC:    displayPriority = .defaultLow
-        case .bus:     displayPriority = .defaultLow
-        }
+    /// Oublie ce qui est dessiné : le prochain `apply` reprend les images (changement de palette de couleurs).
+    func invalidateLineColors() {
+        shown = nil
+    }
+
+    // MARK: - Dessin
+
+    private func show(_ lines: [String], hasBadges: Bool, mark: NetworkCuts.StopMark) {
+        let look = Look(lines: lines, hasBadges: hasBadges && !lines.isEmpty, mark: mark, style: traitCollection.userInterfaceStyle)
+        guard look != shown else { return }
+        shown = look
+        let tier = StopTier.from(lines: lines)
+        displayPriority = tier == .metro ? .required : tier == .tramway ? .defaultHigh : .defaultLow
         zPriority = MapMarkerOrder.stop(tier)
 
-        if showBadges && !visibleLines.isEmpty {
-            let capped   = Array(visibleLines.prefix(L.maxBadges))
-            let overflow = visibleLines.count - capped.count
-            setBadges(lines: capped, overflow: overflow, tier: tier, primaryLine: primaryLine)
-        } else {
-            setCompact(tier: tier, primaryLine: primaryLine)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let badges = look.hasBadges ? badgeImages(for: lines) : []
+        let width = badges.reduce(0) { $0 + $1.size.width } + Layout.spacing * CGFloat(max(badges.count - 1, 0))
+        let side = look.side
+        let height = side + (badges.first.map { Layout.gap + $0.size.height } ?? 0)
+        bounds = CGRect(x: 0, y: 0, width: max(side, width), height: height)
+        // L'endroit de l'arrêt est au milieu du disque
+        centerOffset = CGPoint(x: 0, y: (height - side) / 2)
+
+        let disc = CGRect(x: (bounds.width - side) / 2, y: 0, width: side, height: side)
+        place(MarkerImageCache.stopDisc(
+            tier: tier, primaryLine: StopTier.primaryLine(from: lines), hasBadges: look.hasBadges, isClosed: mark == .allLines, traits: traitCollection
+        ), on: discLayer, at: CGPoint(x: disc.midX, y: disc.midY))
+        placeBadges(badges, from: CGPoint(x: (bounds.width - width) / 2, y: side + Layout.gap))
+
+        markLayer.isHidden = mark != .someLines
+        if mark == .someLines {
+            let sign = max(9, side * 0.6)
+            markLayer.contents = MarkerImageCache.stopCutMark(traits: traitCollection).cgImage
+            markLayer.frame = CGRect(x: disc.maxX - sign * 0.6, y: disc.minY - sign * 0.4, width: sign, height: sign)
         }
-        applyMark(mark)
+        CATransaction.commit()
     }
 
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        setCompact(tier: .bus, primaryLine: nil)
-        markLayer.isHidden = true
+    private func badgeImages(for lines: [String]) -> [UIImage] {
+        let badges = lines.prefix(Layout.maxBadges).map { MarkerImageCache.stopBadge($0, isLine: true, traits: traitCollection) }
+        guard lines.count > Layout.maxBadges else { return badges }
+        return badges + [MarkerImageCache.stopBadge("+\(lines.count - Layout.maxBadges)", isLine: false, traits: traitCollection)]
     }
 
-    /// Plus aucune ligne : le disque devient un cercle gris barré. Une partie des lignes : sens interdit en haut à droite.
-    private func applyMark(_ mark: NetworkCuts.StopMark) {
-        let dot = dotLayer.frame
-        switch mark {
-        case .allLines:
-            dotLayer.contents = MarkerImageCache.stopCutMark(allLines: true).cgImage
-            markLayer.isHidden = true
-        case .someLines:
-            let side = max(9, dot.width * 0.6)
-            markLayer.contents = MarkerImageCache.stopCutMark(allLines: false).cgImage
-            markLayer.frame = CGRect(x: dot.maxX - side * 0.6, y: dot.minY - side * 0.4, width: side, height: side)
-            markLayer.isHidden = false
-        default:
-            markLayer.isHidden = true
+    private func placeBadges(_ badges: [UIImage], from start: CGPoint) {
+        while badgeLayers.count < badges.count {
+            let badge = CALayer()
+            layer.addSublayer(badge)
+            badgeLayers.append(badge)
+        }
+        var x = start.x
+        for (index, badge) in badgeLayers.enumerated() {
+            badge.isHidden = index >= badges.count
+            guard index < badges.count else { continue }
+            let size = badges[index].size
+            place(badges[index], on: badge, at: CGPoint(x: x + size.width / 2, y: start.y + size.height / 2))
+            x += size.width + Layout.spacing
         }
     }
 
-    // MARK: - Layouts
-
-    private func setCompact(tier: StopTier, primaryLine: String?) {
-        badgeLayers.forEach { $0.removeFromSuperlayer() }
-        badgeLayers = []
-        dotLayer.shadowOpacity = 0
-        let s = tier.compactSize
-        dotLayer.contents = MarkerImageCache.mergedStopDot(tier: tier, primaryLine: primaryLine, forBadge: false).cgImage
-        bounds         = CGRect(origin: .zero, size: CGSize(width: s, height: s))
-        dotLayer.frame = CGRect(origin: .zero, size: CGSize(width: s, height: s))
-        centerOffset   = .zero
+    private func place(_ image: UIImage, on layer: CALayer, at center: CGPoint) {
+        layer.contents = image.cgImage
+        layer.bounds = CGRect(origin: .zero, size: image.size)
+        layer.position = center
     }
 
-    private func setBadges(lines: [String], overflow: Int, tier: StopTier, primaryLine: String?) {
-        badgeLayers.forEach { $0.removeFromSuperlayer() }
-        badgeLayers = []
-
-        dotLayer.shadowOpacity = tier == .metro ? 0.30 : 0.22
-        dotLayer.contents = MarkerImageCache.mergedStopDot(tier: tier, primaryLine: primaryLine, forBadge: true).cgImage
-
-        let d = tier.badgeSize
-
-        // Construction de la liste d'items avec éventuel overflow
-        var allItems: [(text: String, isOverflow: Bool)] = lines.map { ($0, false) }
-        if overflow > 0 { allItems.append(("+\(overflow)", true)) }
-
-        // Pré-calculer les largeurs des badges
-        var badgeWidths: [CGFloat] = []
-        var totalBadgeW: CGFloat = 0
-        for item in allItems {
-            let tw = ceil((item.text as NSString).size(withAttributes: [.font: L.font]).width)
-            let bw = tw + 2 * L.hPad
-            badgeWidths.append(bw)
-            totalBadgeW += bw
-        }
-        totalBadgeW += L.spacing * CGFloat(max(allItems.count - 1, 0))
-
-        let totalW = max(d, totalBadgeW)
-        let totalH = d + L.gap + L.badgeH
-
-        bounds = CGRect(origin: .zero, size: CGSize(width: totalW, height: totalH))
-
-        // Dot centré horizontalement en haut
-        let dotX = (totalW - d) / 2
-        dotLayer.frame = CGRect(x: dotX, y: 0, width: d, height: d)
-
-        // Rangée de badges centrée sous le dot
-        var x = (totalW - totalBadgeW) / 2
-        let y = d + L.gap
-
-        for (item, bw) in zip(allItems, badgeWidths) {
-            let bgColor: UIColor
-            let txtColor: UIColor
-            let needsBorder: Bool
-
-            if item.isOverflow {
-                bgColor     = UIColor(Color.appNeutralFill)
-                txtColor    = UIColor.secondaryLabel
-                needsBorder = false
-            } else {
-                bgColor     = UIColor(LineColorHelper.backgroundColor(for: item.text))
-                txtColor    = UIColor(LineColorHelper.textColor(for: item.text))
-                needsBorder = LineColorHelper.needsBorder(for: item.text)
-            }
-
-            // Capsule de fond
-            let bg = CALayer()
-            bg.frame           = CGRect(x: x, y: y, width: bw, height: L.badgeH)
-            bg.backgroundColor = bgColor.cgColor
-            bg.cornerRadius    = L.badgeH / 2
-            bg.masksToBounds   = false  // false pour permettre contour + ombre éventuelle
-
-            // Bordure fine sur les badges à fond clair (bus blanc)
-            if needsBorder {
-                bg.borderWidth = 0.5
-                bg.borderColor = UIColor(Color.appNeutralBorder).cgColor
-            }
-            // Clip après borderColor pour que le texte reste dans la capsule
-            bg.masksToBounds   = true
-
-            // Texte
-            let txt = CATextLayer()
-            txt.string         = item.text
-            txt.font           = L.font
-            txt.fontSize       = 9.5
-            txt.foregroundColor = txtColor.cgColor
-            txt.alignmentMode  = .center
-            txt.contentsScale  = UIScreen.main.scale
-            // Centrer verticalement le texte dans le badge
-            let textH: CGFloat = 12
-            txt.frame          = CGRect(x: L.hPad,
-                                        y: (L.badgeH - textH) / 2,
-                                        width: bw - 2 * L.hPad,
-                                        height: textH)
-
-            bg.addSublayer(txt)
-            layer.addSublayer(bg)
-            badgeLayers.append(bg)
-            x += bw + L.spacing
-        }
-
-        // La coordonnée map pointe sur le centre du dot
-        centerOffset = CGPoint(x: 0, y: totalH / 2 - d / 2)
+    /// Le disque grandit ou rapetisse sur place, et les badges apparaissent.
+    private func change(from scale: CGFloat) {
+        let growth = CABasicAnimation(keyPath: "transform.scale")
+        growth.fromValue = scale
+        growth.duration = Layout.change
+        discLayer.add(growth, forKey: "taille")
+        let arrival = CABasicAnimation(keyPath: "opacity")
+        arrival.fromValue = 0
+        arrival.duration = Layout.change
+        for badge in badgeLayers { badge.add(arrival, forKey: "arrivée") }
     }
 }

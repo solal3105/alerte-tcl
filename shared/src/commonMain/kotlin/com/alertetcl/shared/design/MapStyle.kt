@@ -2,6 +2,7 @@ package com.alertetcl.shared.design
 
 import com.alertetcl.shared.models.TransportMode
 import kotlin.math.log2
+import kotlin.math.pow
 
 /** Style des tracés de lignes sur la carte, identique sur iOS et Android. */
 object MapStyle {
@@ -18,6 +19,12 @@ object MapStyle {
     /** Niveau de zoom d'une carte iOS : largeur visible en degrés de longitude pour [widthPoints] points d'écran. */
     fun zoomLevel(longitudeDelta: Double, widthPoints: Double): Double =
         log2(360.0 * widthPoints / (256.0 * longitudeDelta))
+
+    /**
+     * Le temps, en secondes, entre deux pas des véhicules : de près dix par seconde ; de loin, où ils avancent de moins d'un
+     * demi-point par pas et où toute la ville est à l'écran, moins souvent.
+     */
+    fun vehicleStep(zoom: Double): Double = (0.1 * 2.0.pow(ZOOM_VEHICLE_BODY - zoom)).coerceIn(0.1, 0.5)
 
     /** Épaisseur du tracé selon le mode (points iOS, pixels indépendants de la densité sur Android). */
     fun routeWidth(mode: TransportMode): Double = when (mode) {

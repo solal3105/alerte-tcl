@@ -46,7 +46,7 @@ final class IntroStageView: UIView {
     private let icon: IconBackdrop
     private let backdrop: StagedBackdrop
     private let pin = StagedPin()
-    private let painter = StillPainter(priority: .userInitiated)
+    private let painter = StillPainter()
     private var vehicles: [Int32: StagedVehicle] = [:]
     /// Celui qui est là, ou qui arrive.
     private var current: StagedVehicle?
@@ -145,10 +145,9 @@ final class IntroStageView: UIView {
         let sign = member.vehicle
         let light = isNight ? StageLight.night : .day
         let width = Int32(StillVehicle.companion.DRAWING_WIDTH * traitCollection.displayScale)
-        let height = StillVehicle.companion.drawingHeight(width: width)
         painter.paint(sign.model) { still, renderer in
             try WelcomeFace.entries.map { face in
-                try renderer.picture(still.drawing(sign: sign, face: face, light: light, width: width), width: Int(width), height: Int(height))
+                try renderer.picture(still.drawing(sign: sign, face: face, light: light, width: width))
             }
         } onPainted: { [weak self, weak vehicle] faces in
             guard let self, let vehicle, !vehicle.isLeaving else { return }
