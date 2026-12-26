@@ -78,6 +78,7 @@ import com.alertetcl.shared.models.Travaux
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
+import com.alertetcl.android.ui.map.MapLoadingCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.rememberLocateUser
@@ -202,24 +203,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
 
         MapTopBar(modifier = Modifier.align(Alignment.TopCenter)) { header() }
 
-        // Center loading overlay (only when empty)
-        if (isLoading && travaux.isEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                shadowElevation = 8.dp,
-                modifier = Modifier.align(Alignment.Center).padding(24.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CircularProgressIndicator()
-                    Text("Chargement des travaux…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        if (isLoading && travaux.isEmpty()) MapLoadingCard("Chargement des chantiers…", Modifier.align(Alignment.Center))
         errorMsg?.takeIf { travaux.isEmpty() && !isLoading }?.let { error ->
             MapDataErrorCard(error, onRetry = { vm.refresh(force = true) }, modifier = Modifier.align(Alignment.Center))
         }

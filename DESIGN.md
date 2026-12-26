@@ -582,7 +582,8 @@ ressentir. Le vocabulaire est celui du voyageur : ligne, arrêt, sens, passage, 
 
 Chaque écran qui charge des données a trois états et un message pour chacun :
 
-- chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ;
+- chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ; au centre d'une
+  carte, seulement si les données se font attendre plus d'une seconde (`MapLoadingOverlay`, `MapLoadingCard`) ;
 - vide : une phrase qui dit ce qui manque et, si possible, l'action pour y remédier ; quand c'est une recherche qui ne
   donne rien, la mascotte au-dessus (« Mascotte ») ; sinon une icône
   (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page, que la mascotte fait sonner) ;

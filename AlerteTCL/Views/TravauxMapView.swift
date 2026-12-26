@@ -17,7 +17,7 @@ struct TravauxMapView: View {
         ZStack {
             map
             if viewModel.isLoading && viewModel.travaux.isEmpty {
-                loadingOverlay
+                MapLoadingOverlay(text: "Chargement des chantiers…")
             }
             if let error = viewModel.error, viewModel.travaux.isEmpty {
                 ServerErrorOverlay(error: error) {
@@ -86,20 +86,6 @@ struct TravauxMapView: View {
         }
     }
 
-    private var loadingOverlay: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.5)
-            Text("Chargement des travaux...")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .padding(24)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .shadow(color: .black.opacity(0.12), radius: 12, x: 0, y: 4)
-    }
-    
     private var overlayControls: some View {
         VStack {
             // Le dégradé du haut, sous le bouton de retour et le titre.

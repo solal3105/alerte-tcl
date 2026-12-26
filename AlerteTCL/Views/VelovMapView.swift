@@ -35,6 +35,7 @@ struct VelovMapView: View {
     var body: some View {
         ZStack {
             map
+            if viewModel.isWaiting { MapLoadingOverlay(text: "Chargement des stations…") }
             if let error = viewModel.error {
                 ServerErrorOverlay(error: error) {
                     Task { await viewModel.reload() }

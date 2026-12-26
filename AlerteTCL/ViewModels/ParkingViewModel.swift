@@ -187,6 +187,10 @@ final class ParkingViewModel: ObservableObject {
     /// Voitures et Vélo'v ont une disponibilité en direct, rechargée toutes les minutes.
     private var hasLiveData: Bool { type == .car || type == .velov }
 
+    /// Le premier relevé n'est pas encore là, et rien n'a échoué. Les arceaux et les deux-roues arrivent par endroits : leur carte
+    /// n'attend pas.
+    var isWaiting: Bool { hasLiveData && lastUpdate == nil && error == nil }
+
     /// Vrai quand le dernier relevé a moins d'une minute et qu'il a des données à montrer.
     private var isFresh: Bool {
         guard let lastUpdate, error == nil else { return false }

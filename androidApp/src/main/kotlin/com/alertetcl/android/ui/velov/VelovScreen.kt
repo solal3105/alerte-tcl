@@ -60,6 +60,7 @@ import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
+import com.alertetcl.android.ui.map.MapLoadingCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.recenterOnUser
@@ -140,6 +141,7 @@ fun VelovScreen() {
     val draft by trip.draft.collectAsState()
     val plan by trip.plan.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
+    val isLoading by vm.isLoading.collectAsState()
     var detailsOpen by remember { mutableStateOf(false) }
     // La zone du trajet que montrent la fiche et la carte ; un trajet cherché de nouveau repart du départ.
     var tripZone by remember { mutableStateOf(VelovTripZone.DEPARTURE) }
@@ -341,6 +343,7 @@ fun VelovScreen() {
             }
         }
 
+        if (isLoading && stations.isEmpty()) MapLoadingCard("Chargement des stations…", Modifier.align(Alignment.Center))
         errorMessage?.let { err ->
             MapDataErrorCard(
                 error = err,
