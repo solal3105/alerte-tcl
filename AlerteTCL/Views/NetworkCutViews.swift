@@ -25,7 +25,7 @@ extension MergedStop {
     func networkCuts(in file: NetworkCutsFile?, nowEpoch: Int64) -> [NetworkCuts.StopCut] {
         guard let file else { return [] }
         return NetworkCuts.shared.stopCuts(
-            file: file, name: nom, position: LatLng(latitude: coordinate.latitude, longitude: coordinate.longitude),
+            file: file, name: nom, position: coordinate.latLng,
             lines: allLines, nowEpoch: nowEpoch
         )
     }
@@ -55,6 +55,8 @@ struct CutNoticeRow: View {
 /// sur un petit schéma, et le message de TCL.
 struct CutLineBlockView: View {
     let block: NetworkCuts.LineBlock
+    /// Le véhicule de la ligne est à côté : la première des coupures en cours.
+    let hasVehicle: Bool
     /// « Voir sur la carte » : seulement pour une coupure à venir (celle en cours est déjà sur la carte).
     var onShowOnMap: (() -> Void)? = nil
 
@@ -62,15 +64,10 @@ struct CutLineBlockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LineStatusTitle(sign: block.sign, title: block.status ?? "Coupure annoncée")
-            Text(block.headline)
-                .font(.body)
-                .fixedSize(horizontal: false, vertical: true)
-            if let detail = block.detail {
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            if hasVehicle {
+                LineNews(line: block.cut.ligne, isDisrupted: true) { news }
+            } else {
+                news
             }
             if let note = block.note {
                 Label(note, systemImage: "exclamationmark.triangle")
@@ -109,6 +106,22 @@ struct CutLineBlockView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// L'état de la ligne, ce qui ne circule pas et jusqu'à quand.
+    private var news: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LineStatusTitle(sign: block.sign, title: block.status ?? "Coupure annoncée")
+            Text(block.headline)
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail = block.detail {
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

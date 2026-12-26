@@ -1,385 +1,351 @@
-import SwiftUI
 import Shared
+import SwiftUI
+import UIKit
 
-/// Onglet Info : l'application d'abord (icône, nom, accroche, quatre promesses), puis qui est
-/// derrière, ses autres projets avec leurs logos, d'où viennent les données. Une seule teinte
-/// d'interface (l'accent), le vert réservé à l'étiquette d'élu écologiste.
+/// Onglet Info, la page « À propos » : le tram de l'icône et la promesse de l'application, qui l'a faite, les questions
+/// fréquentes et de quoi écrire, les autres projets en affiches, puis les remerciements et les crédits. Tout ce qui s'écrit
+/// vient du module partagé (`About`). Parité Android AboutScreen.
 struct AboutView: View {
-    /// Ouvre la galerie des widgets (lien depuis un widget non réglé).
+    /// Ouvre la galerie des widgets (réponse à une question, lien depuis un widget non réglé).
     @Binding var showWidgets: Bool
-    @State private var showIntro = false
-
-    private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-    }
+    @State private var isOpeningVisible = true
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 36) {
-                    hero
-                    promises
-                    intro
-                    widgets
-                    author
-                    projects
-                    data
-                    mapSource
-                    footer
+            GeometryReader { page in
+                let width = page.size.width
+                ScrollView {
+                    VStack(spacing: 0) {
+                        AboutOpeningView(width: width, statusBar: page.safeAreaInsets.top, isVisible: isOpeningVisible)
+                            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY > 0 } action: { isOpeningVisible = $0 }
+                        VStack(alignment: .leading, spacing: 40) {
+                            AuthorCard(isNarrow: width.isNarrow)
+                            VStack(alignment: .leading, spacing: 14) {
+                                title(About.shared.QUESTIONS, isNarrow: width.isNarrow)
+                                QuestionList(showWidgets: $showWidgets)
+                                WriteButton()
+                            }
+                            VStack(alignment: .leading, spacing: 14) {
+                                title(About.shared.PROJECTS, isNarrow: width.isNarrow)
+                                ProjectPosters()
+                            }
+                            Credits()
+                        }
+                        .frame(maxWidth: 560)
+                        .padding(.horizontal, width.isNarrow ? 16 : 20)
+                        .padding(.top, 18)
+                        .padding(.bottom, 40)
+                    }
+                    // Plus grands, des mots ne tiennent plus dans la largeur d'un téléphone et se coupent
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 28)
-                .padding(.bottom, 40)
+                .ignoresSafeArea(edges: .top)
             }
+            .overlay(alignment: .top) { statusBarVeil }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showWidgets) { WidgetGalleryView() }
-            .fullScreenCover(isPresented: $showIntro) {
-                IntroView(
-                    atLaunch: false,
-                    seenRevision: Intro.shared.NEVER_SEEN,
-                    forecastAvailable: NewBadgesViewModel.shared.velovForecastAvailable
-                ) { showIntro = false }
-            }
         }
     }
 
-    // MARK: L'intro
-
-    private var intro: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Ce qui est nouveau")
-            Button { showIntro = true } label: {
-                cardRow(
-                    icon: "sparkles",
-                    title: "Revoir la présentation",
-                    subtitle: "Les nouveautés de cette version, écran par écran."
-                )
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    // MARK: Widgets
-
-    private var widgets: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Sur l'écran d'accueil")
-            NavigationLink {
-                WidgetGalleryView()
-            } label: {
-                cardRow(
-                    icon: "square.grid.2x2.fill",
-                    title: "Widgets",
-                    subtitle: "Vos prochains passages, un parking, une station Vélo'v, les chantiers autour de vous et le trafic de vos lignes, sans ouvrir l'application."
-                )
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    // MARK: L'application
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            AppIconView(size: 76)
-                .shadow(color: .black.opacity(0.12), radius: 14, x: 0, y: 6)
-
-            Text("Lyon Pocket")
-                .font(.system(size: 40, weight: .bold, design: .rounded))
-
-            Text("Les bus et les trams en direct sur la carte, les alertes de vos lignes, les fiches horaires, les chantiers, les parkings et les Vélo'v. Tout Lyon dans la poche.")
-                .font(.system(size: 19))
-                .lineSpacing(5)
-                .foregroundStyle(.primary.opacity(0.9))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: Promesses
-
-    private var promises: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            promise(icon: "gift.fill", title: "Gratuite")
-            promise(icon: "eye.slash.fill", title: "Sans publicité")
-            promise(icon: "person.crop.circle.badge.xmark", title: "Sans compte")
-            promise(icon: "lock.fill", title: "Sans traçage")
-        }
-    }
-
-    private func promise(icon: String, title: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.appAccent)
-                .frame(width: 36, height: 36)
-                .background(Color.appAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            Text(title)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(card)
-    }
-
-    // MARK: Qui est derrière
-
-    private var author: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Qui est derrière")
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Solal Gendrin")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                    Text("Conseiller métropolitain écologiste · Villeurbanne")
-                        .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
-                        .tracking(0.5)
-                        .foregroundStyle(Color.appSuccess)
-                    Text("Je siège à la Métropole de Lyon pour Villeurbanne, chez les écologistes. Le soir, je code des outils pour rendre la ville plus lisible. Lyon Pocket est né comme ça, quand TCL Live a disparu : je voulais retrouver mon bus sur une carte. Vous êtes maintenant des milliers à l'utiliser : merci de votre confiance.")
-                        .font(.system(size: 16))
-                        .lineSpacing(4)
-                        .foregroundStyle(.primary.opacity(0.9))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(18)
-                Divider().padding(.leading, 18)
-                linkRow(icon: "person.crop.circle.fill", title: "LinkedIn", subtitle: "Retours, idées, bugs : je lis tout", url: URL.trusted("https://www.linkedin.com/in/solal-gendrin/"))
-                Divider().padding(.leading, 66)
-                linkRow(icon: "cloud.fill", title: "Bluesky", subtitle: "@solalgendrin.bsky.social", url: URL.trusted("https://bsky.app/profile/solalgendrin.bsky.social"))
-                Divider().padding(.leading, 66)
-                linkRow(icon: "bubble.left.fill", title: "X", subtitle: "@_solal_", url: URL.trusted("https://x.com/_solal_"))
-            }
-            .background(card)
-        }
-    }
-
-    // MARK: Ses autres projets
-
-    private var projects: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Ses autres projets")
-            VStack(spacing: 12) {
-                project(
-                    logo: "LogoTCL2040", logoBackground: Color.appAccent, logoPadding: 10,
-                    title: "TCL 2040",
-                    text: "Prenez la place du président du Sytral : un budget fermé, des projets réels, des impacts chiffrés. Dessinez le réseau de 2040 et voyez ce qu'il coûte vraiment.",
-                    url: URL.trusted("https://tcl-2040.com/")
-                )
-                project(
-                    logo: "LogoOpenProjets", logoBackground: .white, logoPadding: 7,
-                    title: "Open Projets",
-                    text: "Née « Grands Projets » pour la Métropole, devenue la carte que chaque commune peut ouvrir à ses habitants : chantiers, projets, avancement, documents. Construite chez Vazy, société à mission villeurbannaise.",
-                    url: URL.trusted("https://openprojets.com/home")
-                )
-                project(
-                    logo: "LogoNadir", logoBackground: nil, logoPadding: 0,
-                    title: "Nadir",
-                    text: "Rafraîchir son logement sans climatisation : l'app compare heure par heure la température chez vous et dehors, et vous dit quand ouvrir et fermer les fenêtres.",
-                    url: URL.trusted("https://apps.apple.com/fr/app/nadir/id6788036137")
-                )
-            }
-        }
-    }
-
-    private func project(logo: String, logoBackground: Color?, logoPadding: CGFloat, title: String, text: String, url: URL) -> some View {
-        Link(destination: url) {
-            HStack(alignment: .top, spacing: 14) {
-                Image(logo)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(logoPadding)
-                    .frame(width: 60, height: 60)
-                    .background(logoBackground ?? Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.appNeutralBorder.opacity(logoBackground == .white ? 0.6 : 0), lineWidth: 0.5))
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(title)
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
-                            .foregroundStyle(.primary)
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(text)
-                        .font(.footnote)
-                        .lineSpacing(3)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .background(card)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: Les données
-
-    private var data: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("D'où viennent les données")
-            VStack(alignment: .leading, spacing: 0) {
-                dataRow(
-                    icon: "building.2.fill",
-                    title: "Métropole de Lyon",
-                    text: "Positions des bus et des trams, alertes, chantiers, parkings et Vélo'v, publiés en données ouvertes sur data.grandlyon.com.",
-                    url: URL.trusted("https://data.grandlyon.com")
-                )
-                Divider().padding(.leading, 66)
-                dataRow(
-                    icon: "tram.fill",
-                    title: "SYTRAL Mobilités",
-                    text: "Arrêts, tracés et horaires des lignes TCL, au format GTFS.",
-                    url: nil
-                )
-                Divider().padding(.leading, 18)
-                Text("Merci aux équipes qui publient tout ça librement. Lyon Pocket est une application indépendante, sans lien avec SYTRAL Mobilités, Keolis Lyon ou TCL.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(18)
-            }
-            .background(card)
-        }
-    }
-
-    // MARK: Le fond de carte
-
-    private var mapSource: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Fond de carte")
-            dataRow(
-                icon: "map.fill",
-                title: "Plans d'Apple",
-                text: "Le plan et la vue satellite.",
-                url: nil
-            )
-            .background(card)
-        }
-    }
-
-    private func dataRow(icon: String, title: String, text: String, url: URL?) -> some View {
-        let content = HStack(alignment: .top, spacing: 14) {
-            iconBox(icon)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary)
-                    if url != nil {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text(text)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .contentShape(Rectangle())
-
-        return Group {
-            if let url {
-                Link(destination: url) { content }.buttonStyle(.plain)
-            } else {
-                content
-            }
-        }
-    }
-
-    // MARK: Pied de page
-
-    private var footer: some View {
-        HStack(spacing: 14) {
-            Link("Politique de confidentialité", destination: URL.trusted("https://solalgendrin.github.io/alerte-tcl/privacy"))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.appAccent)
-            Text("Version \(appVersion), faite à Villeurbanne")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.top, 4)
-    }
-
-    // MARK: Composants
-
-    private func sectionTitle(_ text: String) -> some View {
+    private func title(_ text: String, isNarrow: Bool) -> some View {
         Text(text)
-            .font(.system(size: 22, weight: .bold, design: .rounded))
+            .aboutText(isNarrow ? 26 : 28, lineHeight: isNarrow ? 32 : 34, weight: .bold, design: .rounded)
+            .accessibilityAddTraits(.isHeader)
     }
 
-    private var card: some View {
-        RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .fill(Color(.secondarySystemGroupedBackground))
+    /// Garde l'heure et la batterie lisibles quand la page défile dessous.
+    private var statusBarVeil: some View {
+        let background = Color(.systemGroupedBackground)
+        return Color.clear
+            .frame(height: 12)
+            .background(
+                LinearGradient(stops: [.init(color: background, location: 0.6), .init(color: background.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom),
+                ignoresSafeAreaEdges: .top
+            )
+            .opacity(isOpeningVisible ? 0 : 1)
+            .animation(.easeOut(duration: 0.2), value: isOpeningVisible)
+            .allowsHitTesting(false)
     }
+}
 
-    /// Rangée d'une carte qui mène ailleurs : pictogramme, titre, explication et chevron.
-    private func cardRow(icon: String, title: String, subtitle: String) -> some View {
-        HStack(spacing: 14) {
-            iconBox(icon)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(16)
-        .background(card)
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
+// MARK: - Qui l'a faite
 
-    private func iconBox(_ icon: String) -> some View {
-        Image(systemName: icon)
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(Color.appAccent)
-            .frame(width: 38, height: 38)
-            .background(Color.appAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-    }
+/// Solal, à côté de sa photo. Quand les textes sont très grands, seul son nom tient à côté : ses phrases passent dessous.
+private struct AuthorCard: View {
+    let isNarrow: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
 
-    private func linkRow(icon: String, title: String, subtitle: String, url: URL) -> some View {
-        Link(destination: url) {
-            HStack(spacing: 14) {
-                iconBox(icon)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+    var body: some View {
+        let besidePortrait: CGFloat = isNarrow ? 14 : 18
+        VStack(alignment: .leading, spacing: 7) {
+            if textSize > .xxLarge {
+                HStack(spacing: besidePortrait) {
+                    portrait.frame(height: 160)
+                    name
                 }
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                presentation.padding([.horizontal, .bottom], 6)
+            } else {
+                HStack(spacing: besidePortrait) {
+                    portrait.frame(minHeight: 200)
+                    VStack(alignment: .leading, spacing: 7) {
+                        name
+                        presentation
+                    }
+                    .padding([.vertical, .trailing], 4)
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .contentShape(Rectangle())
+        }
+        .padding(12)
+        .aboutCard(radius: isNarrow ? 32 : 36)
+    }
+
+    private var portrait: some View {
+        Color.clear
+            .frame(width: isNarrow ? 104 : 118)
+            .overlay(alignment: .top) { AboutPicture(image: .portrait).scaledToFill() }
+            .clipShape(.rect(cornerRadius: isNarrow ? 22 : 25, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(About.shared.PORTRAIT)
+            .accessibilityAddTraits(.isImage)
+    }
+
+    private var name: some View {
+        Text(About.shared.AUTHOR)
+            .aboutText(isNarrow ? 23 : 26, lineHeight: isNarrow ? 28 : 32, weight: .bold, design: .rounded)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var presentation: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(About.shared.authorTexts, id: \.self) { text in
+                BalancedLines { Text(text).aboutText(16, lineHeight: 22) }
+            }
+            HStack(spacing: isNarrow ? 5 : 8) {
+                ForEach(SocialNetwork.entries, id: \.self) { NetworkButton(network: $0) }
+            }
+            .padding(.top, 6)
+        }
+    }
+}
+
+private struct NetworkButton: View {
+    let network: SocialNetwork
+
+    var body: some View {
+        Link(destination: .trusted(network.address)) {
+            Color.appAccent.opacity(0.12)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    AboutPicture(image: network.icon, isSign: true)
+                        .frame(width: 20, height: 20)
+                        .foregroundStyle(Color.appAccent)
+                }
+                .clipShape(.circle)
+        }
+        .frame(maxWidth: 44)
+        .accessibilityLabel(network.title)
+    }
+}
+
+// MARK: - Les questions, et de quoi écrire
+
+private struct QuestionList: View {
+    @Binding var showWidgets: Bool
+
+    var body: some View {
+        let questions = About.shared.questions(phone: .iphone)
+        VStack(spacing: 0) {
+            ForEach(questions, id: \.self) { question in
+                if question != questions.first { Divider().padding(.leading, 20) }
+                QuestionRow(question: question, showWidgets: $showWidgets)
+            }
+        }
+        .aboutCard(radius: 28)
+    }
+}
+
+/// Une question ; la toucher ouvre sa réponse dessous, ou la referme.
+private struct QuestionRow: View {
+    let question: AboutQuestion
+    @Binding var showWidgets: Bool
+    @State private var isOpen = false
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(isStill ? nil : .snappy(duration: 0.35)) { isOpen.toggle() }
+            } label: {
+                HStack(spacing: 14) {
+                    BalancedLines { Text(question.title).aboutText(18, lineHeight: 24, weight: .semibold, design: .rounded) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.appAccent)
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .frame(width: 26)
+                }
+                .padding(.leading, 20)
+                .padding(.trailing, 16)
+                .padding(.vertical, 15)
+                .frame(minHeight: 70)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? "ouverte" : "fermée")
+            if isOpen {
+                answer
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
+                    .transition(.opacity)
+            }
+        }
+        .clipped()
+    }
+
+    private var answer: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(question.answer(phone: .iphone) ?? "")
+                .aboutText(17, lineHeight: 25)
+                .fixedSize(horizontal: false, vertical: true)
+            if question == .widgets {
+                Button(About.shared.WIDGET_GALLERY) { showWidgets = true }
+                    .aboutText(17, lineHeight: 25, weight: .semibold)
+                    .foregroundStyle(Color.appAccent)
+                    .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Ouvre un message déjà commencé dans la messagerie du téléphone ; sans messagerie, donne l'adresse.
+private struct WriteButton: View {
+    @State private var hasNoMailApp = false
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button(action: write) {
+            HStack(spacing: 10) {
+                Image(systemName: "envelope.fill")
+                Text(About.shared.WRITE)
+            }
+            .aboutText(19, lineHeight: 24, weight: .semibold, design: .rounded)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(Color.appAccent, in: .capsule)
         }
         .buttonStyle(.plain)
+        .alert(About.shared.NO_MAIL_APP, isPresented: $hasNoMailApp) {
+            Button(About.shared.COPY_MAIL) { UIPasteboard.general.string = About.shared.MAIL }
+            Button("Fermer", role: .cancel) {}
+        } message: {
+            Text(About.shared.MAIL)
+        }
+    }
+
+    private func write() {
+        let phone = UIDevice.current
+        let link = About.shared.mailLink(version: Bundle.main.version, device: "\(phone.model), \(phone.systemName) \(phone.systemVersion)")
+        openURL(.trusted(link)) { hasNoMailApp = !$0 }
+    }
+}
+
+// MARK: - Les remerciements et les crédits
+
+private struct Credits: View {
+    var body: some View {
+        let credits = About.shared.credits(phone: .iphone, version: Bundle.main.version)
+        VStack(spacing: 14) {
+            BalancedLines { Text(About.shared.THANKS).aboutText(17, lineHeight: 25) }
+            ForEach(credits, id: \.self) { paragraph in
+                BalancedLines { Text(linked(paragraph)).aboutText(15, lineHeight: 22) }
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .tint(Color.appAccent)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Une phrase dont certains morceaux s'ouvrent.
+    private func linked(_ pieces: [TextPiece]) -> AttributedString {
+        pieces.reduce(into: AttributedString()) { sentence, piece in
+            var part = AttributedString(piece.text)
+            if let address = piece.address {
+                part.link = .trusted(address)
+                part.inlinePresentationIntent = .stronglyEmphasized
+            }
+            sentence += part
+        }
+    }
+}
+
+private extension Bundle {
+    var version: String { infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0" }
+}
+
+// MARK: - Le style de la page
+
+extension CGFloat {
+    /// Sur un petit téléphone, les marges et les grands textes se resserrent un peu.
+    var isNarrow: Bool { self <= 400 }
+}
+
+/// Un texte dont les lignes ont des longueurs voisines : il prend la plus petite largeur qui ne lui ajoute pas de ligne.
+struct BalancedLines: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        let whole = text.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        var tooNarrow = whole.width / 2
+        var width = whole.width
+        while width - tooNarrow > 3 {
+            let middle = (tooNarrow + width) / 2
+            let isTaller = text.sizeThatFits(ProposedViewSize(width: middle, height: nil)).height > whole.height
+            if isTaller { tooNarrow = middle } else { width = middle }
+        }
+        return CGSize(width: width, height: whole.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        // Un point de plus : arrondie, sa largeur pourrait ne plus suffire
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width + 1, height: nil))
+    }
+}
+
+private struct AboutText: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    private let interline: CGFloat
+    private let weight: Font.Weight
+    private let design: Font.Design
+
+    init(size: CGFloat, lineHeight: CGFloat, weight: Font.Weight, design: Font.Design) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: size > 30 ? .largeTitle : size > 22 ? .title : .body)
+        interline = max(0, lineHeight / size - Self.natural)
+        self.weight = weight
+        self.design = design
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: size, weight: weight, design: design))
+            .lineSpacing(interline * size)
+    }
+
+    /// La hauteur d'une ligne dans la police du téléphone, en part de sa taille.
+    private static let natural: CGFloat = 1.193
+}
+
+extension View {
+    /// Un texte de la page : `size` est sa taille quand celle des textes du téléphone n'a pas été changée.
+    func aboutText(_ size: CGFloat, lineHeight: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(AboutText(size: size, lineHeight: lineHeight, weight: weight, design: design))
+    }
+
+    fileprivate func aboutCard(radius: CGFloat) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: radius, style: .continuous))
     }
 }
 

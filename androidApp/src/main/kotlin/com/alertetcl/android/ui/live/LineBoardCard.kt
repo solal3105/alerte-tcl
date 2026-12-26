@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.VehicleProfile
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.LineBoard
 import com.alertetcl.android.ui.cuts.CutNoticeRow
@@ -58,6 +59,7 @@ import com.alertetcl.shared.models.PassageStatus
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.Vehicle
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
 
 /** Nombre d'arrêts dessinés au plus sur la mini-ligne ; au-delà, elle commence par « … ». */
@@ -120,8 +122,7 @@ internal fun LineBoardCard(
                         MiniLine(
                             stopsBefore = approach.stopsBefore,
                             lineColor = colorFromHex(LineColors.backgroundHex(group.line)),
-                            lineTextColor = colorFromHex(LineColors.textHex(group.line)),
-                            vehicleIcon = vehicleTypeIcon(approach.vehicle.vehicleType)
+                            vehicle = VehicleModel.of(approach.vehicle)
                         )
                         VehicleStatusLines(first.location, approach.vehicle, nowMs)
                     }
@@ -168,7 +169,8 @@ internal fun VehicleStatusLines(lead: String?, vehicle: Vehicle, nowMs: Long) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             buildAnnotatedString {
-                lead?.let { append(it); append(" · ") }
+                // Une espace insécable : le point ne commence jamais une ligne
+                lead?.let { append(it); append("\u00A0· ") }
                 withStyle(SpanStyle(color = if (deviates) warning else neutral, fontWeight = if (deviates) FontWeight.SemiBold else FontWeight.Normal)) {
                     append(vehicle.delayText)
                 }
@@ -194,11 +196,11 @@ private fun LiveDot() {
  * véhicule devant le prochain qu'il dessert.
  */
 @Composable
-private fun MiniLine(stopsBefore: Int, lineColor: Color, lineTextColor: Color, vehicleIcon: ImageVector) {
+private fun MiniLine(stopsBefore: Int, lineColor: Color, vehicle: VehicleModel) {
     val shown = minOf(stopsBefore, MINI_LINE_STOPS)
-    Row(modifier = Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
         if (stopsBefore > MINI_LINE_STOPS) Text("…", color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(end = 4.dp))
-        VehicleMark(vehicleIcon, lineColor, lineTextColor)
+        VehicleProfile(vehicle, width = 50.dp, height = 32.dp)
         repeat(shown) {
             Segment(lineColor)
             Box(Modifier.size(9.dp).border(2.dp, lineColor, CircleShape))
@@ -211,11 +213,4 @@ private fun MiniLine(stopsBefore: Int, lineColor: Color, lineTextColor: Color, v
 @Composable
 private fun RowScope.Segment(color: Color) {
     Box(Modifier.weight(1f).height(3.dp).background(color.copy(alpha = 0.45f)))
-}
-
-@Composable
-private fun VehicleMark(icon: ImageVector, color: Color, iconColor: Color) {
-    Box(Modifier.size(22.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = iconColor, modifier = Modifier.size(14.dp))
-    }
 }

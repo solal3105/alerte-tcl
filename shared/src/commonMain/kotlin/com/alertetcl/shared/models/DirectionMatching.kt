@@ -14,6 +14,9 @@ object DirectionMatching {
         'û' to 'u', 'ü' to 'u', 'ú' to 'u', 'ÿ' to 'y', 'ñ' to 'n', 'œ' to 'o', 'æ' to 'a'
     )
 
+    /** Le nom en minuscules et sans accents, ponctuation gardée. */
+    internal fun withoutAccents(name: String): String = buildString { for (c in name.lowercase()) append(accentFree[c] ?: c) }
+
     /** Minuscules, sans accents, lettres et chiffres uniquement. */
     fun normalize(name: String): String = tokens(name).joinToString("")
 
@@ -21,8 +24,7 @@ object DirectionMatching {
     private fun tokens(name: String): List<String> {
         val result = ArrayList<String>()
         val current = StringBuilder()
-        for (c in name.lowercase()) {
-            val base = accentFree[c] ?: c
+        for (base in withoutAccents(name)) {
             if (base in 'a'..'z' || base in '0'..'9') {
                 current.append(base)
             } else if (current.isNotEmpty()) {

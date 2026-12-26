@@ -17,12 +17,14 @@ object LineRegistry {
     val current: List<TransportLine> get() = _lines.value
 
     private var modesByName: Map<String, TransportMode> = emptyMap()
+    private var modelsByName: Map<String, VehicleModel> = emptyMap()
 
     /** Remplace les lignes par celles de l'index (sans effet si l'index n'en porte aucune). */
     fun apply(index: TimetableIndex) {
         val next = fromIndex(index)
         if (next.isEmpty()) return
         modesByName = buildMap { next.forEach { put(it.ligneCom.uppercase(), it.mode); put(it.ligneCli.uppercase(), it.mode) } }
+        modelsByName = index.lines.associate { it.line.uppercase() to VehicleModel.ofTimetableMode(it.mode) }
         _lines.value = next
     }
 
@@ -33,6 +35,9 @@ object LineRegistry {
 
     /** Mode d'une ligne connue de l'index, null sinon. */
     fun modeOf(line: String): TransportMode? = modesByName[line.uppercase()]
+
+    /** Véhicule courant d'une ligne connue de l'index, null sinon. */
+    fun vehicleModelOf(line: String): VehicleModel? = modelsByName[line.uppercase()]
 
     private fun fromIndex(index: TimetableIndex): List<TransportLine> = index.lines.map { summary ->
         val name = summary.line

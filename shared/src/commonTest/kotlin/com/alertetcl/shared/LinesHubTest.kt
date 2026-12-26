@@ -76,6 +76,8 @@ class LinesHubTest {
         assertNull(t1.sign)
         assertEquals("Circule normalement.", t1.text)
         assertEquals(mapOf("C" to NetworkCuts.Sign.STOPPED, "D" to NetworkCuts.Sign.LATER, "C13" to NetworkCuts.Sign.DISRUPTED), LinesHub.signs(file, alerts, now))
+        // Le véhicule de la page d'une ligne : embêté sur le C et le C13, pas sur le D, qui ne sera coupé que ce soir
+        assertEquals(listOf(false, true, false, true), listOf(c, d, c13, t1).map { it.runsNormally })
     }
 
     @Test
@@ -161,6 +163,7 @@ class LinesHubTest {
         assertEquals(listOf("C13"), LinesHub.search("grange", index.lines, stops).lines.map { it.line })
         assertTrue(LinesHub.search("  ", index.lines, stops).isEmpty)
         assertTrue(LinesHub.search("jd1", index.lines, stops).lines.isEmpty())
+        assertEquals("Aucune ligne ni aucun arrêt ne correspond à «\u00A0Zanzibar\u00A0».", LinesHub.nothingFound(" Zanzibar "))
     }
 
     @Test

@@ -30,9 +30,6 @@ extension Color {
     static let appNeutralBorder = Color(token: AppColors.shared.neutralBorder)
     /// Fond des barres posées sur une carte : le dégradé du haut et le dépoli du verre.
     static let appMapChrome = Color(token: AppColors.shared.mapChrome)
-    static let appIntroMapLand = Color(token: AppColors.shared.introMapLand)
-    static let appIntroMapStreet = Color(token: AppColors.shared.introMapStreet)
-    static let appIntroMapWater = Color(token: AppColors.shared.introMapWater)
     static let stopMarker = Color(hex: AppColors.shared.stopMarker)
     /// Coupures du réseau : un arrêt où plus aucune ligne ne passe, barré de gris.
     static let appCutTrace = Color(token: AppColors.shared.cutTrace)
@@ -76,13 +73,13 @@ extension VehicleType {
         }
     }
 
-    /// Couleur d'iconographie du type de véhicule (filtres, regroupements sur la carte).
-    var clusterColor: Color { Color(hex: AppColors.shared.vehicleType(type: shared)) }
+    /// Le véhicule qui représente ce type dans les filtres.
+    var model: VehicleModel { VehicleModel.companion.of(type: shared) }
+}
 
-    init?(shared: Shared.VehicleType) {
-        guard let match = VehicleType.allCases.first(where: { $0.shared == shared }) else { return nil }
-        self = match
-    }
+extension Vehicle {
+    /// Le véhicule lyonnais que dessine sa fiche, d'après son numéro de parc.
+    var model: VehicleModel { VehicleModel.companion.of(vehicle: shared) }
 }
 
 extension Vehicle.PositionFreshness {
@@ -196,11 +193,6 @@ extension VelovChanceLevel {
 
     /// Couleur du palier sur la piste du curseur d'heure, où « probable » prend le vert atténué.
     var trackColor: Color { Color(token: AppColors.shared.velovChanceTrack(level: self)) }
-}
-
-extension CityTile {
-    /// Pictogramme de la tuile : celui de son type de stationnement, un marteau pour les chantiers.
-    var icon: String { parkingType.flatMap(ParkingType.init(shared:))?.icon ?? "hammer.fill" }
 }
 
 extension Parking {

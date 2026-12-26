@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -57,6 +55,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.alertetcl.android.data.FavoritesStore
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.map.MapCircleFab
@@ -355,13 +354,8 @@ fun VelovScreen() {
 
     if (detailsOpen) {
         selection?.let { open ->
-            // Ouverte en entier, sans palier à mi-hauteur : le graphique de la prévision se voit dès
-            // l'ouverture. Seule la barre du bas est réservée : la fiche n'atteint jamais la barre d'état.
-            ModalBottomSheet(
-                onDismissRequest = { detailsOpen = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                contentWindowInsets = { WindowInsets.navigationBars }
-            ) {
+            // Ouverte en entier, sans palier à mi-hauteur : le graphique de la prévision se voit dès l'ouverture.
+            BottomSheet(onDismiss = { detailsOpen = false }, state = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 VelovStationSheet(
                     selection = open,
                     filter = velovFilter,

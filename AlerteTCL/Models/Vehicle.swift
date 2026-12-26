@@ -31,6 +31,9 @@ struct Vehicle: Identifiable, Hashable {
     /// Retard ou avance d'au moins une minute : la ponctualité s'écrit alors en orange.
     var isOffSchedule: Bool { VehicleTexts.shared.isOffSchedule(delaySeconds: Int32(delay)) }
 
+    /// La destination telle qu'on l'affiche ; nulle quand TCL n'envoie qu'un identifiant technique.
+    var readableDestination: String? { shared.readableDestination }
+
     /// Numéro de parc extrait du VehicleRef SIRI (ex. "ActIV:Vehicle:Bus:1512:LOC" → "1512").
     var fleetNumber: String? {
         let parts = id.split(separator: ":")

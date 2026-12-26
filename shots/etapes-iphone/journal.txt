@@ -1,0 +1,132 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-26 14:31:50.125 E  AlerteTCL[6293:66a0] [com.apple.GeoServices:ResourceManifest] Failed to locate resource named "default.csv"
+2026-12-26 14:31:50.183 E  AlerteTCL[6293:66a0] [com.apple.coreanimation:API] CAMetalLayer ignoring invalid setDrawableSize width=0.000000 height=0.000000
+2026-12-26 14:31:50.469 E  AlerteTCL[6293:66ff] [com.apple.app_launch_measurement:General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-26 14:31:50.781 E  AlerteTCL[6293:66a0] (libCoreFSCache.dylib) fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-26 14:31:51.519 E  AlerteTCL[6293:66a0] (libCoreFSCache.dylib) fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-26 14:31:53.752 E  AlerteTCL[6293:6728] [com.apple.app_launch_measurement:General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+2026-12-26 14:32:38.137 E  AlerteTCL[7896:76dd] [com.apple.GeoServices:ResourceManifest] Failed to locate resource named "default.csv"
+2026-12-26 14:32:38.188 E  AlerteTCL[7896:76dd] [com.apple.coreanimation:API] CAMetalLayer ignoring invalid setDrawableSize width=0.000000 height=0.000000
+2026-12-26 14:33:24.748 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.34 ms chacun, pire 0.78 | 18 vehicules, 18 vues
+2026-12-26 14:33:25.795 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl -0.0 cap | 0 mouvements, 7 passages, 0.37 ms chacun, pire 0.62 | 18 vehicules, 18 vues
+2026-12-26 14:33:26.838 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.27 ms chacun, pire 0.38 | 18 vehicules, 18 vues
+2026-12-26 14:33:27.883 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.29 ms chacun, pire 0.50 | 18 vehicules, 18 vues
+2026-12-26 14:33:28.921 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.28 ms chacun, pire 0.39 | 18 vehicules, 18 vues
+2026-12-26 14:33:29.957 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.38 ms chacun, pire 0.59 | 18 vehicules, 18 vues
+2026-12-26 14:33:30.229 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] etape 4
+2026-12-26 14:33:30.975 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 70.0 incl -0.0 cap | 1 mouvements, 6 passages, 1.42 ms chacun, pire 3.78 | 20 vehicules, 20 vues
+2026-12-26 14:33:31.988 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 70.0 incl -0.0 cap | 0 mouvements, 8 passages, 2.49 ms chacun, pire 10.30 | 20 vehicules, 20 vues
+2026-12-26 14:33:33.036 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 70.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.52 ms chacun, pire 1.16 | 20 vehicules, 20 vues
+2026-12-26 14:33:34.088 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 70.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.35 ms chacun, pire 0.74 | 20 vehicules, 20 vues
+2026-12-26 14:33:35.135 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 70.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.33 ms chacun, pire 0.75 | 20 vehicules, 20 vues
+2026-12-26 14:33:36.196 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 70.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.59 ms chacun, pire 1.25 | 20 vehicules, 20 vues
+2026-12-26 14:33:37.240 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 70.0 incl -0.0 cap | 0 mouvements, 10 passages, 0.28 ms chacun, pire 0.34 | 20 vehicules, 20 vues
+2026-12-26 14:33:38.229 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] etape 5
+2026-12-26 14:33:40.172 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 60.0 cap | 1 mouvements, 11 passages, 0.56 ms chacun, pire 2.32 | 23 vehicules, 23 vues
+2026-12-26 14:33:41.208 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 60.0 cap | 0 mouvements, 8 passages, 2.37 ms chacun, pire 3.94 | 23 vehicules, 23 vues
+2026-12-26 14:33:42.216 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 60.0 cap | 0 mouvements, 9 passages, 0.97 ms chacun, pire 3.38 | 23 vehicules, 23 vues
+2026-12-26 14:33:43.232 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 60.0 cap | 0 mouvements, 9 passages, 0.59 ms chacun, pire 1.11 | 20 vehicules, 20 vues
+2026-12-26 14:33:44.279 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 60.0 cap | 0 mouvements, 10 passages, 0.84 ms chacun, pire 1.61 | 20 vehicules, 20 vues
+2026-12-26 14:33:45.326 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 60.0 cap | 0 mouvements, 10 passages, 0.84 ms chacun, pire 1.56 | 20 vehicules, 20 vues
+2026-12-26 14:33:46.229 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] etape 6
+2026-12-26 14:33:46.409 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 1 mouvements, 10 passages, 0.55 ms chacun, pire 0.82 | 20 vehicules, 20 vues
+2026-12-26 14:33:47.461 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 0 mouvements, 9 passages, 0.81 ms chacun, pire 2.07 | 25 vehicules, 25 vues
+2026-12-26 14:33:48.478 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 0 mouvements, 9 passages, 0.58 ms chacun, pire 0.75 | 25 vehicules, 25 vues
+2026-12-26 14:33:49.514 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 0 mouvements, 10 passages, 0.57 ms chacun, pire 0.99 | 25 vehicules, 25 vues
+2026-12-26 14:33:50.556 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 0 mouvements, 10 passages, 0.46 ms chacun, pire 0.77 | 25 vehicules, 25 vues
+2026-12-26 14:33:51.600 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 0 mouvements, 10 passages, 0.34 ms chacun, pire 0.42 | 25 vehicules, 25 vues
+2026-12-26 14:33:52.646 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 0 mouvements, 10 passages, 0.32 ms chacun, pire 0.52 | 25 vehicules, 25 vues
+2026-12-26 14:33:53.674 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 150.0 cap | 0 mouvements, 10 passages, 0.31 ms chacun, pire 0.51 | 25 vehicules, 25 vues
+2026-12-26 14:33:54.229 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] etape 7
+2026-12-26 14:33:54.745 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 1 mouvements, 10 passages, 0.85 ms chacun, pire 1.99 | 16 vehicules, 16 vues
+2026-12-26 14:33:55.846 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 0 mouvements, 10 passages, 2.18 ms chacun, pire 13.44 | 16 vehicules, 16 vues
+2026-12-26 14:33:56.913 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.41 ms chacun, pire 0.69 | 16 vehicules, 16 vues
+2026-12-26 14:33:57.971 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.26 ms chacun, pire 0.33 | 16 vehicules, 16 vues
+2026-12-26 14:33:59.048 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.29 ms chacun, pire 0.58 | 16 vehicules, 16 vues
+2026-12-26 14:34:00.096 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.34 ms chacun, pire 0.79 | 16 vehicules, 16 vues
+2026-12-26 14:34:01.157 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.48 ms chacun, pire 1.04 | 14 vehicules, 14 vues
+2026-12-26 14:34:02.206 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 45.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.41 ms chacun, pire 1.06 | 14 vehicules, 14 vues
+2026-12-26 14:34:02.233 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] etape 8
+2026-12-26 14:34:03.266 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 0.0 incl 240.0 cap | 1 mouvements, 10 passages, 2.61 ms chacun, pire 15.48 | 5 vehicules, 5 vues
+2026-12-26 14:34:04.327 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 0.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.18 ms chacun, pire 0.56 | 5 vehicules, 5 vues
+2026-12-26 14:34:05.369 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 0.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.20 ms chacun, pire 0.32 | 5 vehicules, 5 vues
+2026-12-26 14:34:06.409 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 0.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.15 ms chacun, pire 0.18 | 5 vehicules, 5 vues
+2026-12-26 14:34:07.448 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 0.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.17 ms chacun, pire 0.28 | 5 vehicules, 5 vues
+2026-12-26 14:34:08.502 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 0.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.20 ms chacun, pire 0.42 | 5 vehicules, 5 vues
+2026-12-26 14:34:09.549 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 0.0 incl 240.0 cap | 0 mouvements, 10 passages, 0.15 ms chacun, pire 0.27 | 5 vehicules, 5 vues
+2026-12-26 14:34:10.229 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] etape 9
+2026-12-26 14:34:10.607 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 1 mouvements, 9 passages, 0.36 ms chacun, pire 1.64 | 15 vehicules, 15 vues
+2026-12-26 14:34:11.616 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 0 mouvements, 9 passages, 4.73 ms chacun, pire 19.34 | 15 vehicules, 15 vues
+2026-12-26 14:34:12.685 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 0 mouvements, 10 passages, 0.36 ms chacun, pire 0.59 | 14 vehicules, 14 vues
+2026-12-26 14:34:13.734 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 0 mouvements, 10 passages, 0.29 ms chacun, pire 0.59 | 14 vehicules, 14 vues
+2026-12-26 14:34:14.805 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 0 mouvements, 10 passages, 0.35 ms chacun, pire 1.03 | 14 vehicules, 14 vues
+2026-12-26 14:34:15.863 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 0 mouvements, 10 passages, 0.22 ms chacun, pire 0.44 | 14 vehicules, 14 vues
+2026-12-26 14:34:16.912 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 0 mouvements, 10 passages, 0.29 ms chacun, pire 0.63 | 14 vehicules, 14 vues
+2026-12-26 14:34:17.960 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 300.0 cap | 0 mouvements, 10 passages, 0.23 ms chacun, pire 0.40 | 14 vehicules, 14 vues
+2026-12-26 14:34:18.229 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] etape 10
+2026-12-26 14:34:18.961 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 1 mouvements, 8 passages, 0.76 ms chacun, pire 1.87 | 32 vehicules, 32 vues
+2026-12-26 14:34:19.970 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 6 passages, 1.30 ms chacun, pire 2.45 | 32 vehicules, 32 vues
+2026-12-26 14:34:21.020 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.88 ms chacun, pire 1.66 | 32 vehicules, 32 vues
+2026-12-26 14:34:22.062 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.84 ms chacun, pire 1.26 | 32 vehicules, 32 vues
+2026-12-26 14:34:23.100 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.58 ms chacun, pire 1.10 | 32 vehicules, 32 vues
+2026-12-26 14:34:24.129 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.57 | 32 vehicules, 32 vues
+2026-12-26 14:34:25.166 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.40 ms chacun, pire 0.53 | 32 vehicules, 32 vues
+2026-12-26 14:34:26.214 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.36 ms chacun, pire 0.54 | 32 vehicules, 32 vues
+2026-12-26 14:34:27.257 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.34 ms chacun, pire 0.42 | 32 vehicules, 32 vues
+2026-12-26 14:34:28.310 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.32 ms chacun, pire 0.39 | 32 vehicules, 32 vues
+2026-12-26 14:34:29.370 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.38 ms chacun, pire 0.91 | 32 vehicules, 32 vues
+2026-12-26 14:34:30.417 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.51 | 32 vehicules, 32 vues
+2026-12-26 14:34:31.478 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.36 ms chacun, pire 0.48 | 32 vehicules, 32 vues
+2026-12-26 14:34:32.522 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.46 | 32 vehicules, 32 vues
+2026-12-26 14:34:33.572 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.35 ms chacun, pire 0.46 | 32 vehicules, 32 vues
+2026-12-26 14:34:34.624 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.33 ms chacun, pire 0.37 | 32 vehicules, 32 vues
+2026-12-26 14:34:35.661 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.31 ms chacun, pire 0.33 | 32 vehicules, 32 vues
+2026-12-26 14:34:36.699 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.32 ms chacun, pire 0.36 | 32 vehicules, 32 vues
+2026-12-26 14:34:37.747 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.33 ms chacun, pire 0.38 | 32 vehicules, 32 vues
+2026-12-26 14:34:38.784 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.32 ms chacun, pire 0.35 | 32 vehicules, 32 vues
+2026-12-26 14:34:39.826 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.49 | 32 vehicules, 32 vues
+2026-12-26 14:34:40.893 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 9 passages, 0.70 ms chacun, pire 2.30 | 32 vehicules, 32 vues
+2026-12-26 14:34:41.964 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.63 ms chacun, pire 1.32 | 32 vehicules, 32 vues
+2026-12-26 14:34:43.011 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.54 ms chacun, pire 0.88 | 32 vehicules, 32 vues
+2026-12-26 14:34:44.062 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.46 ms chacun, pire 0.88 | 32 vehicules, 32 vues
+2026-12-26 14:34:45.114 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.52 ms chacun, pire 0.86 | 32 vehicules, 32 vues
+2026-12-26 14:34:46.163 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.48 ms chacun, pire 0.91 | 32 vehicules, 32 vues
+2026-12-26 14:34:47.209 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.33 ms chacun, pire 0.57 | 32 vehicules, 32 vues
+2026-12-26 14:34:48.269 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.51 ms chacun, pire 0.91 | 32 vehicules, 32 vues
+2026-12-26 14:34:49.300 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.47 ms chacun, pire 0.95 | 32 vehicules, 32 vues
+2026-12-26 14:34:50.343 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.45 ms chacun, pire 0.75 | 32 vehicules, 32 vues
+2026-12-26 14:34:51.376 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.63 | 32 vehicules, 32 vues
+2026-12-26 14:34:52.417 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.38 ms chacun, pire 0.55 | 32 vehicules, 32 vues
+2026-12-26 14:34:53.450 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.41 ms chacun, pire 0.54 | 32 vehicules, 32 vues
+2026-12-26 14:34:54.482 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.41 ms chacun, pire 0.85 | 32 vehicules, 32 vues
+2026-12-26 14:34:55.513 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.33 ms chacun, pire 0.40 | 32 vehicules, 32 vues
+2026-12-26 14:34:56.563 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.41 ms chacun, pire 0.85 | 32 vehicules, 32 vues
+2026-12-26 14:34:57.612 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.32 ms chacun, pire 0.34 | 32 vehicules, 32 vues
+2026-12-26 14:34:58.658 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.48 ms chacun, pire 0.77 | 32 vehicules, 32 vues
+2026-12-26 14:34:59.710 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.70 ms chacun, pire 2.94 | 32 vehicules, 32 vues
+2026-12-26 14:35:00.855 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.44 ms chacun, pire 0.65 | 31 vehicules, 31 vues
+2026-12-26 14:35:01.917 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.73 ms chacun, pire 2.00 | 31 vehicules, 31 vues
+2026-12-26 14:35:02.958 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.42 ms chacun, pire 0.59 | 31 vehicules, 31 vues
+2026-12-26 14:35:04.002 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.47 ms chacun, pire 0.99 | 31 vehicules, 31 vues
+2026-12-26 14:35:05.055 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.42 ms chacun, pire 0.96 | 31 vehicules, 31 vues
+2026-12-26 14:35:06.099 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.48 | 31 vehicules, 31 vues
+2026-12-26 14:35:07.135 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.42 ms chacun, pire 0.87 | 31 vehicules, 31 vues
+2026-12-26 14:35:08.172 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.79 | 31 vehicules, 31 vues
+2026-12-26 14:35:09.216 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.37 ms chacun, pire 0.78 | 31 vehicules, 31 vues
+2026-12-26 14:35:10.254 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.47 ms chacun, pire 0.84 | 31 vehicules, 31 vues
+2026-12-26 14:35:11.344 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.97 ms chacun, pire 2.56 | 34 vehicules, 34 vues
+2026-12-26 14:35:12.379 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 1.36 ms chacun, pire 5.42 | 34 vehicules, 34 vues
+2026-12-26 14:35:13.435 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.64 ms chacun, pire 1.35 | 34 vehicules, 34 vues
+2026-12-26 14:35:14.487 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.71 ms chacun, pire 1.13 | 34 vehicules, 34 vues
+2026-12-26 14:35:15.544 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.83 ms chacun, pire 1.81 | 34 vehicules, 34 vues
+2026-12-26 14:35:16.602 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.83 ms chacun, pire 1.58 | 34 vehicules, 34 vues
+2026-12-26 14:35:17.649 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.99 ms chacun, pire 1.36 | 34 vehicules, 34 vues
+2026-12-26 14:35:18.691 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 1.01 ms chacun, pire 2.16 | 34 vehicules, 34 vues
+2026-12-26 14:35:19.745 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.72 ms chacun, pire 1.00 | 34 vehicules, 34 vues
+2026-12-26 14:35:20.792 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.74 ms chacun, pire 1.20 | 34 vehicules, 34 vues
+2026-12-26 14:35:21.848 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.94 ms chacun, pire 1.23 | 34 vehicules, 34 vues
+2026-12-26 14:35:22.887 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.79 ms chacun, pire 1.24 | 34 vehicules, 34 vues
+2026-12-26 14:35:23.928 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.45 ms chacun, pire 0.77 | 34 vehicules, 34 vues
+2026-12-26 14:35:24.959 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.46 ms chacun, pire 1.03 | 34 vehicules, 34 vues
+2026-12-26 14:35:25.999 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.52 ms chacun, pire 0.92 | 34 vehicules, 34 vues
+2026-12-26 14:35:27.022 I  AlerteTCL[7896:76dd] [com.solal.AlerteTCL:capture] carte 60.0 incl 20.0 cap | 0 mouvements, 10 passages, 0.73 ms chacun, pire 1.61 | 34 vehicules, 34 vues

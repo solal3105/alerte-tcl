@@ -6,9 +6,8 @@ import Shared
 // Tout ce qui s'écrit vient du module partagé (`VelovForecastSheet`, `VelovForecastMapPanel`) : ces
 // vues ne calculent que des positions à l'écran.
 
-/// Axe des heures commun au graphique et au curseur : une position, de 0 (maintenant) à 1 (dans 24 h),
-/// y tombe à la même abscisse. La marge laissée de chaque côté vaut le rayon du pouce du curseur, qui
-/// ne déborde donc jamais du graphique.
+/// Axe des heures commun au graphique et à la bande des chances : une position, de 0 (maintenant) à 1 (dans
+/// 24 h), y tombe à la même abscisse, avec une marge de chaque côté.
 struct VelovForecastAxis {
     static let inset: CGFloat = 14
     let width: CGFloat
@@ -36,9 +35,8 @@ extension View {
 // MARK: - Graphique
 
 /// Les échelles du graphique d'un panneau dans un cadre de taille donnée : l'axe des heures et la
-/// hauteur d'un compte, de 0 au haut de l'échelle. Les deux couches du graphique les partagent, comme
-/// l'accolade que l'intro pose sur la fourchette.
-struct VelovForecastChartScale {
+/// hauteur d'un compte, de 0 au haut de l'échelle. Les deux couches du graphique les partagent.
+private struct VelovForecastChartScale {
     static let topInset: CGFloat = 10
     private static let bottomInset: CGFloat = 6
 
@@ -67,19 +65,16 @@ struct VelovForecastChartScale {
 /// fourchette 10-90 (bande claire) et la fourchette 30-70 (bande soutenue), de 0 au haut de l'échelle,
 /// avec le trait de minuit et le repère de l'échéance choisie. Les courbes ne dépendent que du panneau
 /// et ne sont pas redessinées quand le curseur glisse : seul le repère, en surimpression, suit.
-struct VelovForecastChart: View {
+private struct VelovForecastChart: View {
     let panel: VelovForecastPanel
-    /// L'échéance repérée ; nil pour les seules courbes (l'intro, avant que le curseur n'arrive).
-    let step: Int32?
+    let step: Int32
 
     static let height: CGFloat = 190
 
     var body: some View {
         VelovForecastChartCurves(panel: panel)
             .equatable()
-            .overlay {
-                if let step { VelovForecastChartCursor(panel: panel, step: step) }
-            }
+            .overlay { VelovForecastChartCursor(panel: panel, step: step) }
             .frame(height: Self.height)
             // Les repères sont tenus par la géométrie : leur texte grandit avec les réglages, jusqu'à un plafond.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -187,7 +182,7 @@ private struct VelovForecastChartCursor: View {
 /// par quart d'heure, de 0 (« Maintenant ») à la dernière, posées aux abscisses du graphique
 /// (`VelovForecastAxis`). Le repère du graphique montre l'échéance choisie ; dessous, la piste colorée
 /// par palier sert d'axe des heures, sans pouce.
-struct VelovForecastSlider<Chart: View>: View {
+private struct VelovForecastSlider<Chart: View>: View {
     let step: Int32
     /// Palier de chaque échéance, qui colore la piste.
     let trackLevels: [VelovChanceLevel]
@@ -198,12 +193,12 @@ struct VelovForecastSlider<Chart: View>: View {
     let onSelect: (Int32) -> Void
     @ViewBuilder let chart: Chart
 
-    fileprivate static var lastStep: Int32 { VelovForecast.companion.STEP_COUNT }
+    private static var lastStep: Int32 { VelovForecast.companion.STEP_COUNT }
 
     var body: some View {
         VStack(spacing: 6) {
             chart
-            VelovForecastSliderFace(position: nil, trackLevels: trackLevels, ticks: ticks)
+            VelovForecastSliderFace(trackLevels: trackLevels, ticks: ticks)
         }
         // Le doigt se pose sur tout le graphique, heures comprises, et le repère le suit.
         .overlay {
@@ -233,26 +228,16 @@ struct VelovForecastSlider<Chart: View>: View {
     }
 }
 
-/// La piste colorée par palier et les heures écrites dessous, avec un pouce posé à `position` (de 0 à 1
-/// sur l'axe) quand il y en a un : l'intro en fait glisser un seul, la fiche n'en a pas.
+/// La piste colorée par palier et les heures écrites dessous.
 struct VelovForecastSliderFace: View {
-    let position: Double?
     let trackLevels: [VelovChanceLevel]
     let ticks: [VelovForecastTick]
-
-    /// Place laissée à l'ombre du pouce, au-dessus et au-dessous.
-    private static let shadowMargin: CGFloat = 3
-    private static let thumbSize: CGFloat = 2 * VelovForecastAxis.inset
-
-    /// Hauteur de la piste, et de son pouce quand il y en a un.
-    private var trackHeight: CGFloat { position == nil ? VelovForecastSliderTrack.height : Self.thumbSize + 2 * Self.shadowMargin }
 
     var body: some View {
         VStack(spacing: 4) {
             VelovForecastSliderTrack(levels: trackLevels)
                 .equatable()
-                .overlay { if let position { VelovForecastSliderThumb(position: position, side: Self.thumbSize) } }
-                .frame(height: trackHeight)
+                .frame(height: VelovForecastSliderTrack.height)
             VelovForecastSliderTicks(ticks: ticks)
                 .equatable()
         }
@@ -277,23 +262,6 @@ private struct VelovForecastSliderTrack: View, Equatable {
                 let from = axis.x(Double(rank) / lastStep)
                 let to = axis.x(Double(rank + 1) / lastStep)
                 context.fill(Path(CGRect(x: from, y: track.minY, width: to - from + 0.5, height: track.height)), with: .color(level.trackColor))
-            }
-        }
-    }
-}
-
-/// Un pouce blanc ombré, posé à sa place sur l'axe.
-private struct VelovForecastSliderThumb: View {
-    let position: Double
-    let side: CGFloat
-
-    var body: some View {
-        Canvas { context, size in
-            let thumbX = VelovForecastAxis(width: size.width).x(position)
-            let thumb = Path(ellipseIn: CGRect(x: thumbX - side / 2, y: (size.height - side) / 2, width: side, height: side))
-            context.drawLayer { layer in
-                layer.addFilter(.shadow(color: .black.opacity(0.3), radius: 2, x: 0, y: 1))
-                layer.fill(thumb, with: .color(.white))
             }
         }
     }
@@ -365,7 +333,7 @@ struct VelovForecastCard: View {
             } else {
                 VStack(spacing: 6) {
                     Color.clear.frame(height: VelovForecastChart.height)
-                    VelovForecastSliderFace(position: nil, trackLevels: [], ticks: [])
+                    VelovForecastSliderFace(trackLevels: [], ticks: [])
                         .hidden()
                 }
             }
@@ -459,17 +427,21 @@ struct VelovTimeBar: View {
         _step = State(initialValue: step)
     }
 
+    static let height: CGFloat = 50
+    /// Largeur de l'heure : « Maintenant » y tient, et la piste ne bouge pas quand l'heure change.
+    private static let labelWidth: CGFloat = 92
     private static var lastStep: Int32 { VelovForecast.companion.STEP_COUNT }
 
     var body: some View {
         let panel = VelovForecastMapPanel.companion.at(originEpochMs: originEpochMs, step: step)
-        VelovTimeBarFace(
-            panel: panel,
-            position: Double(step) / Double(Self.lastStep),
-            onDrag: { select(Int32(($0 * Double(Self.lastStep)).rounded())) },
-            onReset: { select(0) },
-            framed: framed
-        )
+        Group {
+            if framed {
+                bar(panel).glassSurface(Capsule())
+            } else {
+                bar(panel).background(Color.appNeutralFill, in: Capsule())
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(VelovTexts.shared.SLIDER_LABEL)
         .accessibilityValue(panel.spoken)
@@ -484,51 +456,7 @@ struct VelovTimeBar: View {
         .onAppear { NewBadgesViewModel.shared.markVelovForecastSeen() }
     }
 
-    private func select(_ candidate: Int32) {
-        let bounded = min(max(candidate, 0), Self.lastStep)
-        guard bounded != step else { return }
-        step = bounded
-        onSelect(bounded)
-    }
-}
-
-/// Ce que l'on voit de la barre d'heure, posée à `position` (de 0 à 1) : celle de la carte, sous le doigt,
-/// ou celle de l'intro, qui glisse seule (sans `onDrag` ni `onReset`, avec un doigt dessiné dans
-/// `trackOverlay`, posé sur la piste).
-struct VelovTimeBarFace<TrackOverlay: View>: View {
-    let panel: VelovForecastMapPanel
-    let position: Double
-    let onDrag: ((Double) -> Void)?
-    let onReset: (() -> Void)?
-    /// Vrai : une capsule de verre posée sur la carte ; faux : un aplat, pour une barre posée dans une fiche.
-    let framed: Bool
-    private let trackOverlay: TrackOverlay
-
-    static var height: CGFloat { 50 }
-    /// Largeur de l'heure : « Maintenant » y tient, et la piste ne bouge pas quand l'heure change.
-    private static var labelWidth: CGFloat { 92 }
-
-    init(panel: VelovForecastMapPanel, position: Double, onDrag: ((Double) -> Void)?, onReset: (() -> Void)?, framed: Bool = true, @ViewBuilder trackOverlay: () -> TrackOverlay) {
-        self.panel = panel
-        self.position = position
-        self.onDrag = onDrag
-        self.onReset = onReset
-        self.framed = framed
-        self.trackOverlay = trackOverlay()
-    }
-
-    var body: some View {
-        Group {
-            if framed {
-                bar.glassSurface(Capsule())
-            } else {
-                bar.background(Color.appNeutralFill, in: Capsule())
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-    }
-
-    private var bar: some View {
+    private func bar(_ panel: VelovForecastMapPanel) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(panel.time)
@@ -544,22 +472,20 @@ struct VelovTimeBarFace<TrackOverlay: View>: View {
             .minimumScaleFactor(0.8)
             .frame(width: Self.labelWidth, alignment: .leading)
 
-            VelovTimeBarTrack(position: position, marks: panel.marks.map(\.doubleValue))
+            VelovTimeBarTrack(position: Double(step) / Double(Self.lastStep), marks: panel.marks.map(\.doubleValue))
                 .overlay {
-                    if let onDrag {
-                        GeometryReader { geometry in
-                            Color.clear
-                                .contentShape(Rectangle())
-                                .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                                    onDrag(VelovTimeBarTrack.position(at: drag.location.x, width: geometry.size.width))
-                                })
-                        }
+                    GeometryReader { geometry in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                                let position = VelovTimeBarTrack.position(at: drag.location.x, width: geometry.size.width)
+                                select(Int32((position * Double(Self.lastStep)).rounded()))
+                            })
                     }
                 }
-                .overlay { trackOverlay }
 
             // La croix garde sa place quand elle s'efface : la piste ne change pas de longueur.
-            Button { onReset?() } label: {
+            Button { select(0) } label: {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.secondary)
@@ -569,23 +495,24 @@ struct VelovTimeBarFace<TrackOverlay: View>: View {
             .buttonStyle(.plain)
             .accessibilityLabel(VelovTexts.shared.BACK_TO_NOW)
             .opacity(panel.canReset ? 1 : 0)
-            .disabled(!panel.canReset || onReset == nil)
+            .disabled(!panel.canReset)
         }
         .padding(.leading, 18)
         .padding(.trailing, 10)
         .frame(height: Self.height)
     }
-}
 
-extension VelovTimeBarFace where TrackOverlay == EmptyView {
-    init(panel: VelovForecastMapPanel, position: Double, onDrag: ((Double) -> Void)?, onReset: (() -> Void)?, framed: Bool = true) {
-        self.init(panel: panel, position: position, onDrag: onDrag, onReset: onReset, framed: framed) { EmptyView() }
+    private func select(_ candidate: Int32) {
+        let bounded = min(max(candidate, 0), Self.lastStep)
+        guard bounded != step else { return }
+        step = bounded
+        onSelect(bounded)
     }
 }
 
 /// La piste fine de la barre d'heure : remplie à l'accent jusqu'au pouce, marquée d'un trait toutes les
 /// 6 h, le pouce blanc par-dessus.
-struct VelovTimeBarTrack: View {
+private struct VelovTimeBarTrack: View {
     let position: Double
     let marks: [Double]
 
@@ -598,14 +525,9 @@ struct VelovTimeBarTrack: View {
         min(max(Double((x - inset) / max(1, width - 2 * inset)), 0), 1)
     }
 
-    /// L'abscisse du pouce posé à `place` (de 0 à 1) sur une piste de largeur `width`.
-    static func x(_ place: Double, width: CGFloat) -> CGFloat {
-        inset + CGFloat(place) * max(1, width - 2 * inset)
-    }
-
     var body: some View {
         Canvas { context, size in
-            func x(_ place: Double) -> CGFloat { Self.x(place, width: size.width) }
+            func x(_ place: Double) -> CGFloat { Self.inset + CGFloat(place) * max(1, size.width - 2 * Self.inset) }
             let span = x(1) - x(0)
             let midY = size.height / 2
             let track = CGRect(x: x(0), y: midY - Self.line / 2, width: span, height: Self.line)

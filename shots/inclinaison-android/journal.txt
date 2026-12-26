@@ -1,0 +1,14 @@
+12-26 14:28:37.087   539  3808 D SystemServerTimingAsync: ssm.onCompletedEventUser-0_{|Unlocked|}_com.android.server.contentcapture.ContentCaptureManagerService
+12-26 14:28:37.087   539  3808 V SystemServerTimingAsync: ssm.onCompletedEventUser-0_{|Unlocked|}_com.android.server.contentcapture.ContentCaptureManagerService took to complete: 0ms
+12-26 14:28:58.419  1100  1129 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.privacy.EnableContentCapturePreferenceController
+12-26 14:28:58.419  1100  1129 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.privacy.EnableContentCaptureWithServiceSettingsPreferenceController
+12-26 14:29:46.478  3651  3651 I Capture : inclinaison 0.0
+12-26 14:30:09.083  1100  1121 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.privacy.EnableContentCapturePreferenceController
+12-26 14:30:09.083  1100  1121 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.privacy.EnableContentCaptureWithServiceSettingsPreferenceController
+12-26 14:30:10.739  1100  1129 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.privacy.EnableContentCapturePreferenceController
+12-26 14:30:10.739  1100  1129 D PrefCtrlListHelper: Could not find Context-only controller for pref: com.android.settings.privacy.EnableContentCaptureWithServiceSettingsPreferenceController
+12-26 14:30:26.479  3651  3651 I Capture : inclinaison 30.0
+12-26 14:31:06.480  3651  3651 I Capture : inclinaison 45.0
+12-26 14:31:46.481  3651  3651 I Capture : inclinaison 60.0
+12-26 14:32:26.490  3651  3651 I Capture : mouvement
+12-26 14:32:50.501  3651  3651 I Capture : fini

@@ -201,13 +201,18 @@ struct LinesHubView: View {
             }
         }
         if followed.isEmpty {
-            Text("Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .linesGroup()
+            // La mascotte montre à quoi sert la cloche
+            PictureAndText {
+                FilmView(film: .bell)
+            } text: {
+                Text("Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .linesGroup()
         } else if editing {
             LinesGroup(viewModel.myLines(nowEpoch: now)) { state in
                 HStack(spacing: 12) {
@@ -285,12 +290,14 @@ struct LinesHubView: View {
             LinesSectionTitle(text: "Toutes les lignes") { EmptyView() }
                 .padding(.top, 14)
             ForEach(viewModel.lineSections(index: index), id: \.title) { section in
-                Text(section.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 10)
+                HStack(spacing: 10) {
+                    VehicleIllustration(model: section.vehicle, place: .lineFamily)
+                    Text(section.title)
+                        .font(.headline)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 10)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 6)], spacing: 14) {
                     ForEach(section.lines, id: \.self) { line in
                         NavigationLink(value: LinesRoute.line(line)) {
@@ -362,10 +369,7 @@ private struct LinesSearchResults: View {
 
     var body: some View {
         if results.isEmpty {
-            Text("Aucune ligne ni aucun arrêt ne correspond à « \(query.trimmingCharacters(in: .whitespaces)) ».")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(20)
+            NothingFound(text: LinesHub.shared.nothingFound(query: query))
         }
         if !results.stops.isEmpty {
             LinesSectionTitle(text: "Arrêts") { EmptyView() }

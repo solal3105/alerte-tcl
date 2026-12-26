@@ -12,6 +12,7 @@ import com.alertetcl.shared.models.StopInfo
 import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.TransitStop
 import com.alertetcl.shared.models.Vehicle
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VelovStation
 import kotlinx.datetime.Clock
@@ -25,7 +26,8 @@ import kotlin.time.Duration.Companion.minutes
  * réseau TCL. Activé par l'app hôte (Android : extra d'intent "demo"), jamais en
  * production.
  *
- * Cas : ages, fiche, fiche-vieille, vide, erreur401, fige, arret, bus-arret,
+ * Cas : ages, fiche, fiche-vieille, fiche-<modèle>, bandeau, bandeau-<modèle> (cf. [VehicleModel.key] : fiche-trambus),
+ * vide, erreur401, fige, arret, bus-arret,
  * horaires, horaires-ligne, horaires-arrets, horaires-arret, horaires-course,
  * alertes, alertes-ligne, alertes-options, ville, velov, velov-electriques, velov-station
  * (onglet « Autour de moi ») : mêmes scénarios que le DemoShowcase iOS.
@@ -80,7 +82,8 @@ object DemoShowcase {
 
     /**
      * Véhicules factices : frais (vert), vieillissant (orange), obsolète (parti de la carte, sa fiche le signale),
-     * tram frais. Leur dernier arrêt atteint est Bellecour A. Poncet (11518), desservi il y a une minute.
+     * puis un de chaque autre modèle suivi en direct. Leur dernier arrêt atteint est Bellecour A. Poncet (11518),
+     * desservi il y a une minute.
      */
     fun vehicles(): List<Vehicle> {
         val nowSec = Clock.System.now().epochSeconds
@@ -113,14 +116,22 @@ object DemoShowcase {
             make("2102", "C25", VehicleType.BUS,  -0.0007,  0.0010, 75,  190.0, "Saint-Genis 2"),
             make("2103", "27",  VehicleType.BUS,   0.0009, -0.0009, 200, 300.0, "Gare Saint-Paul"),
             make("881",  "T1",  VehicleType.TRAM, -0.0004, -0.0012, 20,  10.0,  "IUT Feyssine"),
+            make("2014", "C2",  VehicleType.BUS,   0.0015,  0.0002, 15,  80.0,  "Rillieux Semailles"),
+            make("3614", "38",  VehicleType.BUS,  -0.0016, -0.0004, 18,  260.0, "Caluire - Pl. Bascule"),
+            make("4913", "TB11", VehicleType.TROLLEY, 0.0002, 0.0021, 25, 95.0, "Laurent Bonnevay"),
+            make("112",  "N1",  VehicleType.NAVIGONE, 0.0018, -0.0040, 30, 20.0, "Vaise - Industrie"),
         )
     }
 
-    /** Le véhicule à ouvrir dans la fiche selon le cas ("fiche" ou "fiche-vieille"). */
-    fun vehicleForSheet(): Vehicle? = when (current) {
-        "fiche"         -> vehicles()[0]
-        "fiche-vieille" -> vehicles()[2]
-        else            -> null
+    /** Le véhicule touché selon le cas : le premier, l'obsolète, ou celui du modèle demandé (« fiche-trambus »). */
+    fun touchedVehicle(demoCase: String?): Vehicle? {
+        val kind = demoCase?.substringBefore("-")
+        if (kind != "fiche" && kind != "bandeau") return null
+        return when (val wanted = demoCase.substringAfter("-", "")) {
+            "" -> vehicles().first()
+            "vieille" -> vehicles()[2]
+            else -> vehicles().firstOrNull { VehicleModel.of(it).key == wanted }
+        }
     }
 
     /** Passages factices : deux estimés en temps réel (E) et deux théoriques (T). */

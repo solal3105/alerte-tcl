@@ -6,7 +6,6 @@ import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.TravauxAvancement
 import com.alertetcl.shared.models.TravauxImportance
-import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VelovChanceLevel
 
 /** Une couleur en deux variantes selon le thème du téléphone, au format `#RRGGBB`. */
@@ -63,10 +62,20 @@ object AppColors {
      */
     val mapChrome = ThemedColor("#F2F2F7", "#1C1C1E")
 
-    /** Le plan dessiné des illustrations de l'intro (prévision Vélo'v) : le sol, les rues, les deux fleuves. */
-    val introMapLand = ThemedColor("#EEF0F3", "#22252B")
-    val introMapStreet = ThemedColor("#FFFFFF", "#33373F")
-    val introMapWater = ThemedColor("#BBD7F2", "#1E3A5A")
+    /**
+     * Le décor de l'icône en grand pendant l'accueil, de nuit dans le thème sombre : le vert du disque de haut en bas, et le
+     * bleu du secteur, de sa pointe à son bord.
+     */
+    val iconGreen = listOf("#5FF483", "#4BE86F", "#36DA62").map { ThemedColor(it, "#11402F") }
+    val iconBlue = listOf("#0089FE", "#14B4FD").map { ThemedColor(it, "#0E3260") }
+
+    /**
+     * Le haut de la page « À propos » : le vert de l'icône de haut en bas, le bleu de son secteur et le texte posé dessus. Dans le
+     * thème sombre, le même décor s'assombrit mais le tram reste en plein jour.
+     */
+    val openingGreen = listOf(ThemedColor("#5CF081", "#0D6B34"), ThemedColor("#36DA62", "#0A5429"))
+    val openingBlue = ThemedColor("#0C95FE", "#0B4FA6")
+    val onOpening = ThemedColor("#04240F", "#FFFFFF")
 
     /** Marqueur d'un arrêt sur la carte (hors couleur de ligne). */
     val stopMarker = "#1976D2"
@@ -96,15 +105,6 @@ object AppColors {
         TransportMode.BUS_C -> "#AF52DE"
         TransportMode.BUS -> "#5856D6"
         TransportMode.NAVIGONE -> "#32ADE6"
-    }
-
-    fun vehicleType(type: VehicleType): String = when (type) {
-        VehicleType.METRO -> mode(TransportMode.METRO)
-        VehicleType.TRAM -> mode(TransportMode.TRAMWAY)
-        VehicleType.FUNICULAR -> mode(TransportMode.FUNICULAR)
-        VehicleType.TROLLEY -> "#DAA520"
-        VehicleType.NAVIGONE -> mode(TransportMode.NAVIGONE)
-        VehicleType.BUS -> mode(TransportMode.BUS)
     }
 
     // ── Parkings ────────────────────────────────────────────────────────────

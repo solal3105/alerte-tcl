@@ -15,8 +15,10 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 
 /**
@@ -104,7 +106,8 @@ class TimetableService {
         return candidates.firstOrNull { it.stopIndexes(stopIds, stopName).isNotEmpty() } ?: candidates.first()
     }
 
-    private suspend inline fun <reified T> fetchJson(url: String): T {
+    /** Télécharge et lit hors du fil de l'interface : l'index pèse plus de 150 Ko, et il arrive pendant l'animation de l'accueil. */
+    private suspend inline fun <reified T> fetchJson(url: String): T = withContext(Dispatchers.Default) {
         val resp = safeRequest {
             client.get(url) {
                 timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
@@ -115,7 +118,7 @@ class TimetableService {
             HttpStatusCode.NotFound -> throw ApiError.NotFound
             else -> throw ApiError.HttpError(resp.status.value)
         }
-        return safeDecode { resp.body() }
+        safeDecode { resp.body() }
     }
 
     companion object {

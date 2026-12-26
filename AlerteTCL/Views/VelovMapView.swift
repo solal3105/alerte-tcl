@@ -39,7 +39,7 @@ struct VelovMapView: View {
 
     /// Place gardée sous les mentions de la carte quand la barre d'heure est là.
     private var timeBarReserve: CGFloat {
-        viewModel.velovForecastAvailable ? VelovTimeBarFace<EmptyView>.height + 12 : 0
+        viewModel.velovForecastAvailable ? VelovTimeBar.height + 12 : 0
     }
 
     var body: some View {

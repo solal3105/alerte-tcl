@@ -24,7 +24,10 @@ object LinesHub {
         val status: String,
         /** Phrase de « Mes lignes » : « Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus. » */
         val text: String
-    )
+    ) {
+        /** Rien ne la perturbe en ce moment ; elle peut l'être plus tard dans la journée. */
+        val runsNormally: Boolean get() = sign == null || sign == NetworkCuts.Sign.LATER
+    }
 
     /**
      * État de la ligne [line] : sa coupure en cours la plus grave, sinon une alerte TCL en cours que la lecture
@@ -157,20 +160,22 @@ object LinesHub {
         { it.uppercase() }
     )
 
-    data class LineSection(val title: String, val lines: List<String>)
+    /** Une famille de lignes et le véhicule dessiné devant son titre. */
+    data class LineSection(val title: String, val vehicle: VehicleModel, val lines: List<String>)
 
     /** La grille « Toutes les lignes », par familles, d'après l'index des fiches horaires. */
     fun sections(index: TimetableIndex): List<LineSection> {
         val shown = index.lines.filter { TransitStop.isDisplayedLine(it.line) }
-        fun section(title: String, keep: (TimetableLineSummary) -> Boolean) = LineSection(title, sortLines(shown.filter(keep).map { it.line }))
+        fun section(title: String, vehicle: VehicleModel, keep: (TimetableLineSummary) -> Boolean) =
+            LineSection(title, vehicle, sortLines(shown.filter(keep).map { it.line }))
         val named = setOf("metro", "funicular", "tram", "trambus", "ferry")
         return listOf(
-            section("Métro et funiculaire") { it.mode == "metro" || it.mode == "funicular" },
-            section("Tram") { it.mode == "tram" },
-            section("Trambus") { it.mode == "trambus" },
-            section("Lignes C") { it.mode !in named && isCLine(it.line) },
-            section("Bus") { it.mode !in named && !isCLine(it.line) },
-            section("Navette fluviale") { it.mode == "ferry" }
+            section("Métro et funiculaire", VehicleModel.METRO) { it.mode == "metro" || it.mode == "funicular" },
+            section("Tram", VehicleModel.TRAM) { it.mode == "tram" },
+            section("Trambus", VehicleModel.TRAMBUS) { it.mode == "trambus" },
+            section("Lignes C", VehicleModel.TROLLEYBUS) { it.mode !in named && isCLine(it.line) },
+            section("Bus", VehicleModel.BUS) { it.mode !in named && !isCLine(it.line) },
+            section("Navette fluviale", VehicleModel.NAVIGONE) { it.mode == "ferry" }
         ).filter { it.lines.isNotEmpty() }
     }
 
@@ -201,6 +206,9 @@ object LinesHub {
     data class SearchResults(val stops: List<SearchStop>, val lines: List<TimetableLineSummary>) {
         val isEmpty: Boolean get() = stops.isEmpty() && lines.isEmpty()
     }
+
+    /** Ce qu'on lit quand la recherche ne trouve rien. Les guillemets restent collés à la saisie en fin de ligne. */
+    fun nothingFound(query: String): String = "Aucune ligne ni aucun arrêt ne correspond à «\u00A0${query.trim()}\u00A0»."
 
     /**
      * « Ligne, arrêt ou terminus » : les lignes dont le nom commence par la saisie ou dont un terminus la

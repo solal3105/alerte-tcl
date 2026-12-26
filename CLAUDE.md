@@ -192,8 +192,8 @@ modèle qui passe les garde-fous et n'est pas moins bon que celui en ligne. Form
 
 Quatre onglets : Transport, Vélo'v, Autour de moi, Info (route Android `ville`, `CityView` / `CityScreen`).
 Accueil = carte immobile en fond + tuiles de verre (`CityTile`, module partagé : trois types de
-stationnement et les chantiers, textes `title`/`subtitle`, couleur `AppColors.cityTile`) avec les
-chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
+stationnement et les chantiers, textes `title`/`subtitle`, et un film de la mascotte, voir « Films de la
+mascotte ») avec les chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
 (`ParkingMapView(parkingType:)` / `TravauxMapView` ; `ParkingScreen(type)` / `TravauxScreen`) : iOS la
 pousse dans une `NavigationStack` (retour système), Android pose une capsule de retour et un
 `BackHandler`. Style verre partagé : `glassSurface` + `MapGlassButton` (iOS, `GlassStyle.swift`),
@@ -212,7 +212,8 @@ coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les 
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
-navigation retire l'écran quitté : rien ne tourne en arrière-plan.
+navigation retire l'écran quitté. Quand l'application passe en arrière-plan, la carte Transport n'anime plus rien et les
+modèles de ses miniatures rendent leur mémoire, sur les deux plateformes.
 
 Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position. Ce
 qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
@@ -241,25 +242,91 @@ de « Y aller à pied » ni de feuille « Autres stations ». Aucun itinéraire 
 pointillés, trait droit entre les stations retenues. Vues : `VelovTripViews.swift`,
 `ui/velov/VelovTripViews.kt` et `VelovMapLayers.kt`. Règles dans `DESIGN.md` (« Trajet Vélo'v »).
 
-### Écran d'intro
+### Dessins des véhicules
 
-Les nouveautés sont présentées au premier lancement et une fois après chaque mise à jour qui change
-`Intro.REVISION` (module partagé : illustration, titre, texte et exemples de chaque page, libellé du
-bouton selon l'endroit d'où l'intro a été ouverte, règle d'affichage, testés). `IntroView.swift` sur iOS,
-`IntroScreen.kt` sur Android ; la page des widgets n'existe que sur iOS, où elle rend trois widgets
-réels avec les vues de l'extension. Les captures qui illustrent les pages sont celles du site
-(`website/assets/v13-*.jpg`), copiées dans les assets des deux applications, sauf les trois pages de la
-prévision Vélo'v (révision 2) : des animations dessinées par chaque plateforme avec les vraies briques de
-la fiche et de la carte, nourries par la démonstration `VelovForecastDemo` (module partagé, testée ;
-`IntroVelovForecastViews.swift`, `IntroVelovForecastViews.kt`), règles dans `DESIGN.md`. La révision vue est
-gardée par chaque plateforme : après une mise à jour, `Intro.pages(includeWidgets, seenRevision)` ne
-rend que les pages ajoutées depuis (chaque page porte sa révision), la première tenant lieu d'annonce ;
-les pages de la prévision attendent qu'un modèle soit sur le téléphone (`forecastAvailable`, lu au
-lancement, révision enregistrée `Intro.reachedRevision`), pour qu'une version publiée avant le premier
-modèle ne présente pas une fonction absente ; l'écran reste
-consultable en entier depuis l'onglet Info (`NEVER_SEEN`). Changer les textes
-d'une version se fait dans le module partagé, jamais dans les vues, et augmenter la révision suffit
-à faire reparaître l'intro.
+Un dessin en 3D par modèle de véhicule lyonnais, le même dans toute l'interface : `VehicleModel` (module partagé,
+`VehicleModelTest`) donne celui d'un véhicule suivi en direct d'après son numéro de parc (séries des trambus 49xx, des
+trolleybus et des bus articulés, à compléter quand TCL reçoit une nouvelle série ; sinon un bus) et celui d'une ligne d'après
+l'index des fiches horaires ; `VehicleDrawing` porte l'échelle commune et les places. `VehicleType.TROLLEY`, reçu pour les
+lignes TB, désigne le trambus : les vrais trolleybus (C1, C2, C13, C14, C18) arrivent en `BUS`. Vues : `VehicleIllustration`
+et `VehicleProfile` sur les deux plateformes, règles dans `DESIGN.md` (« Dessins des véhicules »). Sur la page d'une ligne
+perturbée, le véhicule a l'air embêté (`isWorried`). Les images et les modèles sont exportés d'un atelier 3D qui n'est pas
+dans ce dépôt : ne pas les retoucher à la main.
+
+### Véhicules en 3D
+
+Le moteur est écrit dans le module partagé (`vehicle3d/`, testé), sans bibliothèque : `Model3D` lit un modèle
+(`modeles3d/<clé>.l3d`), une `Frame` porte les réglages d'une image, et `VehicleShader` donne aux deux plateformes le même
+programme de dessin, écrit une fois pour OpenGL ES 3 et Metal ; `VehicleRenderer` (Metal sur iOS, OpenGL ES sur Android) ne
+fait que peindre.
+
+Il ne tourne en direct qu'à un endroit : la fiche d'un véhicule (`LiveVehicle` ; vues `LiveVehicleView` et `VehicleStage`,
+une file à elle). Partout ailleurs, il peint une image une seule fois (`StillVehicle`, `StillPainter` sur chaque plateforme),
+que l'interface déplace ensuite : les miniatures de la carte et les véhicules de l'accueil. Ne pas ajouter de 3D en direct :
+sur l'iPhone de Solal, elle saccadait l'accueil et la page d'info (26 décembre 2026). Ce qui doit bouger est un film.
+
+### Films de la mascotte
+
+`Film` (module partagé) donne la liste de ces vidéos sur fond transparent : l'accueil, le haut de la page « À propos », les
+quatre tuiles d'« Autour de moi », la cloche de « Mes lignes » vide et les trois écrans vides (`NothingFound`, `DataOutage`).
+Chacun part d'une image fixe et y revient, avec une version de nuit quand son décor en change (`hasNight`). Le système lit la
+vidéo de son côté ; `FilmView` montre l'image fixe tant qu'elle n'est pas prête, hors de l'écran et avec « Réduire les
+animations ». Celui de la page « À propos » répond au doigt en reprenant à `answersFrom`. Dans « Autour de moi », un seul bouge
+à la fois (`CityTile.next`).
+iOS lit la transparence (`AlerteTCL/Films/<clé>.mov`, HEVC avec couche alpha, encodé par Apple). Android ne sait pas : sa
+vidéo (`res/raw/film_<clé>.mp4`, H.264) porte l'image en haut et son opacité en bas, que `FilmStage` réunit sur la carte
+graphique. Les films sortent du même atelier que les dessins ; `PicturesTest` vérifie que chaque film et chaque dessin a tous
+ses fichiers sur les deux plateformes. Règles dans `DESIGN.md` (« Mascotte »).
+
+### Miniatures de la carte
+
+Au niveau des rues (`MapStyle.ZOOM_MINIATURES`), et là seulement (demande de Solal du 24 décembre 2026), les véhicules de la
+carte Transport sont des miniatures. Ce sont des images fixes : `StillVehicle` (module partagé) règle le moteur 3D,
+`MiniatureStore` (sur chaque plateforme) peint l'image d'un modèle dans une vue la première fois qu'on la demande, puis la
+garde ; aucune 3D ne tourne sur la carte, et les modèles rendent leur mémoire peu après qu'elle a quitté les rues. Taille et
+netteté : `MapMiniature` (testé). Carte inclinée ou tournée (demande de Solal du 26 décembre 2026) : `MiniatureCamera` (testé)
+calcule la vue de chaque véhicule d'après sa place à l'écran, l'image à montrer, ce qui la redresse (`stretch` ; Android, où
+MapLibre ne déforme pas une image, n'en garde que `turn` et `scale`), sa taille et la place de son numéro ; `MiniatureOrders`
+(testé) dit laquelle peindre d'abord.
+L'iPhone les met à jour à chaque image du geste (`mapViewDidChangeVisibleRegion`), Android trente fois par seconde ; la rotation
+reste désactivée sur Android. Trajets par les rues : `StreetRoutes` (testé),
+préparés hors de l'interface pour les seules lignes à l'écran ; `AnimatedVehicle` les suit d'une position reçue à la
+suivante, jamais plus loin. Vues : `VehicleAnnotationView` (`MapAnnotations.swift`, le `VehicleLook` d'un véhicule) et
+`VehicleMiniatures.kt`, qui ajoute aux véhicules de la carte ce que lisent les couches MapLibre. Règles dans `DESIGN.md`
+(« Sur la carte »).
+
+### Accueil
+
+Refait le 24 décembre 2026. Un nouveau venu choisit ses lignes et dit s'il donne sa position ; qui avait déjà l'application
+voit une seule page après une mise à jour qui change `Intro.REVISION`. Tout ce qui s'écrit est dans `Intro` (`IntroStep`),
+tout ce qui avance dans `IntroProgress` et `WelcomeCast`, tout ce qui bouge dans `WelcomeStage`, `WelcomeMove`,
+`WelcomePicture` et `IconBackdrop` (module partagé, testés) ; les vues (`IntroView.swift`, `IntroScene.swift`,
+`IntroPictures.swift`, `IntroCard.swift`, `ui/intro/`) ne font que dessiner, règles dans `DESIGN.md` (« Accueil »). Aucune 3D
+n'y tourne : le tram de l'icône est un film (`Film.WELCOME`), les autres véhicules ont trois visages peints d'avance
+(`WelcomeFace`), et le système déplace ces images (Core Animation sur iOS, des couches sur Android). Chaque plateforme dit à
+quelle hauteur sa carte met notre position (`mapCenter`) : le repère (`WelcomePin`) s'y enfonce et la carte s'ouvre là. Un
+téléphone qui a déjà répondu à la question de la position ne voit pas cet écran. Pour annoncer une nouvelle version : changer
+le texte de `IntroStep.NEWS` et augmenter la révision. Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les
+notifications ne sont demandées qu'à ce moment-là et sur la cloche d'une ligne, la position sur son écran et sur le bouton de
+recentrage. La carte et la prévision Vélo'v (un modèle de plusieurs Mo) se chargent sous le dernier écran (`onLastStep`),
+jamais avant : elles ralentiraient la scène. Seule la liste des lignes est demandée dès l'ouverture, pour être là quand on y
+arrive.
+
+### Page « À propos »
+
+L'onglet Info, refait le 25 décembre 2026 sur une maquette approuvée par Solal. Tout ce qui s'y écrit et s'y ouvre est dans
+`About` (module partagé, testé), qui sait que quelques réponses et quelques crédits changent d'un téléphone à l'autre
+(`Phone`). Ce qui se dessine y est aussi : `AboutOpening` (la place du tram, un film, `Film.ABOUT`, et du décor de l'icône) et
+une classe par affiche, `NetworkPoster`, `CityPoster` et `NightPoster`, dans un cadre commun, `PosterFrame`. Les vues
+(`AboutView.swift`, `AboutOpeningView.swift`, `ProjectPosters.swift`, `ui/about/`) ne font que peindre, règles dans
+`DESIGN.md` (« Page « À propos » »). Les images et les deux polices des affiches sont dans `apropos/`, à la racine, que les
+deux applications embarquent tel quel (`AboutImage`). La photo de Solal (`portrait.webp`) est de Marie Allenou, pour
+Rue89Lyon, qui a donné son accord : leur nom reste dans `About.credits`. Une autre photo (plus haute que large, le visage en
+haut) demande de changer ce crédit.
+
+Le mouvement d'une affiche est connu d'avance : sur iPhone, `MovingDrawing` le confie en une fois à Core Animation ; sur
+Android, l'instant n'est lu qu'au moment de dessiner. Ne pas revenir à une vue recalculée à chaque image : la page défilait
+par à-coups tant qu'une affiche s'animait (30 à 50 images par seconde au lieu de 60 ; retour de Solal du 26 décembre 2026).
 
 ### Fiches horaires théoriques (GTFS)
 
@@ -326,18 +393,19 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
   leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
-  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous, aucun
-  indicateur de délai sur la carte (décision du 20 septembre 2026, le délai reste dans la fiche) ; état du
-  trafic dans la capsule « Lignes et horaires » (voir plus haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
+  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous ; dans
+  les rues, sa miniature (voir « Miniatures de la carte ») ; aucun indicateur de délai sur la carte (décision du
+  20 septembre 2026, le délai reste dans la fiche) ; état du trafic dans la capsule « Lignes et horaires » (voir plus
+  haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
   satellite dans les filtres sur Transport, pas de capsule « LIVE ». Lignes scolaires JD exclues des
   arrêts et des passages (`TransitStop.isDisplayedLine`).
 - Les composants communs sont décrits dans `DESIGN.md` : badge de ligne (`LineBadge`), en-tête de
   feuille (`SheetHeader`), états chargement / vide / erreur, textes des alertes.
 - Crédits du fond de carte : les cartes Android masquent le bouton d'attribution de MapLibre (choix de
   Solal du 12 octobre 2026, pour ne pas charger la carte). La licence d'OpenStreetMap exige pourtant de
-  les citer : c'est la section « Fond de carte » de l'onglet Info qui le fait (OpenStreetMap avec lien
+  les citer : c'est le bas de la page « À propos » qui le fait (`About.credits` : OpenStreetMap avec lien
   vers sa page de copyright, OpenMapTiles via OpenFreeMap, Esri pour la vue satellite ; Plans d'Apple
-  sur iOS). Ne pas la retirer, et y ajouter toute nouvelle source de carte.
+  sur iOS). Ne pas les retirer, et y ajouter toute nouvelle source de carte.
 
 ### Widgets iOS
 

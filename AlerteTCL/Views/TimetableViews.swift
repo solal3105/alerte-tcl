@@ -910,9 +910,7 @@ struct LineStopsView: View {
                     .buttonStyle(.plain)
                 }
                 if indexes.isEmpty {
-                    Text("Aucun arrêt ne correspond à cette recherche.")
-                        .foregroundStyle(.secondary)
-                        .padding(20)
+                    NothingFound(text: "Aucun arrêt ne correspond à cette recherche.")
                 }
             }
             .padding(.bottom, 24)

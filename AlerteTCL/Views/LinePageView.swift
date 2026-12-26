@@ -26,21 +26,24 @@ struct LinePage: View {
         )
         let ongoing = viewModel.alerts(matching: lineAlerts.ongoing)
         let upcoming = viewModel.alerts(matching: lineAlerts.upcoming)
+        let current = blocks.firstIndex { $0.phase == .now }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header(state: state, transportLine: transportLine)
-                if !blocks.contains(where: { $0.phase == .now }) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        LineStatusTitle(sign: state.sign, title: state.status)
-                        Text(LinesHub.shared.calmText(state: state))
-                            .font(.body)
-                            .foregroundStyle(state.sign == nil || state.sign == .later ? Color.secondary : Color.primary)
-                            .fixedSize(horizontal: false, vertical: true)
+                if current == nil {
+                    LineNews(line: line, isDisrupted: !state.runsNormally) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            LineStatusTitle(sign: state.sign, title: state.status)
+                            Text(LinesHub.shared.calmText(state: state))
+                                .font(.body)
+                                .foregroundStyle(state.runsNormally ? Color.secondary : Color.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .linesCard()
                 }
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    CutLineBlockView(block: block, onShowOnMap: showOnMapAction(block, now: now))
+                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                    CutLineBlockView(block: block, hasVehicle: index == current, onShowOnMap: showOnMapAction(block, now: now))
                         .padding(.horizontal, 16)
                 }
                 ForEach(ongoing) { alert in
@@ -127,6 +130,7 @@ struct LinePage: View {
         } else {
             Button {
                 withAnimation { viewModel.follow(line: line) }
+                Task { await NotificationService.shared.requestPermission() }
             } label: {
                 followLabel(title: "Suivre", icon: "bell")
             }
@@ -179,6 +183,21 @@ struct LinePage: View {
 }
 
 // MARK: - Briques
+
+/// Ce qui se passe sur une ligne et, à côté, son véhicule : content quand elle circule, embêté quand elle est perturbée.
+struct LineNews<Words: View>: View {
+    let line: String
+    let isDisrupted: Bool
+    @ViewBuilder let text: Words
+
+    var body: some View {
+        PictureAndText(isPictureLast: true) {
+            VehicleIllustration(model: VehicleModel.companion.ofLine(line: line), place: .linePage, isWorried: isDisrupted)
+        } text: {
+            text
+        }
+    }
+}
 
 /// Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur.
 struct LineStatusTitle: View {

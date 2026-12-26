@@ -6,36 +6,40 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.PedalBike
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
@@ -45,11 +49,10 @@ import androidx.navigation.compose.rememberNavController
 import com.alertetcl.android.data.FavoritesStore
 import com.alertetcl.android.ui.about.AboutScreen
 import com.alertetcl.android.ui.live.LiveMapScreen
-import com.alertetcl.android.ui.onboarding.LocationPermissionView
-import com.alertetcl.android.ui.onboarding.NotificationPermissionView
 import com.alertetcl.android.ui.city.CityScreen
 import com.alertetcl.android.ui.components.NewBadge
-import com.alertetcl.android.ui.intro.IntroDialog
+import com.alertetcl.android.ui.intro.IntroOverlay
+import com.alertetcl.android.ui.map.hasLocationPermission
 import com.alertetcl.android.ui.velov.VelovScreen
 import com.alertetcl.shared.models.Intro
 import com.alertetcl.shared.models.NewBadges
@@ -66,51 +69,42 @@ private val tabs = listOf(
     TabItem("about",    "Info",      Icons.Filled.Info),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** @param onReady appelé dès qu'il y a quelque chose à l'écran. */
 @Composable
-fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null) {
+fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null, onReady: () -> Unit) {
     val context = LocalContext.current
     val store = remember { FavoritesStore(context) }
     val scope = rememberCoroutineScope()
-    val onboardingDone by store.onboardingDone.collectAsState(initial = null)
-    val introSeenRevision by store.introSeenRevision.collectAsState(initial = null)
+    // Rien à l'écran tant que l'on ne sait pas si l'accueil a été vu
+    val seenRevision = store.introSeenRevision.collectAsState(initial = null).value ?: return
+    SideEffect(onReady)
+    var isIntroOver by rememberSaveable { mutableStateOf(false) }
+    val introSteps = remember(seenRevision, isIntroOver) {
+        if (isIntroOver) emptyList() else Intro.steps(seenRevision, asksPosition = !hasLocationPermission(context))
+    }
+    var isAppReady by rememberSaveable { mutableStateOf(introSteps.isEmpty()) }
 
-    // Null = still loading from DataStore — don't show anything yet to avoid flash
-    val seenRevision = introSeenRevision ?: return
-    if (onboardingDone == null) return
-
-    // Pastille « Nouveau » de la prévision Vélo'v, sur l'onglet Vélo'v : le modèle se charge dès le
-    // lancement, et sa disponibilité est relue à chaque retour au premier plan.
-    val velovForecastOpened by store.velovForecastBadgeOpened.collectAsState(initial = true)
-    var velovForecastAvailable by remember { mutableStateOf(false) }
-    var velovForecastCheckedAtMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { VelovForecastService.shared.warmUp() }
-    LifecycleResumeEffect(Unit) {
-        val check = scope.launch {
-            val now = System.currentTimeMillis()
-            velovForecastAvailable = isVelovForecastAvailable(now)
-            velovForecastCheckedAtMs = now
+    Box {
+        // Chargée à la fin de l'accueil, pour être prête quand il la découvre
+        if (isAppReady) Box(if (introSteps.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}) {
+            Tabs(initialRoute, openLine.takeIf { introSteps.isEmpty() }, store)
         }
-        onPauseOrDispose { check.cancel() }
+        if (introSteps.isNotEmpty()) IntroOverlay(
+            introSteps, onLastStep = { isAppReady = true },
+            onFinish = {
+                isIntroOver = true
+                scope.launch { store.setIntroSeen(Intro.REVISION) }
+            }
+        )
     }
-    val velovForecastNew = NewBadges.showsVelovForecast(velovForecastOpened, velovForecastAvailable, velovForecastCheckedAtMs)
+}
 
-    // L'intro passe avant les autorisations : elle dit à quoi servent la position et les alertes. Elle
-    // attend la première lecture de la prévision Vélo'v, dont les pages ne paraissent qu'avec un modèle.
-    var showIntro by remember { mutableStateOf(false) }
-    var introForecast by remember { mutableStateOf(false) }
-    var showLocationSheet by remember { mutableStateOf(false) }
-    var showNotifSheet by remember { mutableStateOf(false) }
-    val forecastChecked = velovForecastCheckedAtMs > 0
-    LaunchedEffect(forecastChecked) {
-        if (!forecastChecked) return@LaunchedEffect
-        introForecast = velovForecastAvailable
-        if (Intro.shouldShow(seenRevision, introForecast)) showIntro = true
-        else if (onboardingDone == false) showLocationSheet = true
-    }
-
+/** Les quatre onglets et leur barre. */
+@Composable
+private fun Tabs(initialRoute: String?, openLine: String?, store: FavoritesStore) {
     val nav = rememberNavController()
     val backStackEntry = nav.currentBackStackEntryAsState().value
+    val velovForecastNew = showsVelovForecastBadge(store)
     val currentRoute = backStackEntry?.destination?.route
 
     // Deep-link: switch tab on incoming route. En démo, « velov… » ouvre l'onglet Vélo'v, « ville » celui d'« Autour de moi ».
@@ -164,13 +158,13 @@ fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null) {
                                     Icon(tab.icon, contentDescription = tab.label)
                                 }
                             },
-                            label = { Text(tab.label) }
+                            label = { TabLabel(tab.label) }
                         )
                     }
                 }
             }
         }
-    ) { _ ->
+    ) { bars ->
         NavHost(
             navController = nav,
             startDestination = "live",
@@ -179,45 +173,43 @@ fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null) {
             composable("live")    { LiveMapScreen(openLine) }
             composable("velov")   { VelovScreen() }
             composable("ville")   { CityScreen() }
-            composable("about")   { AboutScreen(velovForecastAvailable) }
+            composable("about")   { AboutScreen(tabBar = bars.calculateBottomPadding()) }
         }
     }
+}
 
-    if (showIntro) {
-        IntroDialog(atLaunch = true, seenRevision = seenRevision, forecastAvailable = introForecast, onFinish = {
-            scope.launch { store.setIntroSeen(maxOf(seenRevision, Intro.reachedRevision(introForecast))) }
-            showIntro = false
-            if (onboardingDone == false) showLocationSheet = true
-        })
+/**
+ * Le nom d'un onglet, dans son quart de barre : les lettres un peu resserrées laissent « Autour de moi » sur une ligne, et le
+ * texte grossit au plus de 30 %. Au-delà, « Transport » serait coupé en deux sur un écran étroit.
+ */
+@Composable
+private fun TabLabel(name: String) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+        Text(name, letterSpacing = 0.sp, textAlign = TextAlign.Center)
     }
+}
 
-    if (showLocationSheet) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                showLocationSheet = false
-                showNotifSheet = true
-                scope.launch { store.setOnboardingDone() }
-            },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) {
-            LocationPermissionView(onDismiss = {
-                showLocationSheet = false
-                showNotifSheet = true
-                scope.launch { store.setOnboardingDone() }
-            })
+/**
+ * La pastille « Nouveau » de la prévision Vélo'v, sur l'onglet Vélo'v : le modèle, qui pèse plusieurs Mo, se charge avec les
+ * onglets, et sa disponibilité est relue à chaque retour au premier plan.
+ */
+@Composable
+private fun showsVelovForecastBadge(store: FavoritesStore): Boolean {
+    val scope = rememberCoroutineScope()
+    val isOpened by store.velovForecastBadgeOpened.collectAsState(initial = true)
+    var isAvailable by remember { mutableStateOf(false) }
+    var checkedAtMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { VelovForecastService.shared.warmUp() }
+    LifecycleResumeEffect(Unit) {
+        val check = scope.launch {
+            val now = System.currentTimeMillis()
+            isAvailable = isVelovForecastAvailable(now)
+            checkedAtMs = now
         }
+        onPauseOrDispose { check.cancel() }
     }
-
-    if (showNotifSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showNotifSheet = false },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) {
-            NotificationPermissionView(onDismiss = { showNotifSheet = false })
-        }
-    }
+    return NewBadges.showsVelovForecast(isOpened, isAvailable, checkedAtMs)
 }
 
 /** Vrai s'il y a une prévision Vélo'v à montrer à [nowMs] ; faux si le modèle enregistré ne peut pas être lu. */

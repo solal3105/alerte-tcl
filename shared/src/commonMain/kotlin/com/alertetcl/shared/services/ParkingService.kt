@@ -17,6 +17,7 @@ import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.SpatialTileCache
 import com.alertetcl.shared.util.TileCacheConfig
 import com.alertetcl.shared.util.parseIsoEpoch
+import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -26,9 +27,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
 
-class ParkingService {
+class ParkingService internal constructor(private val client: HttpClient) {
     private val baseURL = "https://data.grandlyon.com/geoserver/ogc/features/v1/collections"
-    private val client = HttpClientProvider.client
 
     private val mutex = Mutex()
     private val simpleCache = mutableMapOf<ParkingType, Pair<List<Parking>, Long>>()
@@ -185,6 +185,6 @@ class ParkingService {
         /** Limite de features par page côté GeoServer. */
         private const val PAGE_LIMIT = 1000
 
-        val shared = ParkingService()
+        val shared = ParkingService(HttpClientProvider.client)
     }
 }

@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.FilterList
@@ -54,12 +51,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,9 +73,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.models.Travaux
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.map.MapCircleFab
+import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.rememberLocateUser
@@ -223,29 +220,8 @@ fun TravauxScreen(header: @Composable () -> Unit) {
                 }
             }
         }
-        // Error overlay
-        if (errorMsg != null && travaux.isEmpty() && !isLoading) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                shadowElevation = 8.dp,
-                modifier = Modifier.align(Alignment.Center).padding(24.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(Icons.Filled.CloudOff, null, tint = Tokens.warning, modifier = Modifier.size(40.dp))
-                    Text("Données temporairement indisponibles", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        errorMsg ?: "Erreur",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    TextButton(onClick = { vm.refresh(force = true) }) { Text("Réessayer") }
-                }
-            }
+        errorMsg?.takeIf { travaux.isEmpty() && !isLoading }?.let { error ->
+            MapDataErrorCard(error, onRetry = { vm.refresh(force = true) }, modifier = Modifier.align(Alignment.Center))
         }
 
         // Bottom-right FABs (3) — parité iOS
@@ -349,11 +325,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showFilterSheet = false },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) {
+        BottomSheet(onDismiss = { showFilterSheet = false }) {
             TravauxFiltersSheet(
                 searchText = searchText,
                 onSearchChange = { searchText = it },
@@ -374,11 +346,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     }
 
     selected?.let { t ->
-        ModalBottomSheet(
-            onDismissRequest = { selected = null },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) { TravauxDetailSheet(t) }
+        BottomSheet(onDismiss = { selected = null }) { TravauxDetailSheet(t) }
     }
 }
 

@@ -4,13 +4,14 @@ import com.alertetcl.shared.geo.LatLng
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class VehicleType(val displayName: String, val iconKey: String, val sortOrder: Int) {
-    METRO("Métro", "metro", 0),
-    FUNICULAR("Funiculaire", "funicular", 1),
-    TRAM("Tramway", "tram", 2),
-    TROLLEY("Trolleybus", "trolley", 3),
-    NAVIGONE("Navigo'ne", "navigone", 4),
-    BUS("Bus", "bus", 5);
+enum class VehicleType(val iconKey: String, val sortOrder: Int) {
+    METRO("metro", 0),
+    FUNICULAR("funicular", 1),
+    TRAM("tram", 2),
+    /** Les trambus TB11 et TB12 ; les autres trolleybus roulent sur des lignes C, de type [BUS]. */
+    TROLLEY("trolley", 3),
+    NAVIGONE("navigone", 4),
+    BUS("bus", 5);
 }
 
 @Serializable
@@ -52,6 +53,9 @@ data class Vehicle(
 
     /** Numéro de parc extrait du VehicleRef SIRI (ex. "ActIV:Vehicle:Bus:1512:LOC" → "1512"). */
     val fleetNumber: String? get() = id.split(":").getOrNull(3)?.takeIf { it.isNotEmpty() }
+
+    /** La destination telle qu'on l'affiche ; nulle quand TCL n'envoie qu'un identifiant technique. */
+    val readableDestination: String? get() = destination.trim().takeIf { it.isNotEmpty() && ':' !in it && it.length < 60 }
 
     /** Ponctualité en une phrase (« 2 min de retard », « À l'heure »), cf. [VehicleTexts]. */
     val delayText: String get() = VehicleTexts.punctuality(delay)

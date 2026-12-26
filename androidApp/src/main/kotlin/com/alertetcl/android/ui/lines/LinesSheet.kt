@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,9 +60,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alertetcl.android.ui.components.BottomSheet
+import com.alertetcl.android.ui.components.NothingFound
+import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.components.VehicleIllustration
+import com.alertetcl.android.ui.film.FilmView
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.Film
+import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
@@ -120,7 +125,7 @@ fun LinesSheet(
     val back: () -> Unit = { stack.removeAt(stack.lastIndex) }
     val page = stack.last()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, contentWindowInsets = { WindowInsets.systemBars }) {
+    BottomSheet(onDismiss = onDismiss, state = sheetState) {
         BackHandler(enabled = stack.size > 1, onBack = back)
         SheetHeader(
             title = when (page) {
@@ -178,7 +183,7 @@ private fun LinesHubPage(
     val index = rememberTimetableIndex()
     val signs = remember(file, alerts, nowEpoch) { LinesHub.signs(file, alerts, nowEpoch) }
     val sections = remember(index) { index?.let { LinesHub.sections(it) }.orEmpty() }
-    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -202,10 +207,14 @@ private fun LinesHubPage(
             } else {
                 LinesSectionTitle("Toutes les lignes", Modifier.padding(top = 14.dp))
                 sections.forEach { section ->
-                    Text(
-                        section.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        VehicleIllustration(section.vehicle, VehicleDrawing.Place.LINE_FAMILY)
+                        Text(section.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -246,10 +255,13 @@ private fun MyLines(
     }
     if (followed.isEmpty()) {
         LinesCard {
-            Text(
-                "Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)
-            )
+            // La mascotte montre à quoi sert la cloche
+            PictureAndText(Modifier.padding(16.dp), picture = { FilmView(Film.BELL) }) {
+                Text(
+                    "Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.",
+                    fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         return
     }
@@ -328,12 +340,7 @@ private fun LinesSearchResults(
     onStop: (String) -> Unit,
     onOpen: (LinesPage) -> Unit
 ) {
-    if (results.isEmpty) {
-        Text(
-            "Aucune ligne ni aucun arrêt ne correspond à « ${query.trim()} ».",
-            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)
-        )
-    }
+    if (results.isEmpty) NothingFound(LinesHub.nothingFound(query))
     if (results.stops.isNotEmpty()) {
         LinesSectionTitle("Arrêts")
         LinesGroup(results.stops) { stop ->

@@ -11,13 +11,15 @@ import Shared
 ///   ages          véhicules aux fraîcheurs variées (vert / orange, le troisième a quitté la carte)
 ///   fiche         fiche véhicule ouverte, position fraîche
 ///   fiche-vieille fiche véhicule ouverte, position obsolète (véhicule parti de la carte)
+///   fiche-<modèle> la même pour un modèle précis (`VehicleModel.key` : fiche-trambus, fiche-navigone…)
+///   bandeau, bandeau-<modèle>  le bandeau d'un véhicule touché, sans sa fiche
 ///   vide          flux véhicules vide → capsule "TCL ne transmet aucune position"
 ///   erreur401     la source refuse l'accès → capsule erreur + feuille détaillée
 ///   fige          1er fetch OK puis pannes → capsule "Dernières données reçues il y a X"
 ///   arret         fiche arrêt avec passages estimés (pastille verte) et théoriques
 ///   bus-arret     carte filtrée sur les bus de la première ligne de l'arrêt de démo
 ///   horaires      feuille « Lignes et horaires »
-///   horaires-ligne  page de la ligne C12 (ses deux sens)
+///   horaires-ligne  page de la ligne C12 (ses deux sens), ou d'une autre avec `-ligne <nom>`
 ///   horaires-arrets liste des arrêts du premier sens de cette ligne
 ///   horaires-arret  fiche arrêt puis fiche horaire de sa première ligne
 ///   horaires-course détail de la prochaine course depuis cette fiche horaire
@@ -33,27 +35,28 @@ import Shared
 ///   velov-station fiche d'une station Vélo'v
 enum DemoShowcase {
     static let current: String? = {
-        let args = ProcessInfo.processInfo.arguments
-        guard let i = args.firstIndex(of: "-demo"), i + 1 < args.count else { return nil }
+        let demo = argument("-demo")
         // Le module partagé simule aussi ses données (stations Vélo'v) dans le même cas.
-        Shared.DemoShowcase.shared.current = args[i + 1]
-        return args[i + 1]
+        if let demo { Shared.DemoShowcase.shared.current = demo }
+        return demo
     }()
+
+    private static func argument(_ name: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
 
     static var isActive: Bool { current != nil }
 
     /// `-ouvrir-arret <id>` : ouvre la fiche de cet arrêt avec les vraies données dès que les arrêts sont chargés.
-    static let stopToOpen: Int? = {
-        let args = ProcessInfo.processInfo.arguments
-        guard let i = args.firstIndex(of: "-ouvrir-arret"), i + 1 < args.count else { return nil }
-        return Int(args[i + 1])
-    }()
+    static let stopToOpen: Int? = argument("-ouvrir-arret").flatMap(Int.init)
 
     /// Délai avant d'enchaîner un écran sur un autre : la transition précédente doit être terminée.
     static let pushDelayNanoseconds: UInt64 = 900_000_000
 
-    /// La ligne de la scène démo (module partagé).
-    static let line = Shared.DemoShowcase.shared.LINE
+    /// La ligne de la scène démo (module partagé), ou celle demandée par `-ligne <nom>`.
+    static let line = argument("-ligne") ?? Shared.DemoShowcase.shared.LINE
 
     /// Place Bellecour — centre de la scène démo.
     static let center = CLLocationCoordinate2D(latitude: 45.7578, longitude: 4.8320)
@@ -82,53 +85,29 @@ enum DemoShowcase {
         Shared.DemoShowcase.shared.subscriptions()
     }
 
-    /// Véhicules factices : un frais (vert), un vieillissant (orange),
-    /// un obsolète (parti de la carte, sa fiche le signale), un tram frais.
+    /// Véhicules factices, les mêmes que côté Kotlin (`DemoShowcase.vehicles`).
     static func vehicles() -> [Vehicle] {
-        let now = Date()
-        func make(_ fleet: String, _ line: String, _ type: VehicleType,
-                  _ dLat: Double, _ dLon: Double, ageSeconds: TimeInterval,
-                  bearing: Double, destination: String) -> Vehicle {
-            Vehicle(
-                id: "ActIV:Vehicle:Bus:\(fleet):LOC",
-                latitude: center.latitude + dLat,
-                longitude: center.longitude + dLon,
-                bearing: bearing,
-                lineRef: "ActIV:Line::\(line):SYTRAL",
-                lineName: line,
-                vehicleType: type,
-                destination: destination,
-                direction: "",
-                delay: 120,
-                status: nil,
-                recordedAt: now.addingTimeInterval(-ageSeconds),
-                validUntil: now.addingTimeInterval(60 - ageSeconds),
-                lastStop: StopInfo(
-                    id: "ActIV:StopArea:SP:11518:SYTRAL",
-                    stopRef: "ActIV:StopArea:SP:11518:SYTRAL",
-                    stopName: "Bellecour A. Poncet",
-                    aimedArrivalTime: now.addingTimeInterval(-60),
-                    aimedDepartureTime: now.addingTimeInterval(-40),
-                    order: 4
-                )
-            )
-        }
-        return [
-            make("2101", "C12", .bus,     0.0006,  0.0008, ageSeconds: 12,  bearing: 45,  destination: "Hôpital Feyzin Vénissieux"),
-            make("2102", "C25", .bus,    -0.0007,  0.0010, ageSeconds: 75,  bearing: 190, destination: "Saint-Genis 2"),
-            make("2103", "27",  .bus,     0.0009, -0.0009, ageSeconds: 200, bearing: 300, destination: "Gare Saint-Paul"),
-            make("881",  "T1",  .tram,   -0.0004, -0.0012, ageSeconds: 20,  bearing: 10,  destination: "IUT Feyssine"),
-        ]
+        Shared.DemoShowcase.shared.vehicles().map(vehicle(from:))
     }
 
-    /// Le véhicule à ouvrir dans la fiche selon le cas ("fiche" ou "fiche-vieille").
-    static func vehicleForSheet() -> Vehicle? {
-        let all = vehicles()
-        switch current {
-        case "fiche":         return all[0]
-        case "fiche-vieille": return all[2]
-        default:              return nil
-        }
+    /// Le véhicule touché selon le cas (« fiche », « bandeau-trambus »…).
+    static func touchedVehicle() -> Vehicle? {
+        Shared.DemoShowcase.shared.touchedVehicle(demoCase: current).map(vehicle(from:))
+    }
+
+    private static func vehicle(from v: Shared.Vehicle) -> Vehicle {
+        func date(_ epoch: KotlinLong?) -> Date? { epoch.map { Date(timeIntervalSince1970: TimeInterval($0.int64Value)) } }
+        return Vehicle(
+            id: v.id, latitude: v.latitude, longitude: v.longitude, bearing: v.bearing, lineRef: v.lineRef, lineName: v.lineName,
+            vehicleType: VehicleType.allCases.first { $0.shared == v.vehicleType } ?? .bus,
+            destination: v.destination, direction: v.direction, delay: Int(v.delay), status: v.status,
+            recordedAt: date(v.recordedAtEpoch), validUntil: date(v.validUntilEpoch),
+            lastStop: v.lastStop.map { stop in
+                StopInfo(id: stop.id, stopRef: stop.stopRef, stopName: stop.stopName,
+                         aimedArrivalTime: date(stop.aimedArrivalTimeEpoch), aimedDepartureTime: date(stop.aimedDepartureTimeEpoch),
+                         order: stop.order?.intValue)
+            }
+        )
     }
 
     /// Passages factices : deux estimés en temps réel (E) et deux théoriques (T).
@@ -150,7 +129,7 @@ enum DemoShowcase {
         let stop = mergedStop()
         let passage = passages(stopId: stop.stops[0].id)[0]
         return StopLineFocus(line: passage.ligne, direction: "A", destination: passage.direction,
-                             stopName: stop.nom, latitude: stop.coordinate.latitude, longitude: stop.coordinate.longitude, vehicleId: nil)
+                             stopName: stop.nom, latitude: stop.coordinate.latitude, longitude: stop.coordinate.longitude, vehicleId: nil, vehicleModel: nil)
     }
 
     /// Arrêt fusionné factice pointant sur un vrai id d'arrêt (11518, Bellecour A. Poncet),
