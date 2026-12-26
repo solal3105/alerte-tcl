@@ -23,10 +23,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNotSame
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Les marqueurs de la carte quand le curseur d'heure a quitté « Maintenant », et leur calcul d'avance. */
@@ -153,8 +152,8 @@ class VelovForecastMarkersTest {
         advanceUntilIdle()
         assertEquals((1..96).toSet(), memo.readySteps())
         val first = memo.at(stations, MONDAY_EVENING, 12, VelovFilter.ALL)
-        assertSame(first, memo.at(stations, MONDAY_EVENING, 12, VelovFilter.ALL), "une échéance prête revient telle quelle")
-        assertSame(first, memo.at(stations.toList(), MONDAY_EVENING, 12, VelovFilter.ALL), "même relevé relu dans une autre liste")
+        assertEquals(first, memo.at(stations.toList(), MONDAY_EVENING, 12, VelovFilter.ALL), "même relevé relu dans une autre liste")
+        assertEquals(96, memo.readySteps().size, "rien n'a été recommencé")
     }
 
     @Test
@@ -162,10 +161,8 @@ class VelovForecastMarkersTest {
         val memo = memo()
         memo.prepare(stations, MONDAY_EVENING, VelovFilter.ELECTRIC)
         advanceUntilIdle()
-        val before = memo.at(stations, MONDAY_EVENING, 30, VelovFilter.ELECTRIC)
         memo.prepare(stations.toList(), MONDAY_EVENING, VelovFilter.ELECTRIC)
-        advanceUntilIdle()
-        assertSame(before, memo.at(stations, MONDAY_EVENING, 30, VelovFilter.ELECTRIC))
+        assertEquals(96, memo.readySteps().size)
     }
 
     @Test
@@ -202,21 +199,23 @@ class VelovForecastMarkersTest {
         assertEquals(listOf("5–10", "0–3"), before?.map { it.label })
         assertEquals(listOf("0–5", "0–3"), after?.map { it.label }, "le nouvel état de la station est pris en compte")
         assertEquals(refreshed[0], after?.first()?.station)
-        assertNotSame(before, memo.at(stations, MONDAY_EVENING, 12, VelovFilter.ALL), "l'ancien relevé n'est plus gardé")
+        assertEquals(before, memo.at(stations, MONDAY_EVENING, 12, VelovFilter.ALL))
+        assertTrue(memo.readySteps().size < 96, "l'ancien relevé n'était plus gardé")
     }
 
     @Test
     fun anotherOriginOrAnotherFilterStartsAgainToo() = runTest {
         val memo = memo()
-        val first = memo.at(stations, MONDAY_EVENING, 48, VelovFilter.STANDS)
-        val later = memo.at(stations, MONDAY_EVENING + 900_000L, 48, VelovFilter.STANDS)
-        assertEquals(first, later)
-        assertNotSame(first, later)
-        assertNotSame(later, memo.at(stations, MONDAY_EVENING, 48, VelovFilter.STANDS), "retour à la première heure : recalculé")
-
-        val bikes = memo.at(stations, MONDAY_EVENING, 48, VelovFilter.ALL)
-        assertSame(bikes, memo.at(stations, MONDAY_EVENING, 48, VelovFilter.ALL))
-        memo.at(stations, MONDAY_EVENING, 48, VelovFilter.ELECTRIC)
-        assertNotSame(bikes, memo.at(stations, MONDAY_EVENING, 48, VelovFilter.ALL), "un seul filtre gardé à la fois")
+        suspend fun startsAgain(originEpochMs: Long, filter: VelovFilter): Boolean {
+            advanceUntilIdle()
+            assertNotNull(memo.at(stations, originEpochMs, 48, filter))
+            return memo.readySteps().size < 96
+        }
+        assertTrue(startsAgain(MONDAY_EVENING, VelovFilter.STANDS), "première demande")
+        assertFalse(startsAgain(MONDAY_EVENING, VelovFilter.STANDS))
+        assertTrue(startsAgain(MONDAY_EVENING + 900_000L, VelovFilter.STANDS))
+        assertTrue(startsAgain(MONDAY_EVENING, VelovFilter.STANDS), "retour à la première heure : recalculé")
+        assertTrue(startsAgain(MONDAY_EVENING, VelovFilter.ALL))
+        assertTrue(startsAgain(MONDAY_EVENING, VelovFilter.STANDS), "un seul filtre gardé à la fois")
     }
 }

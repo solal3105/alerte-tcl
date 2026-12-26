@@ -4,8 +4,6 @@ import com.alertetcl.shared.util.LYON_TIME
 import kotlinx.datetime.Instant
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toLocalDateTime
-import kotlin.math.abs
-import kotlin.math.exp
 
 /**
  * Prévision Vélo'v calculée sur l'appareil à partir du modèle publié par le robot hebdomadaire.
@@ -52,7 +50,6 @@ internal class VelovForecastModel @Throws(IllegalArgumentException::class) const
         require(deciles.containsAll(VelovForecastOutlook.SHOWN_LEVELS) && deciles == deciles.sorted() && deciles == deciles.asReversed().map { 100 - it }) {
             "Déciles $deciles inutilisables"
         }
-        require(bundle.forests.values.all { forest -> forest.trees.all { it.isWellFormed(featureSlots.size) } }) { "Arbre illisible" }
     }
 
     /** Vrai si la station faisait partie de celles sur lesquelles le modèle a été entraîné. */
@@ -122,7 +119,7 @@ internal class VelovForecastModel @Throws(IllegalArgumentException::class) const
 
     /** Les modèles d'une sorte de vélos : un par décile (écart au nombre présent) et la probabilité d'en trouver au moins un. */
     private inner class Kind(bundle: VelovForecastBundle, private val filter: VelovFilter) {
-        private val decileForests: List<VelovForecastForest> = bundle.deciles.map { bundle.forest("${filter.kind}_q$it") }
+        private val decileForests: List<FlatForest> = bundle.deciles.map { bundle.forest("${filter.kind}_q$it") }
         private val anyForest = bundle.forest("${filter.kind}_p1")
 
         /**
@@ -250,13 +247,6 @@ internal class VelovForecastModel @Throws(IllegalArgumentException::class) const
         /** Case toujours manquante, après celles de [Feature]. */
         val UNKNOWN_SLOT = Feature.entries.size
 
-        // decision_type de LightGBM
-        const val CATEGORICAL_BIT = 1
-        const val DEFAULT_LEFT_BIT = 2
-        const val MISSING_ZERO = 1
-        const val MISSING_NAN = 2
-        const val ZERO_THRESHOLD = 1e-35
-
         /** Nom que le robot donne à ce que compte un filtre, dans les modèles (`elec_q50`, `bornes_p1`) et dans son contrôle. */
         val VelovFilter.kind: String get() = when (this) {
             VelovFilter.ALL -> "velos"
@@ -265,8 +255,8 @@ internal class VelovForecastModel @Throws(IllegalArgumentException::class) const
             VelovFilter.STANDS -> "bornes"
         }
 
-        fun VelovForecastBundle.forest(name: String): VelovForecastForest =
-            requireNotNull(forests[name]) { "Modèle $name absent" }
+        fun VelovForecastBundle.forest(name: String): FlatForest =
+            FlatForest(requireNotNull(forests[name]) { "Modèle $name absent" }, variables.size)
 
         /** Rang, dans le tableau d'une station, des [HABIT_SIZE] habitudes d'un type de jour à une heure. */
         fun habitOffset(dayType: Int, hour: Int): Int = (dayType * HOURS_PER_DAY + hour) * HABIT_SIZE
@@ -284,45 +274,6 @@ internal class VelovForecastModel @Throws(IllegalArgumentException::class) const
                     for (rank in 0 until minOf(HABIT_SIZE, averages.size)) averages[rank]?.let { table[offset + rank] = it }
                 }
                 put(id, table)
-            }
-        }
-
-        fun VelovForecastForest.predict(inputs: DoubleArray): Double {
-            var sum = 0.0
-            for (tree in trees) sum += tree.leafFor(inputs)
-            return if (objective == "binary" || objective == "cross_entropy") 1 / (1 + exp(-sum)) else sum
-        }
-
-        /** Parcours d'un arbre comme le fait LightGBM (`NumericalDecision`), valeurs manquantes comprises. */
-        fun VelovForecastTree.leafFor(inputs: DoubleArray): Double {
-            var node = root
-            while (node >= 0) {
-                var value = inputs[features[node]]
-                val decision = decisions[node]
-                val missing = (decision shr 2) and 3
-                if (value.isNaN() && missing != MISSING_NAN) value = 0.0
-                val goesLeft = if ((missing == MISSING_ZERO && abs(value) <= ZERO_THRESHOLD) || (missing == MISSING_NAN && value.isNaN())) {
-                    (decision and DEFAULT_LEFT_BIT) != 0
-                } else {
-                    value <= thresholds[node]
-                }
-                node = if (goesLeft) left[node] else right[node]
-            }
-            return leaves[node.inv()]
-        }
-
-        /**
-         * Vrai si [leafFor] peut parcourir l'arbre sans sortir des tableaux ni tourner en rond (LightGBM
-         * numérote toujours un nœud après son parent) et s'il ne contient que des seuils numériques, les
-         * seuls que ce parcours sait lire.
-         */
-        fun VelovForecastTree.isWellFormed(variableCount: Int): Boolean {
-            val nodes = features.size
-            fun isChild(child: Int, parent: Int) = if (child >= 0) child in (parent + 1) until nodes else child.inv() < leaves.size
-            if (thresholds.size != nodes || decisions.size != nodes || left.size != nodes || right.size != nodes) return false
-            return isChild(root, -1) && (0 until nodes).all { node ->
-                features[node] in 0 until variableCount && (decisions[node] and CATEGORICAL_BIT) == 0 &&
-                    isChild(left[node], node) && isChild(right[node], node)
             }
         }
     }
