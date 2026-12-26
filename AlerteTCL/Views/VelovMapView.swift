@@ -12,7 +12,6 @@ struct VelovMapView: View {
     @Binding var link: WidgetLink?
     @StateObject private var viewModel = ParkingViewModel(type: .velov)
     @StateObject private var trip = VelovTripViewModel()
-    @ObservedObject private var locationService = LocationService.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var move = MapMove.to(CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659), span: 0.03, isAnimated: false)
     @State private var hasSetInitialLocation = false
@@ -224,8 +223,10 @@ struct VelovMapView: View {
     /// Le bouton de position, puis la fiche du trajet, la fiche compacte d'une station ou la barre d'heure.
     private var bottom: some View {
         VStack(alignment: .trailing, spacing: 12) {
-            MapGlassButton(systemImage: "location.fill", action: centerOnUser)
-                .padding(.trailing, 4)
+            MapGlassButton(systemImage: "location.fill") {
+                LocationService.shared.locate { move = .to($0, span: 0.01) }
+            }
+            .padding(.trailing, 4)
             Group {
                 if trip.isActive {
                     VelovTripCard(
@@ -261,15 +262,6 @@ struct VelovMapView: View {
     }
 
     // MARK: - Actions
-
-    private func centerOnUser() {
-        guard let location = locationService.currentLocation else {
-            locationService.requestPermission()
-            locationService.startUpdatingLocation()
-            return
-        }
-        move = .to(location.coordinate, span: 0.01)
-    }
 
     /// Ce qui identifie la zone montrée : la carte ne se recadre que si elle change, pas quand une station
     /// est choisie ni à chaque relevé.

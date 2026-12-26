@@ -27,6 +27,13 @@ final class LocationService: NSObject, ObservableObject {
         locationManager.requestWhenInUseAuthorization()
     }
     
+    /// Le bouton « Ma position » d'une carte : `show` reçoit notre position si on la connaît ; sinon on la demande.
+    func locate(_ show: (CLLocationCoordinate2D) -> Void) {
+        if let currentLocation { return show(currentLocation.coordinate) }
+        requestPermission()
+        startUpdatingLocation()
+    }
+
     func startUpdatingLocation() {
         guard authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways else {
             return

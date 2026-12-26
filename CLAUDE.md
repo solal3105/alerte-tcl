@@ -226,8 +226,9 @@ Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais
 entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
 l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères
 (`MapPlace`) dont l'image, dessinée une fois, vient de `PlaceImages.swift`, et des tracés (`MapShape`), comparés par identifiant
-pour ne toucher que ce qui change. L'écran ne déplace la carte qu'en lui donnant un `MapMove`. Les tracés de toutes les cartes,
-Transport comprise, passent par `MapShapeLayer` : il les prépare hors du fil de l'interface, puis les pose tous d'un coup.
+pour ne toucher que ce qui change. L'écran ne déplace la carte qu'en lui donnant un `MapMove`. Il n'observe pas la position et ne
+publie que ce qu'il montre : chaque changement le fait repasser sur tous ses repères. Les tracés de toutes les cartes, Transport
+comprise, passent par `MapShapeLayer` : il les prépare hors du fil de l'interface, puis les pose tous d'un coup.
 
 Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position, et la carte se redessine quand ce
 qu'elle observe change : ce qui n'intéresse qu'une feuille (les passages d'un arrêt) vit dans cette feuille. Ce

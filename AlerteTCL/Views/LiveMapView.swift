@@ -12,7 +12,6 @@ struct LiveMapView: View {
     @StateObject private var viewModel = LiveVehiclesViewModel()
     @StateObject private var stopsViewModel = TransitStopViewModel()
     @EnvironmentObject var alertViewModel: AlertViewModel
-    @ObservedObject private var locationService = LocationService.shared
     @Environment(\.scenePhase) private var scenePhase
     
     @State private var selectedVehicle: Vehicle?
@@ -67,7 +66,6 @@ struct LiveMapView: View {
             LiveMapRepresentable(
                 viewModel: viewModel,
                 stopsViewModel: stopsViewModel,
-                locationService: locationService,
                 region: $mapRegion,
                 onVehicleTap: { vehicle in withAnimation { focusOnVehicle(vehicle) } },
                 selectedMergedStop: $selectedMergedStop,
@@ -158,6 +156,7 @@ struct LiveMapView: View {
                     center: DemoShowcase.center,
                     span: MKCoordinateSpan(latitudeDelta: 0.0035, longitudeDelta: 0.0016)
                 )
+                hasSetInitialLocation = true
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                     if let vehicle = DemoShowcase.touchedVehicle() {
@@ -181,22 +180,7 @@ struct LiveMapView: View {
                     }
                 }
             }
-            // Mode démo : la scène est fixée place Bellecour.
-            if DemoShowcase.isActive { startBackgroundLoadingIfNeeded(); return }
             #endif
-            // Rien n'est demandé ici : l'accueil l'a proposé, et le bouton de recentrage le redemande
-            locationService.startUpdatingLocation()
-            
-            if !hasSetInitialLocation, let userLocation = locationService.currentLocation, !isSimulator {
-                withAnimation(.easeInOut(duration: 0.8)) {
-                    mapRegion = MKCoordinateRegion(
-                        center: userLocation.coordinate,
-                        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                    )
-                }
-                hasSetInitialLocation = true
-            }
-            
             startBackgroundLoadingIfNeeded()
         }
         .onReceive(stopsViewModel.$mergedStops) { stops in resolvePendingStop(in: stops) }
@@ -221,17 +205,14 @@ struct LiveMapView: View {
                 break
             }
         }
-        .onChange(of: locationService.currentLocation) { oldValue, newValue in
-            if !hasSetInitialLocation, oldValue == nil, let newLocation = newValue, !isSimulator {
-                withAnimation(.easeInOut(duration: 0.8)) {
-                    mapRegion = MKCoordinateRegion(
-                        center: newLocation.coordinate,
-                        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                    )
-                }
-                hasSetInitialLocation = true
-            }
+        .withInitialLocation(hasSetInitialLocation: $hasSetInitialLocation) { place, _ in
+            if !isSimulator { show(place) }
         }
+    }
+
+    /// Cadre la carte sur ce lieu et les rues autour.
+    private func show(_ place: CLLocationCoordinate2D) {
+        mapRegion = MKCoordinateRegion(center: place, span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))
     }
     
     /// Ouvre la fiche de l'arrêt demandé par un lien (ou par `-ouvrir-arret` en débogage) dès que les arrêts sont là.
@@ -442,17 +423,7 @@ struct LiveMapView: View {
                     }
                     
                     MapGlassButton(systemImage: "location.fill") {
-                        if let userLocation = locationService.currentLocation, !isSimulator {
-                            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
-                                mapRegion = MKCoordinateRegion(
-                                    center: userLocation.coordinate,
-                                    span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                                )
-                            }
-                        } else {
-                            locationService.requestPermission()
-                            locationService.startUpdatingLocation()
-                        }
+                        LocationService.shared.locate { show($0) }
                     }
                 }
                 .padding(.trailing, 24)

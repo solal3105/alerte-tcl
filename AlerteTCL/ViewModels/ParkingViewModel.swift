@@ -38,15 +38,16 @@ final class ParkingViewModel: ObservableObject {
     private var velovForecastMarkers: [VelovMapMarker]? { didSet { showVelovMarkers() } }
     /// Ce que la carte dessine : l'état réel de chaque station, ou sa prévision quand la barre d'heure a quitté « Maintenant ».
     @Published private(set) var velovMarkers: [VelovMapMarker] = []
-    @Published var isLoading = false
-    @Published var error: String?
-    @Published var lastUpdate: Date?
-    @Published var isViewActive = false
+    @Published private(set) var error: String?
+    // Pas publiés : aucun écran ne les montre, et chaque changement ferait repasser la carte sur tous ses repères
+    private var isLoading = false
+    private var isLoadingInBackground = false
+    private var lastUpdate: Date?
+    private(set) var isViewActive = false
     /// Ce que la carte montre depuis qu'elle s'est arrêtée, et sa hauteur en degrés.
     private var visibleRegion: MKCoordinateRegion?
     private var currentZoomLevel: Double { visibleRegion?.span.latitudeDelta ?? 0.15 }
-    @Published var isLoadingInBackground = false
-    
+
     // Debounce pour éviter trop de requêtes lors du pan/zoom
     private var regionUpdateTask: Task<Void, Never>?
     private let regionUpdateDebounce: UInt64 = 300_000_000 // 300ms
@@ -61,7 +62,7 @@ final class ParkingViewModel: ObservableObject {
                 velovForecastStep = 0
                 velovForecastMarkers = nil
                 invalidateClusterCache()
-                error = nil
+                clearError()
                 
                 // 2. Annuler tout chargement en cours
                 currentLoadTask?.cancel()
@@ -210,7 +211,7 @@ final class ParkingViewModel: ObservableObject {
         AppLogger.debug("🔄 ParkingViewModel: Début du chargement (\(selectedParkingType.rawValue))...")
         let type = selectedParkingType
         isLoading = true
-        error = nil
+        clearError()
         defer { isLoading = false }
 
         do {
@@ -238,7 +239,7 @@ final class ParkingViewModel: ObservableObject {
         guard !isLoadingInBackground, !Task.isCancelled else { return }
         
         isLoadingInBackground = true
-        error = nil
+        clearError()
         
         defer {
             isLoadingInBackground = false
@@ -288,7 +289,7 @@ final class ParkingViewModel: ObservableObject {
     func loadVelovStations() async {
         guard !Task.isCancelled else { return }
         isLoading = true
-        error = nil
+        clearError()
         defer { isLoading = false }
         // Premier affichage des stations : le modèle de prévision se charge pendant qu'elles arrivent.
         if velovStations.isEmpty { VelovForecastService.companion.shared.warmUp() }
@@ -359,7 +360,7 @@ final class ParkingViewModel: ObservableObject {
         let origin = velovOriginEpochMs
         let available = (try? await VelovForecastService.companion.shared.isAvailable(originEpochMs: origin))?.boolValue ?? false
         guard origin == velovOriginEpochMs, selectedParkingType == .velov else { return }
-        velovForecastAvailable = available
+        if available != velovForecastAvailable { velovForecastAvailable = available }
         if !available { velovForecastStep = 0 }
         prepareVelovForecastMarkers()
         refreshVelovForecastMarkers()
@@ -381,7 +382,7 @@ final class ParkingViewModel: ObservableObject {
     private func refreshVelovForecastMarkers() {
         let step = velovForecastStep
         guard step > 0 else {
-            velovForecastMarkers = nil
+            if velovForecastMarkers != nil { velovForecastMarkers = nil }
             return
         }
         let stations = velovStations
@@ -393,6 +394,11 @@ final class ParkingViewModel: ObservableObject {
                   step == self.velovForecastStep, origin == self.velovOriginEpochMs, filter == self.velovFilter else { return }
             self.velovForecastMarkers = markers.map { VelovMapMarker(forecast: $0, filter: filter) }
         }
+    }
+
+    /// Ne publie qu'un changement : la carte n'est pas redessinée pour rien à chaque relevé.
+    private func clearError() {
+        if error != nil { error = nil }
     }
 
     /// Recharge le type courant quand il a des données en direct.

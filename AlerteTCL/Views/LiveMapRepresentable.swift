@@ -21,7 +21,6 @@ import MapKit
 struct LiveMapRepresentable: UIViewRepresentable {
     @ObservedObject var viewModel: LiveVehiclesViewModel
     @ObservedObject var stopsViewModel: TransitStopViewModel
-    @ObservedObject var locationService: LocationService
 
     @Binding var region: MKCoordinateRegion
     /// Toucher un véhicule : la carte se filtre sur sa ligne (la fiche s'ouvre depuis le bandeau).

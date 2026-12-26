@@ -8,7 +8,6 @@ import Shared
 struct ParkingMapView: View {
     @StateObject private var viewModel: ParkingViewModel
     let parkingType: ParkingType
-    @ObservedObject private var locationService = LocationService.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedParking: Parking?
     /// Lien vers un parking reçu avant que les données soient chargées, résolu dès leur arrivée.
@@ -154,19 +153,13 @@ struct ParkingMapView: View {
                     }
 
                     MapGlassButton(systemImage: "location.fill") {
-                        if let userLocation = locationService.currentLocation {
-                            move = .to(userLocation.coordinate, span: 0.01)
-                        } else {
-                            locationService.requestPermission()
-                            locationService.startUpdatingLocation()
-                        }
+                        LocationService.shared.locate { move = .to($0, span: 0.01) }
                     }
                 }
                 .padding(.trailing, 24)
                 .padding(.bottom, 24)
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.isLoadingInBackground)
     }
 }
 

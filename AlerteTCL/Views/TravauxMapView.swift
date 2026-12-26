@@ -6,7 +6,6 @@ struct TravauxMapView: View {
     /// Lien vers un chantier (widget) : sa fiche s'ouvre dès que les chantiers sont chargés.
     @Binding var link: WidgetLink?
     @StateObject private var viewModel = TravauxViewModel()
-    @ObservedObject private var locationService = LocationService.shared
     @State private var selectedTravaux: Travaux?
     @State private var pendingWorkId: String?
     @State private var showFilters = false
@@ -122,12 +121,7 @@ struct TravauxMapView: View {
                     }
 
                     MapGlassButton(systemImage: "location.fill") {
-                        if let userLocation = locationService.currentLocation {
-                            move = .to(userLocation.coordinate, span: 0.01)
-                        } else {
-                            locationService.requestPermission()
-                            locationService.startUpdatingLocation()
-                        }
+                        LocationService.shared.locate { move = .to($0, span: 0.01) }
                     }
                 }
                 .padding(.trailing, 24)
