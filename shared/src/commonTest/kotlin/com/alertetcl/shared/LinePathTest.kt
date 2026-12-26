@@ -30,8 +30,7 @@ class LinePathTest {
         assertTrue(path.size < street.size / 2, "${path.size} points gardés")
         val kept = FlatPath(path.points.map(::flat))
         for (place in street.map(::flat)) {
-            val gap = (1 until kept.points.size).minOf { kept.closest(it, place).gap }
-            assertTrue(gap < 1.1, "à $gap m")
+            assertTrue((1 until kept.size).any { kept.closest(it, place, reach = 1.1) != null }, "${place.toLatLng()} est trop loin du tracé gardé")
         }
     }
 

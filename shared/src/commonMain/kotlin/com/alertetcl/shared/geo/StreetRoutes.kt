@@ -76,14 +76,12 @@ class StreetRoutes(traces: List<List<LatLng>>) {
         fun FlatPath.passagesNear(place: Flat): List<Passage> {
             val passages = mutableListOf<Passage>()
             var nearest: Passage? = null
-            for (i in 1 until points.size) {
-                val here = closest(i, place)
-                if (here.gap < REACH) {
-                    if (here.gap < (nearest?.gap ?: REACH)) nearest = here
-                } else {
+            for (i in 1 until size) {
+                val here = closest(i, place, REACH)
+                if (here == null) {
                     nearest?.let(passages::add)
                     nearest = null
-                }
+                } else if (here.gap < (nearest?.gap ?: REACH)) nearest = here
             }
             nearest?.let(passages::add)
             return passages
@@ -152,8 +150,6 @@ internal class Flat(val x: Double, val y: Double) {
 
     fun distanceTo(other: Flat) = hypot(other.x - x, other.y - y)
 
-    fun toward(other: Flat, share: Double) = this + (other - this) * share
-
     fun toLatLng() = LatLng(y / METERS_NORTH, x / METERS_EAST)
 }
 
@@ -162,18 +158,31 @@ internal fun flat(place: LatLng) = Flat(place.longitude * METERS_EAST, place.lat
 /** Un endroit où une rue passe près d'une position : à [gap] mètres d'elle, et à [along] mètres du début de la rue. */
 internal class Passage(val gap: Double, val along: Double)
 
-/** Des points reliés, et la distance parcourue à chacun. */
-internal class FlatPath(val points: List<Flat>) {
-    private val along = DoubleArray(points.size).also { for (i in 1 until it.size) it[i] = it[i - 1] + points[i - 1].distanceTo(points[i]) }
+/** Des points reliés, rangés en nombres plutôt qu'en objets, et la distance parcourue à chacun. */
+internal class FlatPath(points: List<Flat>) {
+    val size = points.size
+    private val x = DoubleArray(size) { points[it].x }
+    private val y = DoubleArray(size) { points[it].y }
+    private val along = DoubleArray(size).also { for (i in 1 until size) it[i] = it[i - 1] + points[i - 1].distanceTo(points[i]) }
     val length: Double get() = along.last()
 
     fun at(distance: Double): Flat {
-        val i = along.indexOfFirst { it >= distance }
-        return when {
-            i == 0 -> points.first()
-            i < 0 -> points.last()
-            else -> points[i - 1].toward(points[i], (distance - along[i - 1]) / (along[i] - along[i - 1]))
+        val i = firstAtOrAfter(distance)
+        val share = if (i == 0 || i == size) 0.0 else (distance - along[i - 1]) / (along[i] - along[i - 1])
+        val from = if (i == 0) 0 else i - 1
+        val to = if (i == size) from else i
+        return Flat(x[from] + (x[to] - x[from]) * share, y[from] + (y[to] - y[from]) * share)
+    }
+
+    /** Le premier point à cette distance du début ou plus loin, [size] s'il n'y en a pas : une dichotomie, la question revient à chaque image. */
+    private fun firstAtOrAfter(distance: Double): Int {
+        var low = 0
+        var high = size
+        while (low < high) {
+            val middle = (low + high) / 2
+            if (along[middle] >= distance) high = middle else low = middle + 1
         }
+        return low
     }
 
     /** Le cap d'un véhicule à cet endroit, en degrés depuis le nord : dans un virage, il est tourné comme la rue sous toute sa longueur. */
@@ -182,13 +191,16 @@ internal class FlatPath(val points: List<Flat>) {
         return (atan2(way.x, way.y) * 180 / PI + 360) % 360
     }
 
-    /** L'endroit du segment qui finit au point [i] le plus proche de [place]. */
-    fun closest(i: Int, place: Flat): Passage {
-        val start = points[i - 1]
-        val way = points[i] - start
+    /** L'endroit du segment qui finit au point [i] le plus proche de [place], s'il en est à moins de [reach] mètres. */
+    fun closest(i: Int, place: Flat, reach: Double): Passage? {
+        val wayX = x[i] - x[i - 1]
+        val wayY = y[i] - y[i - 1]
+        val besideX = place.x - x[i - 1]
+        val besideY = place.y - y[i - 1]
         val length = along[i] - along[i - 1]
-        val share = if (length == 0.0) 0.0 else (((place.x - start.x) * way.x + (place.y - start.y) * way.y) / (length * length)).coerceIn(0.0, 1.0)
-        return Passage(place.distanceTo(start + way * share), along[i - 1] + share * length)
+        val share = if (length == 0.0) 0.0 else ((besideX * wayX + besideY * wayY) / (length * length)).coerceIn(0.0, 1.0)
+        val gap = hypot(besideX - wayX * share, besideY - wayY * share)
+        return if (gap < reach) Passage(gap, along[i - 1] + share * length) else null
     }
 
     private companion object {
