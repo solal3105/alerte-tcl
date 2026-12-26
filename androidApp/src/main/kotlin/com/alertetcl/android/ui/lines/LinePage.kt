@@ -76,8 +76,8 @@ import com.alertetcl.shared.models.TCLAlert
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.util.DemoShowcase
 
-// Page d'une ligne, ouverte de « Lignes et horaires », d'un repère de coupure sur la carte ou d'une
-// notification : comment la ligne circule maintenant, ses coupures avec leur schéma et le message de TCL,
+// Page d'une ligne, ouverte de « Lignes et horaires », d'une ligne en pointillés touchée sur la carte ou
+// d'une notification : comment la ligne circule maintenant, ses coupures avec leur schéma et le message de TCL,
 // ses horaires par sens, ce que TCL a annoncé, et la cloche pour la suivre. Textes et décisions :
 // [LinesHub] et [NetworkCuts] (module partagé). Parité iOS : LinePageView.swift.
 
@@ -228,7 +228,7 @@ internal fun LineNews(line: String, isDisrupted: Boolean, modifier: Modifier = M
     )
 }
 
-/** Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la carte et le mot, en couleur. */
+/** Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur. */
 @Composable
 internal fun LineStatusTitle(sign: NetworkCuts.Sign?, title: String) {
     val icon: ImageVector = when (sign) {

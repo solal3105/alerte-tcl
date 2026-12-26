@@ -2,8 +2,6 @@ package com.alertetcl.android.ui.cuts
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,17 +44,16 @@ import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.lines.ExpandableMessage
 import com.alertetcl.android.ui.lines.LineNews
-import com.alertetcl.android.ui.lines.LineSignRow
 import com.alertetcl.android.ui.lines.LineStatusTitle
-import com.alertetcl.android.ui.lines.LinesGroup
 import com.alertetcl.android.ui.lines.linesCardColor
 import com.alertetcl.android.ui.lines.linesFillColor
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 
-// Coupures du réseau : briques des fiches d'arrêt, de la page d'une ligne et de la feuille d'un repère.
+// Coupures du réseau : briques des fiches d'arrêt et de la page d'une ligne.
 // Tout ce qui est écrit ou décidé vient de [NetworkCuts] (module partagé) ; ces vues ne font que dessiner. Règles dans DESIGN.md
 // (« Coupures du réseau »). La carte est dans `ui/live/NetworkCutsMapLayer.kt`.
 
@@ -127,7 +124,7 @@ private fun CutNews(block: NetworkCuts.LineBlock) {
 
 /**
  * Schéma de la ligne : arrêts desservis en anneaux à la couleur de la ligne, tronçon coupé en
- * pointillé gris et arrêts barrés quand c'est maintenant, en tirets à sa couleur quand c'est à venir.
+ * pointillés à sa couleur comme sur la carte, et arrêts barrés quand c'est maintenant.
  */
 @Composable
 private fun CutDiagram(stops: List<NetworkCuts.DiagramStop>, line: String, isNow: Boolean) {
@@ -144,17 +141,14 @@ private fun CutDiagram(stops: List<NetworkCuts.DiagramStop>, line: String, isNow
         val rowY = with(density) { 10.dp.toPx() }
         Canvas(modifier = Modifier.fillMaxWidth().height(24.dp)) {
             val gap = 18.dp.toPx()
+            val strokeWidth = 4.dp.toPx()
+            val dots = PathEffect.dashPathEffect(MapStyle.CUT_DOT_PATTERN.map { it.toFloat() * strokeWidth }.toFloatArray())
             stops.dropLast(1).forEachIndexed { i, stop ->
                 val a = xs[i]; val b = xs[i + 1]; val mid = (a + b) / 2
-                val color = if (stop.cutAfter && isNow) cutColor else lineColor
-                val (strokeWidth, effect, cap) = when {
-                    !stop.cutAfter -> Triple(4.dp.toPx(), null, StrokeCap.Round)
-                    isNow -> Triple(3.dp.toPx(), PathEffect.dashPathEffect(floatArrayOf(0.1f, 7.dp.toPx())), StrokeCap.Round)
-                    else -> Triple(4.dp.toPx(), PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())), StrokeCap.Butt)
-                }
+                val effect = if (stop.cutAfter) dots else null
                 val half = if (stop.gapAfter) gap / 2 else 0f
-                drawLine(color, Offset(a, rowY), Offset(mid - half, rowY), strokeWidth, cap, effect)
-                drawLine(color, Offset(mid + half, rowY), Offset(b, rowY), strokeWidth, cap, effect)
+                drawLine(lineColor, Offset(a, rowY), Offset(mid - half, rowY), strokeWidth, StrokeCap.Round, effect)
+                drawLine(lineColor, Offset(mid + half, rowY), Offset(b, rowY), strokeWidth, StrokeCap.Round, effect)
             }
             stops.forEachIndexed { i, stop ->
                 val center = Offset(xs[i], rowY)
@@ -190,22 +184,6 @@ private fun CutDiagram(stops: List<NetworkCuts.DiagramStop>, line: String, isNow
 }
 
 // ── Carte ────────────────────────────────────────────────────────────────
-
-/**
- * Page d'un repère où passent plusieurs lignes coupées, dans une feuille de lignes : la cause commune quand
- * il y en a une, puis chaque ligne, ce qui ne roule pas et jusqu'à quand. Touchez une ligne pour sa page.
- */
-@Composable
-internal fun CutMarkerPage(marker: NetworkCuts.CutMarker, nowEpoch: Long, onLine: (String) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        NetworkCuts.markerCause(marker)?.let {
-            Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp))
-        }
-        LinesGroup(NetworkCuts.markerRows(marker, nowEpoch), modifier = Modifier.padding(top = 10.dp)) { row ->
-            LineSignRow(row.cut.ligne, row.sign, row.title, row.text, onClick = { onLine(row.cut.ligne) })
-        }
-    }
-}
 
 /** Bandeau de l'aperçu d'une coupure annoncée : quand elle aura lieu, et le retour à la carte en direct. */
 @Composable

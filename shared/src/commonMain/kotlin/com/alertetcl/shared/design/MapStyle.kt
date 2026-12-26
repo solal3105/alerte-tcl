@@ -38,32 +38,16 @@ object MapStyle {
     val routeCasingOpacity: Double = 0.6
 
     // ── Coupures du réseau (règles dans DESIGN.md, « Coupures du réseau ») ──
-    /** Fond posé sur la ligne coupée : sa couleur disparaît sous le pointillé. */
-    const val CUT_CASING_WIDTH = 7.0
-    /** Coupé : points gris (trait d'épaisseur [CUT_DOT_WIDTH], bouts ronds, quasi nul puis un vide). */
-    const val CUT_DOT_WIDTH = 3.5
-    val CUT_DOT_PATTERN: List<Double> = listOf(0.1, 7.0)
-    /** Coupé plus tard aujourd'hui : tirets à la couleur de la ligne. */
-    const val SOON_DASH_WIDTH = 4.0
-    val SOON_DASH_PATTERN: List<Double> = listOf(7.0, 6.0)
+    /**
+     * Ligne coupée en ce moment : des points à sa couleur, de l'épaisseur de son tracé, au lieu du trait
+     * plein. Motif en épaisseurs du tracé : un trait presque nul (aux bouts ronds, un point ; MapLibre ne
+     * dessine pas un trait de longueur nulle), puis un vide jusqu'au point suivant (MapLibre compte ainsi ;
+     * iOS multiplie par l'épaisseur).
+     */
+    val CUT_DOT_PATTERN: List<Double> = listOf(0.05, 2.2)
 
-    /** Repère d'une coupure : badge carré de la ligne, de cette hauteur (points iOS, dp Android). */
-    const val CUT_MARKER_BADGE = 24.0
-    /** Liseré autour du badge (ou des badges d'un repère groupé) et autour du signe. */
-    const val CUT_MARKER_RING = 2.0
-    /** Diamètre du signe posé en haut à droite du repère, et son débord au-delà du liseré. */
-    const val CUT_MARKER_SIGN = 13.0
-    const val CUT_MARKER_SIGN_OVERFLOW = 5.0
-
-    /** Largeur du badge d'un repère : carré jusqu'à trois caractères, un peu plus large au-delà (« C20EX »). */
-    fun cutMarkerBadgeWidth(line: String, height: Double): Double =
-        if (line.length <= 3) height else height * (1 + 0.16 * (line.length - 3))
-
-    /** Taille du numéro dans ce badge, en fraction de sa hauteur. */
-    fun cutMarkerFontScale(line: String): Double = when (line.length) {
-        0, 1, 2 -> 0.5
-        3 -> 0.42
-        4 -> 0.34
-        else -> 0.29
-    }
+    /** Signe d'une coupure posé sur le badge d'une ligne de côté [badge] (points iOS, dp Android) : son diamètre. */
+    fun cutSignDiameter(badge: Double): Double = badge * 0.3 + 5.0
+    /** Liseré autour de ce signe. */
+    const val CUT_SIGN_RING = 2.0
 }

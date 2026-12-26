@@ -77,14 +77,10 @@ object AppColors {
     /** Tracé d'une ligne dont la couleur officielle n'est pas encore connue. */
     val routeUnknown = "#999999"
 
-    /**
-     * Coupures du réseau sur la carte : le pointillé d'un tronçon coupé, et le fond posé dessous qui
-     * efface la couleur de la ligne (proche du sol des plans iOS et Android).
-     */
+    /** Coupures du réseau : un arrêt où plus aucune ligne ne passe, barré de gris (carte et page de la ligne). */
     val cutTrace = ThemedColor("#8E8E93", "#AEAEB2")
-    val cutCasing = ThemedColor("#F7F6F2", "#2C2C2E")
-    /** Liseré et fond des repères de coupure, qui les détachent du plan. */
-    val cutMarkerRing = ThemedColor("#FFFFFF", "#1C1C1E")
+    /** Liseré des signes de coupure, qui les détache de ce qu'il y a dessous. */
+    val cutSignRing = ThemedColor("#FFFFFF", "#1C1C1E")
 
     /** Sévérité d'une alerte trafic. */
     fun alertSeverity(severity: AlertSeverity): ThemedColor = when (severity) {

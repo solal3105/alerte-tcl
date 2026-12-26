@@ -31,11 +31,10 @@ extension Color {
     /// Fond des barres posées sur une carte : le dégradé du haut et le dépoli du verre.
     static let appMapChrome = Color(token: AppColors.shared.mapChrome)
     static let stopMarker = Color(hex: AppColors.shared.stopMarker)
-    /// Coupures du réseau : pointillé d'un tronçon coupé, fond qui efface la couleur de la ligne dessous.
+    /// Coupures du réseau : un arrêt où plus aucune ligne ne passe, barré de gris.
     static let appCutTrace = Color(token: AppColors.shared.cutTrace)
-    static let appCutCasing = Color(token: AppColors.shared.cutCasing)
-    /// Liseré et fond des repères de coupure sur la carte.
-    static let appCutMarkerRing = Color(token: AppColors.shared.cutMarkerRing)
+    /// Liseré des signes de coupure.
+    static let appCutSignRing = Color(token: AppColors.shared.cutSignRing)
 }
 
 // MARK: - Passerelles vers les énumérations Kotlin

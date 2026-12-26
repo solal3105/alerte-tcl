@@ -21,8 +21,8 @@ enum LinesLink: Equatable {
     case line(String)
 }
 
-/// Pile de navigation d'une feuille de lignes (« Lignes et horaires », repère de coupure, page d'une
-/// ligne) : chaque page garde « Fermer », qui referme la feuille entière.
+/// Pile de navigation d'une feuille de lignes (« Lignes et horaires », page d'une ligne touchée sur la
+/// carte) : chaque page garde « Fermer », qui referme la feuille entière.
 struct LinesStack<Root: View>: View {
     @Binding var path: [LinesRoute]
     @ViewBuilder let root: () -> Root
@@ -58,7 +58,7 @@ struct LinesStack<Root: View>: View {
 
 // MARK: - Badge de ligne avec son signe
 
-/// Badge carré d'une ligne dans les listes, avec le même signe que sur la carte en haut à droite quand
+/// Badge carré d'une ligne dans les listes, avec le signe de sa coupure en haut à droite quand
 /// la ligne est touchée. Le numéro suit la taille du texte du téléphone et n'est jamais coupé.
 struct LineSquareBadge: View {
     let line: String
@@ -77,7 +77,7 @@ struct LineSquareBadge: View {
             .overlay { if LineColorHelper.needsBorder(for: line) { shape.strokeBorder(Color.appNeutralBorder, lineWidth: 1) } }
             .overlay(alignment: .topTrailing) {
                 if let sign {
-                    let diameter = size * 0.3 + 5
+                    let diameter = CGFloat(MapStyle.shared.cutSignDiameter(badge: Double(size)))
                     CutSignDot(sign: sign, diameter: diameter)
                         .offset(x: diameter * 0.45, y: -diameter * 0.45)
                 }
@@ -552,7 +552,7 @@ struct LinesRow<Leading: View, Content: View>: View {
 }
 
 /// Une ligne dans une liste : son badge avec son signe, son nom et une phrase (comment elle circule, ou
-/// ses terminus). Dans « Mes lignes », la recherche et la feuille d'un repère de coupure.
+/// ses terminus). Dans « Mes lignes » et la recherche.
 struct LineSignRow: View {
     let line: String
     let sign: NetworkCuts.Sign?
