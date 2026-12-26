@@ -208,29 +208,42 @@ struct LinesHubView: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .linesGroup()
-        } else {
-            let states = viewModel.myLines(nowEpoch: now)
-            LinesGroup(states) { state in
-                if editing {
-                    HStack(spacing: 12) {
-                        Button {
-                            withAnimation { viewModel.unfollow(line: state.line) }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title2)
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(Color.white, Color.appError)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Ne plus suivre \(state.name)")
-                        LineSignRow(line: state.line, sign: state.sign, title: state.name, text: state.text, chevron: false)
-                    }
-                    .padding(.leading, 16)
-                } else {
-                    NavigationLink(value: LinesRoute.line(state.line)) {
-                        LineSignRow(line: state.line, sign: state.sign, title: state.name, text: state.text).padding(.leading, 16)
+        } else if editing {
+            LinesGroup(viewModel.myLines(nowEpoch: now)) { state in
+                HStack(spacing: 12) {
+                    Button {
+                        withAnimation { viewModel.unfollow(line: state.line) }
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.title2)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.white, Color.appError)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Ne plus suivre \(state.name)")
+                    LineSignRow(line: state.line, sign: state.sign, title: state.name, text: state.text, chevron: false)
+                }
+                .padding(.leading, 16)
+            }
+        } else {
+            let summary = LinesHub.shared.myLinesSummary(myLines: viewModel.myLines(nowEpoch: now))
+            let calm = summary.calmText.map { [MyLinesRow.calm(text: $0, lines: summary.calm)] } ?? []
+            LinesGroup(summary.touched.map(MyLinesRow.touched) + calm) { row in
+                switch row {
+                case .touched(let state):
+                    // Le badge dit déjà quelle ligne : seule sa phrase s'écrit.
+                    NavigationLink(value: LinesRoute.line(state.line)) {
+                        LinesRow(chevron: true) {
+                            LineSquareBadge(line: state.line, size: 36, sign: state.sign)
+                        } text: {
+                            Text(state.text)
+                                .font(.subheadline)
+                        }
+                        .padding(.leading, 16)
+                    }
+                    .buttonStyle(.plain)
+                case .calm(let text, let lines):
+                    CalmLinesRow(text: text, lines: lines)
                 }
             }
         }
@@ -293,6 +306,48 @@ struct LinesHubView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 32)
         }
+    }
+}
+
+/// Une rangée de « Mes lignes » hors modification (`LinesHub.myLinesSummary`).
+private enum MyLinesRow {
+    /// Une ligne qui a quelque chose à dire : coupée, perturbée, ou coupée plus tard dans la journée.
+    case touched(LinesHub.LineState)
+    /// Toutes celles qui circulent normalement.
+    case calm(text: String, lines: [String])
+}
+
+/// Les lignes suivies qui circulent normalement, sur une seule rangée : la phrase, puis leurs badges,
+/// chacun ouvrant la page de sa ligne.
+private struct CalmLinesRow: View {
+    let text: String
+    let lines: [String]
+
+    var body: some View {
+        LinesRow {
+            Image(systemName: "checkmark")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.appSuccess)
+                .frame(width: 36, height: 36)
+                .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        } text: {
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            FlowLayout(spacing: 2) {
+                ForEach(lines, id: \.self) { line in
+                    NavigationLink(value: LinesRoute.line(line)) {
+                        LineSquareBadge(line: line, size: 30)
+                            .padding(3)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.leading, -3)
+            .padding(.top, 2)
+        }
+        .padding(.leading, 16)
     }
 }
 

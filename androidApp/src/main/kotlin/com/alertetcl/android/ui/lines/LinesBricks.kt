@@ -265,11 +265,11 @@ internal fun LineSignRow(line: String, sign: NetworkCuts.Sign?, title: String, t
 
 /** Pictogramme d'une rangée sans badge de ligne, sur un fond neutre. */
 @Composable
-internal fun LinesRowIcon(icon: ImageVector, shape: Shape = RoundedCornerShape(9.dp)) {
+internal fun LinesRowIcon(icon: ImageVector, shape: Shape = RoundedCornerShape(9.dp), tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Box(
         modifier = Modifier.size(36.dp).clip(shape).background(linesFillColor),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
 }

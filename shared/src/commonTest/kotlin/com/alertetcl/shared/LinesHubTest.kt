@@ -96,6 +96,24 @@ class LinesHubTest {
     }
 
     @Test
+    fun myLinesThatRunNormallyShareOneRow() {
+        // Le D, coupé seulement ce soir, garde sa rangée : il a quelque chose à dire
+        val mixed = LinesHub.myLinesSummary(LinesHub.myLines(file, alerts, listOf("T1", "D", "C13", "C", "T2"), now))
+        assertEquals(listOf("C", "C13", "D"), mixed.touched.map { it.line })
+        assertEquals(listOf("T1", "T2"), mixed.calm)
+        assertEquals("Les autres lignes circulent normalement.", mixed.calmText)
+        assertEquals("L'autre ligne circule normalement.", LinesHub.myLinesSummary(LinesHub.myLines(file, alerts, listOf("C", "T1"), now)).calmText)
+        val calm = LinesHub.myLinesSummary(LinesHub.myLines(file, alerts, listOf("T2", "T1"), now))
+        assertTrue(calm.touched.isEmpty())
+        assertEquals(listOf("T1", "T2"), calm.calm)
+        assertEquals("Toutes vos lignes circulent normalement.", calm.calmText)
+        assertEquals("Votre ligne circule normalement.", LinesHub.myLinesSummary(LinesHub.myLines(file, alerts, listOf("T1"), now)).calmText)
+        val stormy = LinesHub.myLinesSummary(LinesHub.myLines(file, alerts, listOf("C", "D"), now))
+        assertTrue(stormy.calm.isEmpty())
+        assertNull(stormy.calmText)
+    }
+
+    @Test
     fun linesHaveTheirNameInTitles() {
         assertEquals(
             listOf("Métro C", "Funiculaire F1", "Tram T1", "Trambus TB11", "Bus C13", "Bus 38", "Rhônexpress"),
