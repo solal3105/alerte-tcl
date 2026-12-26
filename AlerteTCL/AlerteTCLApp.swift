@@ -58,8 +58,6 @@ struct AlerteTCLApp: App {
         Task { @MainActor in
             WidgetBridge.shared.publishTheme()
             WidgetBridge.shared.publishSubscriptions(SubscriptionService.shared.subscribedLineIds)
-            // À chaque lancement, les widgets repartent des données du moment (et d'une nouvelle version de l'app).
-            WidgetBridge.shared.reload(WidgetKind.allCases)
         }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: alertRefreshIdentifier,
@@ -99,8 +97,9 @@ struct AlerteTCLApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { scheduleAlertRefresh() }
-                    // L'écran d'accueil arrive : les widgets de passages repartent de l'heure exacte.
-                    if phase == .background { WidgetBridge.shared.reloadTimeSensitive() }
+                    // L'écran d'accueil arrive : les widgets repartent des données du moment, et d'une nouvelle version de l'application.
+                    // Au lancement, personne ne les voit, et ils le ralentiraient.
+                    if phase == .background { WidgetBridge.shared.reload(WidgetKind.allCases) }
                 }
         }
     }
