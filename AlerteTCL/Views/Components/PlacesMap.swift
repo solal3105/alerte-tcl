@@ -33,8 +33,8 @@ enum MapDetail {
 /// couleur ou le tracé.
 struct MapShape: Identifiable {
     let id: String
-    /// Demandées une seule fois, quand la carte le dessine.
-    let coordinates: () -> [CLLocationCoordinate2D]
+    /// Ses morceaux, dessinés ensemble, sans s'assombrir là où ils se croisent ; demandés une seule fois, quand la carte le dessine.
+    let paths: () -> [[CLLocationCoordinate2D]]
     let color: Color
     let width: CGFloat
     var opacity: CGFloat = 1
@@ -221,9 +221,10 @@ struct PlacesMap: UIViewRepresentable {
                 if let overlay = gone.removeValue(forKey: shape.id) {
                     if shapes[shape.id]?.opacity != shape.opacity { map.renderer(for: overlay)?.alpha = shape.opacity }
                 } else {
-                    let points = shape.coordinates()
+                    let paths = shape.paths()
                     let overlay: MKShape & MKOverlay = shape.fill == nil
-                        ? MKPolyline(coordinates: points, count: points.count) : MKPolygon(coordinates: points, count: points.count)
+                        ? MKMultiPolyline(paths.map { MKPolyline(coordinates: $0, count: $0.count) })
+                        : MKMultiPolygon(paths.map { MKPolygon(coordinates: $0, count: $0.count) })
                     (overlay as MKShape).title = shape.id
                     overlays[shape.id] = overlay
                     added.append(overlay)
@@ -239,7 +240,7 @@ struct PlacesMap: UIViewRepresentable {
 
         func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             guard let id = (overlay as? MKShape)?.title, let shape = shapes[id] else { return MKOverlayRenderer(overlay: overlay) }
-            let renderer: MKOverlayPathRenderer = shape.fill == nil ? MKPolylineRenderer(overlay: overlay) : MKPolygonRenderer(overlay: overlay)
+            let renderer: MKOverlayPathRenderer = shape.fill == nil ? MKMultiPolylineRenderer(overlay: overlay) : MKMultiPolygonRenderer(overlay: overlay)
             let color = UIColor(shape.color)
             renderer.strokeColor = color
             renderer.fillColor = shape.fill.map { color.withAlphaComponent($0) }
@@ -269,10 +270,17 @@ struct PlacesMap: UIViewRepresentable {
     }
 }
 
-extension TransitLine {
-    /// Le tracé d'une ligne du réseau, sous les lieux.
-    func shape(opacity: CGFloat) -> MapShape {
-        MapShape(id: "\(id) \(lineColor)", coordinates: { clLocationCoordinates }, color: lineColor, width: lineWidth, opacity: opacity)
+extension [TransitLine] {
+    /// Le réseau en fond, sous les lieux : un seul tracé par ligne, là où il y en a des centaines de morceaux.
+    func shapes(opacity: CGFloat) -> [MapShape] {
+        let pieces = Dictionary(grouping: self, by: \.name)
+        var seen = Set<String>()
+        return filter { seen.insert($0.name).inserted }.map { line in
+            MapShape(
+                id: "\(line.name) \(line.lineColor)", paths: { (pieces[line.name] ?? []).map(\.coordinates) },
+                color: line.lineColor, width: line.lineWidth, opacity: opacity
+            )
+        }
     }
 }
 

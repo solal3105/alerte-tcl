@@ -82,7 +82,7 @@ struct ParkingMapView: View {
     }
 
     private var map: some View {
-        PlacesMap(move: move, places: places, shapes: transitLines.map { $0.shape(opacity: 0.85) }, isSatellite: isSatellite) { viewModel.show($0) }
+        PlacesMap(move: move, places: places, shapes: transitLines.shapes(opacity: 0.85), isSatellite: isSatellite) { viewModel.show($0) }
             .ignoresSafeArea()
     }
 

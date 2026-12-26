@@ -107,13 +107,9 @@ actor TransitLineService {
             
             // Créer un TransitLine par segment (évite les lignes parasites entre segments)
             for (idx, lineString) in feature.geometry.coordinates.enumerated() {
-                guard !lineString.isEmpty else { continue }
-                transitLines.append(TransitLine(
-                    id: "\(feature.id)_\(idx)",
-                    name: ligne,
-                    coordinates: lineString,
-                    familyTransport: famille
-                ))
+                let coordinates = lineString.compactMap(\.coordinate)
+                guard !coordinates.isEmpty else { continue }
+                transitLines.append(TransitLine(id: "\(feature.id)_\(idx)", name: ligne, coordinates: coordinates, familyTransport: famille))
             }
         }
         

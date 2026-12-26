@@ -109,7 +109,7 @@ struct VelovMapView: View {
 
     private var map: some View {
         PlacesMap(
-            move: move, places: tripPlaces ?? stationPlaces, shapes: transitLines.map { $0.shape(opacity: trip.isActive ? 0.35 : 0.85) } + tripShapes,
+            move: move, places: tripPlaces ?? stationPlaces, shapes: transitLines.shapes(opacity: trip.isActive ? 0.35 : 0.85) + tripShapes,
             pin: trip.to.map { MapPin(name: $0.name, coordinate: $0.coordinate.clCoordinate) }, bottomMargin: timeBarReserve
         )
         .ignoresSafeArea()
@@ -170,7 +170,7 @@ struct VelovMapView: View {
         return zip(stops, stops.dropFirst()).enumerated().map { index, ends in
             let isRide = index == 1
             return MapShape(
-                id: "trajet \(index) \(ends)", coordinates: { [ends.0, ends.1] }, color: .appAccent, width: isRide ? 4 : 3.5,
+                id: "trajet \(index) \(ends)", paths: { [[ends.0, ends.1]] }, color: .appAccent, width: isRide ? 4 : 3.5,
                 opacity: isRide ? 0.75 : 1, dash: isRide ? [] : [0.5, 7]
             )
         }

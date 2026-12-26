@@ -25,8 +25,7 @@ actor BusLineService {
         AppLogger.debug("🔄 Chargement des lignes de bus depuis l'API...")
         
         do {
-            let allFeatures = try await fetchAllPages()
-            let busLines = parseBusLines(from: allFeatures)
+            let busLines = try await fetchAllPages()
             cachedBusLines = busLines
             cacheTimestamp = Date()
             AppLogger.debug("✅ \(busLines.count) lignes de bus chargées et mises en cache")
@@ -40,9 +39,9 @@ actor BusLineService {
         }
     }
 
-    private func fetchAllPages() async throws -> [BusLineFeature] {
+    private func fetchAllPages() async throws -> [BusLine] {
         let pageSize = 1000
-        var allFeatures: [BusLineFeature] = []
+        var busLines: [BusLine] = []
         var startIndex = 0
         var total: Int? = nil
         var lastPageSize = 0
@@ -68,14 +67,14 @@ actor BusLineService {
 
             let page = try JSONDecoder().decode(BusLineResponse.self, from: data)
             lastPageSize = page.features.count
-            allFeatures.append(contentsOf: page.features)
+            busLines += parseBusLines(from: page.features)
             if total == nil { total = page.numberMatched }
             startIndex += lastPageSize
 
             AppLogger.debug("📄 Lignes de bus: \(startIndex)/\(total ?? 0) features chargées")
         } while lastPageSize > 0 && startIndex < (total ?? 0)
 
-        return allFeatures
+        return busLines
     }
     
     private func parseBusLines(from features: [BusLineFeature]) -> [BusLine] {
@@ -89,17 +88,11 @@ actor BusLineService {
             
             // Créer un BusLine par segment (évite les lignes parasites entre segments)
             for (idx, lineString) in feature.geometry.coordinates.enumerated() {
-                guard !lineString.isEmpty else { continue }
-                busLines.append(BusLine(
-                    id: "\(feature.id)_\(idx)",
-                    name: ligne,
-                    coordinates: lineString
-                ))
+                let coordinates = lineString.compactMap(\.coordinate)
+                guard !coordinates.isEmpty else { continue }
+                busLines.append(BusLine(id: "\(feature.id)_\(idx)", name: ligne, coordinates: coordinates))
             }
         }
-        
-        AppLogger.debug("📊 Lignes C chargées: \(busLines.count) segments")
-        AppLogger.debug("📊 Exemples: \(Set(busLines.map { $0.name }).sorted().prefix(5).joined(separator: ", "))")
         
         return busLines
     }

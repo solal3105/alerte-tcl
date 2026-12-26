@@ -471,7 +471,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 incoming:  busLines,
                 idKey:     { $0.id },
                 nameKey:   { $0.name },
-                coordsKey: { $0.clLocationCoordinates },
+                coordsKey: { $0.coordinates },
                 colorKey:  { (UIColor($0.lineColor), $0.lineWidth) },
                 cache:     &busOverlaysById,
                 mapView:   mapView
@@ -480,7 +480,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
                 incoming:  transitLines,
                 idKey:     { $0.id },
                 nameKey:   { $0.name },
-                coordsKey: { $0.clLocationCoordinates },
+                coordsKey: { $0.coordinates },
                 colorKey:  { (UIColor($0.lineColor), $0.lineWidth) },
                 cache:     &transitOverlaysById,
                 mapView:   mapView

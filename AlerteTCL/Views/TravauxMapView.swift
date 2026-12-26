@@ -69,7 +69,7 @@ struct TravauxMapView: View {
     }
     
     private var map: some View {
-        PlacesMap(move: move, places: places, shapes: viewModel.areas.flatMap(\.shapes), isSatellite: isSatellite) { viewModel.show($0) }
+        PlacesMap(move: move, places: places, shapes: viewModel.areas.map(\.shape), isSatellite: isSatellite) { viewModel.show($0) }
             .ignoresSafeArea()
     }
 
@@ -142,10 +142,8 @@ struct TravauxMapView: View {
 
 private extension Travaux {
     /// L'emprise du chantier, à la couleur de son avancement.
-    var shapes: [MapShape] {
-        coordinates.indices.map { index in
-            MapShape(id: "\(id) \(index) \(progressToken)", coordinates: { coordinates[index] }, color: progressColor, width: 2, fill: 0.3)
-        }
+    var shape: MapShape {
+        MapShape(id: "\(id) \(progressToken)", paths: { coordinates }, color: progressColor, width: 2, fill: 0.3)
     }
 }
 

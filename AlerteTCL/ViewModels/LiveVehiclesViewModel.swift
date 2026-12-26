@@ -188,8 +188,8 @@ final class LiveVehiclesViewModel: ObservableObject {
 
     /// Les tracés de la ligne `line`, dans l'ordre du fichier.
     nonisolated static func traces(of line: String, busLines: [BusLine], transitLines: [TransitLine]) -> [[LatLng]] {
-        let coordinates = transitLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
-            + busLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.clLocationCoordinates)
+        let coordinates = transitLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.coordinates)
+            + busLines.filter { $0.name.caseInsensitiveCompare(line) == .orderedSame }.map(\.coordinates)
         return coordinates.map { $0.map(\.latLng) }
     }
     
