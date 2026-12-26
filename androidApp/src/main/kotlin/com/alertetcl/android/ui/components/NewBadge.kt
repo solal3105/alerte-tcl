@@ -8,10 +8,7 @@ import androidx.compose.ui.graphics.Color
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.NewBadges
 
-/**
- * Pastille « Nouveau » ([NewBadges]) à l'accent : la même sur la tuile de l'accueil « Autour de moi » et
- * sur l'onglet qui la porte, allumées et éteintes ensemble.
- */
+/** Pastille « Nouveau » ([NewBadges]) à l'accent, posée sur l'onglet Vélo'v. */
 @Composable
 fun NewBadge(modifier: Modifier = Modifier) {
     Badge(modifier = modifier, containerColor = Tokens.accent, contentColor = Color.White) {

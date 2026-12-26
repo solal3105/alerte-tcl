@@ -28,8 +28,9 @@ retard), et à chaque modification de ce dossier sur `main` :
 - `lib/analyse.mjs` : lecture des alertes. Ce que dit le texte (`lireTexte` : interruption, tronçon,
   limitation, arrêt non desservi, arrêt reporté…), quand cela s'applique (`lireCalendrier` : jours,
   dates et heures cités dans le titre ou le texte, moins les exceptions comme « sauf le 7 décembre » ou
-  « les 7 et 8 décembre, la ligne circule normalement », une fenêtre par jour de service ; dans le
-  doute, la coupure reste), et où (`analyser` :
+  « les 7 et 8 décembre, la ligne circule normalement », une fenêtre par plage d'heures et par jour de
+  service, plusieurs dans la journée un jour de grève (« jusqu'à 6h, puis de 12h à 14h, puis de 20h à
+  22h ») ; dans le doute, la coupure reste), et où (`analyser` :
   arrêts retrouvés sur le réseau par leur nom, tronçons découpés sur le tracé).
 - `lib/geo.mjs` : géométrie des tracés (projection en mètres, découpe, simplification).
 - `lib/publication.mjs` : passage du résultat de la lecture au format des applications.
@@ -82,7 +83,7 @@ Ne sont pas publiées : les déviations sans arrêt fermé, les arrêts reporté
 itinéraires de travaux déjà dans les horaires de la semaine, qui ne coupent rien.
 
 `nonPlacees` liste les alertes `NO_SERVICE` dont le texte n'a pas permis de placer la coupure : les
-applications leur gardent une pastille sur la ligne, sans rien griser.
+applications ne les montrent que dans la page de la ligne, sans rien dessiner sur la carte.
 
 ## Fraîcheur
 

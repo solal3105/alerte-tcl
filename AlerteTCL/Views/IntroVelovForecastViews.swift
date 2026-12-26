@@ -5,14 +5,14 @@ import Shared
 //
 // Trois illustrations animées, une par page (`DESIGN.md`, « Pages de la prévision Vélo'v »). Elles
 // dessinent la démonstration du module partagé (`VelovForecastDemo`) avec les vraies briques de la fiche
-// et de la carte : graphique, curseur, marqueurs, panneau du curseur.
+// et de la carte : graphique, curseur, marqueurs, barre d'heure.
 // Aucun texte n'est écrit ici, tout vient du module partagé. Chaque animation repart de zéro quand sa
 // page passe devant, tourne en boucle tant qu'elle y reste et ne bat plus ailleurs ; avec « Réduire les
 // animations », la page montre son image la plus parlante.
 
 // MARK: - La démonstration
 
-/// La démonstration, lue une fois pour toutes : les marqueurs, les lectures de la fiche et les panneaux
+/// La démonstration, lue une fois pour toutes : les marqueurs, les lectures de la fiche et les barres
 /// de la carte des 97 échéances sont prêts avant que les animations ne tournent, qui n'ont plus qu'à
 /// les choisir.
 private enum IntroVelovDemo {
@@ -38,7 +38,7 @@ private enum IntroVelovDemo {
         IntroVelovDemo.sheet.readout(filter: IntroVelovDemo.filter, step: Int32($0))
     }
 
-    /// Le panneau du curseur de la carte à chaque échéance.
+    /// La barre d'heure de la carte à chaque échéance.
     static let mapPanels: [VelovForecastMapPanel] = steps.map {
         VelovForecastMapPanel.companion.at(originEpochMs: IntroVelovDemo.demo.ORIGIN_EPOCH_MS, step: Int32($0))
     }
@@ -221,7 +221,7 @@ private struct IntroStage<Content: View>: View {
 private struct IntroMapLayout {
     let frame: CGRect
 
-    /// Tout le plan, au-dessus du panneau du curseur.
+    /// Tout le plan, au-dessus de la barre d'heure.
     static let overview = IntroMapLayout(frame: CGRect(x: 26, y: 24, width: 268, height: 166))
 
     /// Rapport à la vue d'ensemble : les rues et les fleuves s'élargissent d'autant.
@@ -327,7 +327,7 @@ private struct IntroVelovPins: View {
 
 // MARK: - 2. Carte
 
-/// Le plan de démonstration et ses huit stations, le panneau du curseur en bas : un doigt pose le pouce
+/// Le plan de démonstration et ses huit stations, la barre d'heure en bas : un doigt pose le pouce
 /// et le fait glisser d'un arrêt de la tournée à l'autre, et les marqueurs changent de chiffre et de
 /// couleur sur son passage, jusqu'au retour à « Maintenant ».
 struct IntroVelovMap: View {
@@ -364,12 +364,9 @@ private struct IntroVelovMapFrame: View {
         let position = IntroVelovDemo.position(place.step)
         ZStack(alignment: .bottom) {
             IntroVelovPins(layout: .overview, markers: IntroVelovDemo.markers[rank])
-            VelovForecastTimeCard(panel: panel) {
-                VelovForecastSliderFace(position: position, trackLevels: nil, ticks: panel.ticks)
-                    .overlay {
-                        IntroFinger(position: position, pressed: pressed)
-                            .opacity(finger)
-                    }
+            VelovTimeBarFace(panel: panel, position: position, onDrag: nil, onReset: nil) {
+                IntroFinger(position: position, pressed: pressed)
+                    .opacity(finger)
             }
             .contentTransition(.numericText())
             .animation(.snappy, value: rank)
@@ -378,7 +375,7 @@ private struct IntroVelovMapFrame: View {
     }
 }
 
-/// Le rond d'un doigt posé sur le pouce du curseur, qui s'enfonce un peu quand il appuie.
+/// Le rond d'un doigt posé sur le pouce de la barre d'heure, qui s'enfonce un peu quand il appuie.
 private struct IntroFinger: View {
     let position: Double
     let pressed: Bool
@@ -393,9 +390,9 @@ private struct IntroFinger: View {
                 .frame(width: Self.side, height: Self.side)
                 .scaleEffect(pressed ? 0.86 : 1.08)
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: pressed)
-                .position(x: VelovForecastAxis(width: geometry.size.width).x(position), y: VelovForecastSliderFace.trackHeight / 2)
+                .position(x: VelovTimeBarTrack.x(position, width: geometry.size.width), y: geometry.size.height / 2)
         }
-        // Le doigt suit le pouce image par image : l'animation des chiffres du panneau ne doit pas le retenir.
+        // Le doigt suit le pouce image par image : l'animation des chiffres de la barre ne doit pas le retenir.
         .transaction { $0.animation = nil }
     }
 }

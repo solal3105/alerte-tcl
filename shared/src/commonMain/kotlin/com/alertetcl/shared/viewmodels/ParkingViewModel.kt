@@ -78,14 +78,18 @@ class ParkingViewModel(
     /** Le dernier relevé rendu par [velovService] : une autre liste est un relevé neuf, la même une copie gardée. */
     private var velovReading: List<VelovStation>? = null
 
-    /** Heure où [velovReading] est arrivé : le départ des prévisions, le même pour la carte et pour la fiche. */
-    private var velovOriginEpochMs: Long? = null
+    private val _velovOrigin = MutableStateFlow<Long?>(null)
+    /**
+     * Heure où [velovReading] est arrivé (epoch, ms) : le départ des prévisions, le même pour la carte, la
+     * fiche et le trajet ; null avant le premier relevé.
+     */
+    val velovOrigin: StateFlow<Long?> = _velovOrigin.asStateFlow()
 
     /** Vrai s'il y a des prévisions à montrer pour ce relevé ([VelovForecastService.isAvailable]). */
     private var velovForecastAvailable = false
 
     /** Le départ des prévisions quand il y en a à montrer, null sinon. */
-    private val velovForecastOrigin: Long? get() = velovOriginEpochMs?.takeIf { velovForecastAvailable }
+    private val velovForecastOrigin: Long? get() = _velovOrigin.value?.takeIf { velovForecastAvailable }
 
     /** Ce que comptent les marqueurs ; chaque plateforme garde ce choix et le donne par [setVelovFilter]. */
     private var velovFilter = VelovFilter.ALL
@@ -254,13 +258,13 @@ class ParkingViewModel(
      */
     private suspend fun showVelovReading(stations: List<VelovStation>?) {
         val fresh = stations !== velovReading
-        val origin = if (fresh) stations?.let { Clock.System.now().toEpochMilliseconds() } else velovOriginEpochMs
+        val origin = if (fresh) stations?.let { Clock.System.now().toEpochMilliseconds() } else _velovOrigin.value
         val available = origin != null && forecastOrNull { velovForecastService.isAvailable(origin) } == true
         if (!fresh && available == velovForecastAvailable) return
         // Plus rien ne suspend à partir d'ici : relevé, heure de départ et prévision changent ensemble.
         velovReading = stations
         _velovStations.value = stations ?: emptyList()
-        velovOriginEpochMs = origin
+        _velovOrigin.value = origin
         velovForecastAvailable = available
         if (!available) _velovForecastStep.value = 0
         prepareVelovMarkers()
@@ -270,11 +274,14 @@ class ParkingViewModel(
 
     /**
      * Fait calculer d'avance, en arrière-plan, les marqueurs des 96 échéances pour le relevé, l'heure et
-     * le filtre du moment : le curseur de la carte y trouve ensuite chaque échéance prête. Appelé quand
-     * le curseur apparaît, à chaque relevé neuf et à chaque changement de filtre ; sans prévision à
-     * montrer, rien n'est demandé.
+     * le filtre du moment : le curseur de la carte y trouve ensuite chaque échéance prête. Appelé à chaque
+     * relevé neuf et à chaque changement de filtre, seulement quand la barre d'heure a quitté
+     * « Maintenant » : à « Maintenant », le premier glissement fait partir le calcul en commençant par
+     * l'échéance sous le doigt, et le téléphone ne refait pas 96 prévisions chaque minute pour une barre
+     * que personne ne touche. Sans prévision à montrer, rien n'est demandé.
      */
     private fun prepareVelovMarkers() {
+        if (_velovForecastStep.value == 0) return
         val origin = velovForecastOrigin ?: return
         velovForecastService.prepareMarkers(_velovStations.value, origin, velovFilter)
     }
@@ -288,8 +295,8 @@ class ParkingViewModel(
             _velovForecastMarkers.value = null
             return
         }
-        // La même liste et la même heure tant que le curseur glisse : le service a préparé leurs échéances
-        // ([prepareVelovMarkers]) et répond aussitôt.
+        // La même liste et la même heure tant que le curseur glisse : dès la première demande, le service
+        // calcule toutes leurs échéances en partant de celle-ci, et répond aussitôt aux suivantes.
         val stations = _velovStations.value
         val filter = velovFilter
         scope.launch {

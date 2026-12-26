@@ -6,12 +6,11 @@ extension CityTile: Identifiable {
     public var id: String { name }
 }
 
-/// Onglet « Autour de moi » : un accueil à tuiles de verre posées sur une carte immobile (stationnement,
-/// Vélo'v, chantiers, avec leurs chiffres en direct), puis la carte de la tuile choisie, poussée dans la
-/// navigation : bouton de retour système et geste de balayage. En démo « velov… », la carte des
-/// stations s'ouvre directement.
+/// Onglet « Autour de moi » : un accueil à tuiles de verre posées sur une carte immobile (stationnement et
+/// chantiers, avec leurs chiffres en direct), puis la carte de la tuile choisie, poussée dans la
+/// navigation : bouton de retour système et geste de balayage. Les Vélo'v ont leur onglet.
 struct CityView: View {
-    /// Lien vers un parking, une station Vélo'v ou un chantier : la carte concernée s'ouvre sans passer par l'accueil.
+    /// Lien vers un parking ou un chantier : la carte concernée s'ouvre sans passer par l'accueil.
     @Binding var link: WidgetLink?
     @State private var selectedTile: CityTile?
 
@@ -25,12 +24,7 @@ struct CityView: View {
                         .navigationBarTitleDisplayMode(.inline)
                 }
         }
-        .onAppear {
-            #if DEBUG
-            if DemoShowcase.current?.hasPrefix("velov") == true { selectedTile = .velov }
-            #endif
-            open(link)
-        }
+        .onAppear { open(link) }
         .onChange(of: link) { _, link in open(link) }
     }
 
@@ -39,7 +33,6 @@ struct CityView: View {
         let wanted: CityTile?
         switch link {
         case .parking: wanted = .parkingCar
-        case .velov: wanted = .velov
         case .works: wanted = .travaux
         default: wanted = nil
         }
@@ -63,7 +56,6 @@ private struct CityChooserView: View {
     let onChoose: (CityTile) -> Void
 
     @ObservedObject private var locationService = LocationService.shared
-    @ObservedObject private var newBadges = NewBadgesViewModel.shared
 
     private let tiles: [CityTile] = CityTile.companion.all
     private var parkingTiles: [CityTile] { tiles.filter { $0.parkingType != nil } }
@@ -77,12 +69,15 @@ private struct CityChooserView: View {
                     Text("Autour de moi")
                         .font(.largeTitle.bold())
                         .padding(.bottom, 6)
+                    // Les tuiles de stationnement deux par deux ; une tuile seule sur sa rangée s'étire.
                     ForEach(Array(stride(from: 0, to: parkingTiles.count, by: 2)), id: \.self) { index in
-                        HStack(alignment: .top, spacing: 14) {
-                            tileCard(parkingTiles[index], wide: false)
-                            if index + 1 < parkingTiles.count {
+                        if index + 1 < parkingTiles.count {
+                            HStack(alignment: .top, spacing: 14) {
+                                tileCard(parkingTiles[index], wide: false)
                                 tileCard(parkingTiles[index + 1], wide: false)
                             }
+                        } else {
+                            tileCard(parkingTiles[index], wide: true)
                         }
                     }
                     ForEach(otherTiles) { tile in
@@ -93,11 +88,10 @@ private struct CityChooserView: View {
                 .padding(20)
             }
         }
-        .task { await newBadges.refresh() }
     }
 
     private func tileCard(_ tile: CityTile, wide: Bool) -> some View {
-        CityTileCard(tile: tile, wide: wide, isNew: tile == .velov && newBadges.showsVelovForecast) { onChoose(tile) }
+        CityTileCard(tile: tile, wide: wide) { onChoose(tile) }
     }
 }
 
@@ -132,8 +126,6 @@ private struct MapBackdrop: View {
 private struct CityTileCard: View {
     let tile: CityTile
     let wide: Bool
-    /// Pastille « Nouveau » dans le coin de la tuile.
-    let isNew: Bool
     let onTap: () -> Void
 
     var body: some View {
@@ -155,9 +147,6 @@ private struct CityTileCard: View {
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .topTrailing) {
-                if isNew { NewCapsule().padding(14) }
-            }
             .contentShape(RoundedRectangle(cornerRadius: 28))
         }
         .buttonStyle(.plain)
@@ -175,18 +164,6 @@ private struct CityTileCard: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
         }
-    }
-}
-
-/// « Nouveau » en blanc sur une capsule d'accent.
-private struct NewCapsule: View {
-    var body: some View {
-        Text(NewBadges.shared.LABEL)
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.appAccent, in: Capsule())
     }
 }
 

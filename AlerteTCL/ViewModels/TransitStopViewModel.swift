@@ -9,6 +9,8 @@ final class TransitStopViewModel: ObservableObject {
     @Published var mergedStops: [MergedStop] = []
     @Published var isLoadingStops = false
     @Published private(set) var visibleMergedStops: [MergedStop] = []
+    /// Les arrêts prêts pour la recherche de « Lignes et horaires » : un par nom et commune.
+    @Published private(set) var searchStops: [LinesHub.SearchStop] = []
 
     /// Non-@Published: updated by LiveMapRepresentable on every region change.
     /// Not UI state — no view observes these directly.
@@ -64,8 +66,12 @@ final class TransitStopViewModel: ObservableObject {
             }
 
             // ⚠️ CRITIQUE: Fusionner les arrêts HORS du MainActor (traitement lourd)
-            let merged = await Task.detached(priority: .userInitiated) {
-                StopMergingEngine.mergeNearbyStops(stops)
+            let (merged, searchable) = await Task.detached(priority: .userInitiated) {
+                let merged = StopMergingEngine.mergeNearbyStops(stops)
+                let searchable = LinesHub.shared.searchableStops(stops: merged.map {
+                    LinesHub.SearchStop(key: $0.id, name: $0.nom, commune: $0.stops.first?.commune ?? "", lines: $0.allLines)
+                })
+                return (merged, searchable)
             }.value
 
             AppLogger.debug("✅ Stops: \(stops.count) arrêts → \(merged.count) arrêts fusionnés")
@@ -73,6 +79,7 @@ final class TransitStopViewModel: ObservableObject {
             await MainActor.run {
                 transitStops = stops
                 mergedStops = merged
+                searchStops = searchable
                 applyVisibleFilter()
             }
         } catch is TaskTimeoutError {

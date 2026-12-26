@@ -66,9 +66,6 @@ object LineSubscriptions {
         return result
     }
 
-    fun toggle(subscriptions: Map<String, LineSubscription>, line: TransportLine): Map<String, LineSubscription> =
-        if (isSubscribed(subscriptions, line)) unsubscribe(subscriptions, line) else subscribe(subscriptions, line)
-
     /** Lignes abonnées parmi [lines], sans doublon entre code commercial et code client. */
     fun subscribedLines(subscriptions: Map<String, LineSubscription>, lines: List<TransportLine>): List<TransportLine> =
         lines.filter { isSubscribed(subscriptions, it) }

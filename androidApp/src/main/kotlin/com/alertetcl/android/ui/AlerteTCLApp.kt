@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.PedalBike
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material3.BadgedBox
@@ -49,6 +50,7 @@ import com.alertetcl.android.ui.onboarding.NotificationPermissionView
 import com.alertetcl.android.ui.city.CityScreen
 import com.alertetcl.android.ui.components.NewBadge
 import com.alertetcl.android.ui.intro.IntroDialog
+import com.alertetcl.android.ui.velov.VelovScreen
 import com.alertetcl.shared.models.Intro
 import com.alertetcl.shared.models.NewBadges
 import com.alertetcl.shared.services.VelovForecastService
@@ -59,13 +61,14 @@ private data class TabItem(val route: String, val label: String, val icon: andro
 
 private val tabs = listOf(
     TabItem("live",     "Transport", Icons.Filled.Tram),
+    TabItem("velov",    "Vélo'v",    Icons.Filled.PedalBike),
     TabItem("ville",    "Autour de moi", Icons.Filled.NearMe),
     TabItem("about",    "Info",      Icons.Filled.Info),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlerteTCLApp(initialRoute: String? = null) {
+fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null) {
     val context = LocalContext.current
     val store = remember { FavoritesStore(context) }
     val scope = rememberCoroutineScope()
@@ -76,8 +79,8 @@ fun AlerteTCLApp(initialRoute: String? = null) {
     val seenRevision = introSeenRevision ?: return
     if (onboardingDone == null) return
 
-    // Pastille « Nouveau » de la prévision Vélo'v, sur l'onglet et sur la tuile : le modèle se charge dès
-    // le lancement, et sa disponibilité est relue à chaque retour au premier plan.
+    // Pastille « Nouveau » de la prévision Vélo'v, sur l'onglet Vélo'v : le modèle se charge dès le
+    // lancement, et sa disponibilité est relue à chaque retour au premier plan.
     val velovForecastOpened by store.velovForecastBadgeOpened.collectAsState(initial = true)
     var velovForecastAvailable by remember { mutableStateOf(false) }
     var velovForecastCheckedAtMs by remember { mutableLongStateOf(0L) }
@@ -110,12 +113,13 @@ fun AlerteTCLApp(initialRoute: String? = null) {
     val backStackEntry = nav.currentBackStackEntryAsState().value
     val currentRoute = backStackEntry?.destination?.route
 
-    // Deep-link: switch tab on incoming route. En démo « velov… » ou « ville », l'onglet « Autour de moi » s'ouvre de lui-même.
+    // Deep-link: switch tab on incoming route. En démo, « velov… » ouvre l'onglet Vélo'v, « ville » celui d'« Autour de moi ».
     LaunchedEffect(initialRoute) {
         val target = initialRoute
             ?: com.alertetcl.shared.util.DemoShowcase.current?.let { demo ->
                 when {
-                    demo.startsWith("velov") || demo == "ville" -> "ville"
+                    demo.startsWith("velov") -> "velov"
+                    demo == "ville" -> "ville"
                     demo == "info" -> "about"
                     else -> null
                 }
@@ -156,7 +160,7 @@ fun AlerteTCLApp(initialRoute: String? = null) {
                                 }
                             },
                             icon = {
-                                BadgedBox(badge = { if (tab.route == "ville" && velovForecastNew) NewBadge() }) {
+                                BadgedBox(badge = { if (tab.route == "velov" && velovForecastNew) NewBadge() }) {
                                     Icon(tab.icon, contentDescription = tab.label)
                                 }
                             },
@@ -172,8 +176,9 @@ fun AlerteTCLApp(initialRoute: String? = null) {
             startDestination = "live",
             modifier = Modifier.fillMaxSize()
         ) {
-            composable("live")    { LiveMapScreen() }
-            composable("ville") { CityScreen(velovForecastNew) }
+            composable("live")    { LiveMapScreen(openLine) }
+            composable("velov")   { VelovScreen() }
+            composable("ville")   { CityScreen() }
             composable("about")   { AboutScreen(velovForecastAvailable) }
         }
     }

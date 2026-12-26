@@ -32,7 +32,7 @@ data class VelovForecastPanel(
     val scaleMax: Int,
     /** Trait de minuit et nom du jour qui commence (« mardi »). */
     val midnight: VelovForecastTick?,
-    /** Heures écrites sous le curseur, toutes les 6 h. */
+    /** L'axe des heures sous le graphique : « Maintenant », puis les heures rondes toutes les 6 h. */
     val ticks: List<VelovForecastTick>,
     /**
      * Couleur de la piste du curseur (`AppColors.velovChanceTrack`) : le palier de chacune des 96
@@ -119,7 +119,7 @@ class VelovForecastSheet internal constructor(
             },
             scaleMax = maxOf(1, forecast.state.capacity, forecast.state.count(filter)),
             midnight = timeline.midnight,
-            ticks = timeline.ticks(TICK_HOURS),
+            ticks = timeline.axis(TICK_HOURS),
             trackLevels = levels,
             risk = risk(levels, filter)
         )

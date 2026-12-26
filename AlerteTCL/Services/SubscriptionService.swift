@@ -48,10 +48,6 @@ final class SubscriptionService: ObservableObject {
         WidgetBridge.shared.publishSubscriptions(Set(updated.keys))
     }
 
-    func isSubscribed(to lineId: String) -> Bool {
-        subscriptions[lineId] != nil
-    }
-
     func isSubscribed(to line: TransportLine) -> Bool {
         rules.isSubscribed(subscriptions: subscriptions, line: line.shared)
     }
@@ -62,10 +58,6 @@ final class SubscriptionService: ObservableObject {
 
     func unsubscribe(from line: TransportLine) {
         apply(rules.unsubscribe(subscriptions: subscriptions, line: line.shared))
-    }
-
-    func toggle(line: TransportLine) {
-        apply(rules.toggle(subscriptions: subscriptions, line: line.shared))
     }
 
     func updateNotificationPreferences(for line: TransportLine, types: Set<AlertSeverity>) {

@@ -12,6 +12,9 @@ object VelovTexts {
     const val SLIDER_LABEL = "Heure de la prévision"
     const val FILTER_LABEL = "Ce que compte la prévision"
 
+    /** La croix de la barre d'heure de la carte. */
+    const val BACK_TO_NOW = "Revenir à maintenant"
+
     /** Le nom de ce que compte [filter], accordé avec [count] : « vélos », « classique », « places ». */
     fun unit(filter: VelovFilter, count: Int): String {
         val one = when (filter) {

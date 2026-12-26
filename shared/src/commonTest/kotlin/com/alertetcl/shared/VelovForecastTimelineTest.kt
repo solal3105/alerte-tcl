@@ -129,36 +129,53 @@ class VelovForecastTimelineTest {
         assertEquals(listOf(0.0, 0.5, 1.0), listOf(0, 48, 96).map(VelovForecastTimeline::position))
     }
 
-    // --- Le panneau du curseur de la carte ([VelovForecastMapPanel]).
+    @Test
+    fun anAxisStartsWithNowAndKeepsItsHoursClearOfIt() {
+        // 18 h 45 : 0 h tombe à 5 h 15 du départ, trop près de « Maintenant » pour que les deux se lisent.
+        assertEquals(listOf("Maintenant", "6 h", "12 h", "18 h"), monday.axis(6).map { it.label })
+        assertEquals(listOf(0.0, 11.25 / 24, 17.25 / 24, 23.25 / 24), monday.axis(6).map { it.position })
+    }
+
+    @Test
+    fun anyTimeAfterTheReadingIsWrittenLikeAStep() {
+        assertEquals("19 h 05", monday.clockAfter(22))
+        assertEquals(monday.clock(4), monday.clockAfter(60))
+        assertFalse(monday.isNextDayAfter(310))
+        assertTrue(monday.isNextDayAfter(320))
+    }
+
+    // --- La barre d'heure de la carte ([VelovForecastMapPanel]).
 
     private fun panel(step: Int) = VelovForecastMapPanel.at(VelovForecastSamples.MONDAY_EVENING, step)
 
     @Test
-    fun atRestTheMapSliderInvitesToDrag() {
+    fun atRestTheMapBarSaysNowWithoutAWayBack() {
         val now = panel(0)
-        assertEquals("Maintenant", now.title)
-        assertEquals("Glissez pour voir la prévision", now.hint)
+        assertEquals("Maintenant", now.time)
+        assertNull(now.day)
+        assertEquals("Maintenant", now.spoken)
+        assertFalse(now.canReset)
     }
 
     @Test
-    fun onceMovedTheMapSliderNamesTheDayAndTheHour() {
-        assertEquals("Aujourd'hui à 19 h 45", panel(4).title)
-        assertEquals("Demain à 8 h 30", panel(55).title)
-        assertEquals("Demain à 9 h", panel(57).title)
-        assertEquals("Demain à 0 h", panel(21).title)
-        assertNull(panel(4).hint)
+    fun onceMovedTheMapBarNamesTheHourAndTheDay() {
+        assertEquals("19 h 45" to "aujourd'hui", panel(4).time to panel(4).day)
+        assertEquals("8 h 30" to "demain", panel(55).time to panel(55).day)
+        assertEquals("0 h" to "demain", panel(21).time to panel(21).day)
+        assertEquals("Demain à 8 h 30", panel(55).spoken)
+        assertTrue(panel(4).canReset)
     }
 
     @Test
-    fun theMapSliderIsMarkedEveryThreeHours() {
-        assertEquals(listOf("21 h", "0 h", "3 h", "6 h", "9 h", "12 h", "15 h", "18 h"), panel(0).ticks.map { it.label })
-        assertEquals(panel(0).ticks, panel(55).ticks, "les repères ne bougent pas avec le curseur")
+    fun theMapBarIsMarkedEverySixHoursWithoutWords() {
+        assertEquals(listOf(5.25, 11.25, 17.25, 23.25).map { it / 24 }, panel(0).marks)
+        assertEquals(panel(0).marks, panel(55).marks, "les traits ne bougent pas avec le curseur")
     }
 
     @Test
-    fun theMapSliderStopsAtBothEnds() {
+    fun theMapBarStopsAtBothEnds() {
         assertEquals(panel(0), panel(-2))
         assertEquals(panel(96), panel(120))
-        assertEquals("Demain à 18 h 45", panel(96).title)
+        assertEquals("18 h 45", panel(96).time)
     }
 }

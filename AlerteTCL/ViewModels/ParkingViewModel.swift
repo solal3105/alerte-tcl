@@ -354,6 +354,13 @@ final class ParkingViewModel: ObservableObject {
     /// Voitures et Vélo'v ont une disponibilité en direct, rechargée toutes les minutes.
     var hasLiveData: Bool { selectedParkingType == .car || selectedParkingType == .velov }
 
+    /// Vrai quand le dernier relevé a moins d'une minute et qu'il a des données à montrer.
+    private var isFresh: Bool {
+        guard let lastUpdate, error == nil else { return false }
+        let shown = selectedParkingType == .velov ? !velovStations.isEmpty : !parkings.isEmpty
+        return shown && Date().timeIntervalSince(lastUpdate) < refreshInterval
+    }
+
     /// Change ce que les marqueurs Vélo'v comptent, et retient le choix.
     func selectVelovFilter(_ filter: VelovFilter) {
         guard filter != velovFilter else { return }
@@ -394,9 +401,12 @@ final class ParkingViewModel: ObservableObject {
     }
 
     /// Fait calculer en arrière-plan les marqueurs des 96 échéances du relevé et du filtre courants,
-    /// dès que le curseur est affiché : en glissant, chaque échéance est alors déjà prête.
+    /// seulement quand la barre d'heure a quitté « Maintenant » : en glissant, chaque échéance est alors
+    /// déjà prête. À « Maintenant », rien n'est calculé : le premier glissement fait partir le calcul, en
+    /// commençant par l'échéance sous le doigt, et le téléphone ne refait pas 96 prévisions chaque minute
+    /// pour une barre que personne ne touche.
     private func prepareVelovForecastMarkers() {
-        guard velovForecastAvailable else { return }
+        guard velovForecastAvailable, velovForecastStep > 0 else { return }
         VelovForecastService.companion.shared.prepareMarkers(stations: velovStations, originEpochMs: velovOriginEpochMs, filter: velovFilter)
     }
 
@@ -437,13 +447,19 @@ final class ParkingViewModel: ObservableObject {
             return
         }
         
+        // Le premier rechargement tombe une minute après le dernier relevé, pas une minute après le
+        // retour sur la carte : des données gardées depuis un instant ne sont pas redemandées.
+        let age = lastUpdate.map { Date().timeIntervalSince($0) } ?? refreshInterval
+        let firstWait = min(max(refreshInterval - age, 1), refreshInterval)
         refreshTask = Task { [weak self] in
+            var wait = firstWait
             while !Task.isCancelled {
                 guard let self else { return }
                 guard self.isViewActive else { return }
-                try? await Task.sleep(nanoseconds: UInt64(self.refreshInterval * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 guard !Task.isCancelled, self.isViewActive else { return }
                 await self.refreshLiveData()
+                wait = self.refreshInterval
             }
         }
 
@@ -469,10 +485,11 @@ final class ParkingViewModel: ObservableObject {
             // Charger les P+R en parallèle
             async let prLoad: Void = self.loadParcRelais()
 
-            // Voitures et Vélo'v : toujours recharger (temps réel).
+            // Voitures et Vélo'v : recharger si le dernier relevé date de plus d'une minute (temps réel) ;
+            // un simple retour sur l'onglet garde ce qui est à l'écran, prévision comprise.
             // Vélos/2-roues : charger via updateVisibleRegion.
             if self.hasLiveData {
-                await self.refreshLiveData()
+                if !self.isFresh { await self.refreshLiveData() }
             } else if self.parkings.isEmpty {
                 await self.loadParkingsProgressively()
             }

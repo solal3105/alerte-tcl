@@ -45,7 +45,7 @@ struct LineBadge: View {
     }
 }
 
-/// Police d'un numéro de ligne (`LineBadge`, `AlertLineBadgeView`) : elle suit la taille du texte
+/// Police d'un numéro de ligne (`LineBadge`, `LineSquareBadge`) : elle suit la taille du texte
 /// choisie dans les réglages du téléphone, jusqu'au double, et le numéro tient toujours sur une ligne,
 /// entier. Le badge s'élargit pour « C20EX » ; si la place manque vraiment, le texte rapetisse au lieu
 /// d'être coupé (« C1 » pour « C13 » avec les plus grandes tailles de texte).

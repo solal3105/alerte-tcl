@@ -14,6 +14,7 @@ import com.alertetcl.android.MainActivity
 import com.alertetcl.android.R
 import com.alertetcl.android.data.FavoritesStore
 import com.alertetcl.shared.models.AlertNotifications
+import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.services.TclApiService
 import com.alertetcl.shared.util.AppLogger
 import kotlinx.coroutines.flow.first
@@ -61,7 +62,10 @@ class AlertWorker(
             PackageManager.PERMISSION_GRANTED) return
 
         val alert = pending.alert
+        // Toucher la notification ouvre la page de la ligne, sur la carte Transport.
         val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_INITIAL_ROUTE, "live")
+            .putExtra(MainActivity.EXTRA_LINE, LinesHub.lineOf(alert))
         val pendingIntent = PendingIntent.getActivity(
             ctx, pending.key.hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

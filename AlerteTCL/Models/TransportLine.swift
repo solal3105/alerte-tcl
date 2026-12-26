@@ -68,6 +68,11 @@ extension TransportLine {
     init(shared: Shared.TransportLine) {
         self.init(ligneCom: shared.ligneCom, ligneCli: shared.ligneCli, mode: TransportMode(shared: shared.mode))
     }
+
+    /// La ligne du réseau qui porte ce nom (« C9 », « D »), d'après `LineRegistry`.
+    init(named name: String) {
+        self.init(shared: LineRegistry.shared.line(name: name))
+    }
 }
 
 extension TransportMode {

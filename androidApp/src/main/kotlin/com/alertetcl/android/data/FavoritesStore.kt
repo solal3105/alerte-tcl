@@ -82,7 +82,7 @@ class FavoritesStore(private val context: Context) {
         context.favStore.edit { p -> p[KEY_VELOV_FILTER] = filter.name }
     }
 
-    /** Vrai une fois la carte des Vélo'v ouverte : la pastille « Nouveau » de la prévision s'éteint (`NewBadges`). */
+    /** Vrai une fois la barre d'heure de l'onglet Vélo'v montrée : la pastille « Nouveau » de la prévision s'éteint (`NewBadges`). */
     val velovForecastBadgeOpened: Flow<Boolean> =
         context.favStore.data.map { p -> p[KEY_VELOV_FORECAST_BADGE_OPENED] == "1" }
 

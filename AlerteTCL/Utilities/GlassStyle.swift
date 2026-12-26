@@ -5,12 +5,13 @@ import SwiftUI
 // Tuiles, capsules, panneaux et boutons de carte partagent le même verre, dépoli pour rester lisible
 // sur n'importe quel fond de carte, en clair comme en sombre : un voile du fond des barres de carte
 // (`appMapChrome`) et un liseré net par-dessus le verre du système (Liquid Glass dès iOS 26, matériau
-// translucide avant). Le verre seul d'iOS 27 laissait trop passer la carte.
+// translucide avant). Le verre seul d'iOS 27 laissait trop passer la carte, et un voile plus léger
+// laissait le thème sombre à moitié clair sur les cartes claires.
 
 /// Le dépoli commun aux surfaces et aux boutons de verre.
 private enum GlassFrost {
     /// Le voile posé sur le verre : assez couvrant pour que le texte ne se lise plus sur la carte.
-    static let fill = Color.appMapChrome.opacity(0.72)
+    static let fill = Color.appMapChrome.opacity(0.82)
     /// Le liseré qui détache la surface de la carte.
     static let edge = Color.appNeutralBorder.opacity(0.85)
 }
@@ -104,5 +105,33 @@ struct MapTopBar<Content: View>: View {
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
         }
+    }
+}
+
+// MARK: - Bas des cartes
+
+/// Le bas d'une carte, derrière la barre d'onglets : un dégradé du fond des barres de carte
+/// (`appMapChrome`) qui monte un peu au-dessus d'elle, pour que la barre d'onglets se lise sur n'importe
+/// quel fond et garde la teinte du haut de la carte, en clair comme en sombre. Il ne capte aucun toucher.
+struct MapBottomFade: View {
+    /// Hauteur du dégradé au-dessus de la barre d'onglets.
+    private static var rise: CGFloat { 14 }
+
+    var body: some View {
+        GeometryReader { geometry in
+            LinearGradient(
+                stops: [
+                    .init(color: .appMapChrome.opacity(0), location: 0),
+                    .init(color: .appMapChrome.opacity(0.92), location: 0.5),
+                    .init(color: .appMapChrome, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: geometry.safeAreaInsets.bottom + Self.rise)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }

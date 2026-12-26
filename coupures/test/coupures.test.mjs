@@ -133,6 +133,18 @@ test("les exceptions au calendrier d'une coupure, sous toutes leurs tournures", 
   assert.equal(restreint, false);
 });
 
+test("plusieurs plages d'heures dans la même journée, comme un jour de grève", () => {
+  const plages = (message, fin = "2026-12-26 22:00:00") => lireCalendrier({ titre: "Mouvement social 26/12", message, debut: "2026-12-26 04:30:00", fin })
+    .fenetres.map((w) => `${w.debut.slice(11, 16)}-${w.fin.slice(11, 16)}`);
+  // Alerte du métro A publiée le 26 décembre 2026.
+  assert.deepEqual(plages("La ligne A ne circule pas jusqu'à 6h du matin, puis de 12h à 14h, puis de 20h à 22h. Mouvement social"), ["04:30-06:00", "12:00-14:00", "20:00-22:00"]);
+  assert.deepEqual(plages("La ligne B ne circule pas jusqu'à 6h, puis de 11h10 à 22h."), ["04:30-06:00", "11:10-22:00"]);
+  assert.deepEqual(plages("La ligne ne circule pas à partir de 21h et jusqu’à 23h.", "2026-12-27 01:30:00"), ["21:00-23:00"]);
+  assert.deepEqual(plages("La ligne ne circule pas de 21h jusqu'à 1h.", "2026-12-27 01:30:00"), ["21:00-01:00"]);
+  // « Environ » : la fin publiée reste, et le titre qui répète le texte ne double rien.
+  assert.deepEqual(plages("Ne circule pas jusqu'à 12h environ. Le métro est interrompu jusqu'à 12h environ.", "2026-12-26 13:00:00"), ["04:30-13:00"]);
+});
+
 test("deux publications qui ne diffèrent que par l'heure ont le même contenu", () => {
   assert.ok(memeContenu(publie, { ...publie, genere: "2026-11-22T11:00:00.000Z" }));
   assert.ok(!memeContenu(publie, { ...publie, coupures: publie.coupures.slice(1) }));
