@@ -1,7 +1,7 @@
 package com.alertetcl.shared.services
 
 import com.alertetcl.shared.geo.GeoRegion
-import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.MapTiles
 import com.alertetcl.shared.models.AvailabilityColor
 import com.alertetcl.shared.models.Parking
 import com.alertetcl.shared.models.ParkingState
@@ -14,8 +14,7 @@ import com.alertetcl.shared.network.dto.ParkingResponse
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.util.AppLogger
-import com.alertetcl.shared.util.SpatialTileCache
-import com.alertetcl.shared.util.TileCacheConfig
+import com.alertetcl.shared.util.TileCache
 import com.alertetcl.shared.util.parseIsoEpoch
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -34,8 +33,8 @@ class ParkingService internal constructor(private val client: HttpClient) {
     private val simpleCache = mutableMapOf<ParkingType, Pair<List<Parking>, Long>>()
     private val simpleCacheValiditySeconds = 30L
 
-    private val bikeTileCache = SpatialTileCache<Parking>(TileCacheConfig.STATIC_DATA)
-    private val motoTileCache = SpatialTileCache<Parking>(TileCacheConfig.STATIC_DATA)
+    private val bikeTileCache = TileCache<Parking>()
+    private val motoTileCache = TileCache<Parking>()
 
     private fun collectionName(type: ParkingType) = when (type) {
         ParkingType.CAR ->
@@ -63,50 +62,28 @@ class ParkingService internal constructor(private val client: HttpClient) {
         return parkings
     }
 
+    /** Les arceaux ou les places de deux-roues que montre la carte : seuls les carrés qui manquent sont demandés. */
     suspend fun fetchParkingsInRegion(type: ParkingType, region: GeoRegion, forceRefresh: Boolean = false): List<Parking> {
-        if (type == ParkingType.CAR) return fetchParkings(type, forceRefresh)
-
         val tileCache = if (type == ParkingType.BIKE) bikeTileCache else motoTileCache
-        // Pull-to-refresh : invalider les tuiles pour forcer un vrai re-fetch
+        // Rechargement demandé : ce qui est gardé ne sert plus
         if (forceRefresh) tileCache.clear()
-        tileCache.pruneExpired()
+        val (kept, missing) = tileCache.read(MapTiles.covering(region))
+        if (missing.isEmpty()) return kept
 
-        val (cached, missing) = tileCache.getItemsForBoundingBox(
-            region.minLatitude, region.minLongitude,
-            region.maxLatitude, region.maxLongitude
-        )
-        if (missing.isEmpty()) return cached
-
-        // Pagination obligatoire : GeoServer plafonne à PAGE_LIMIT features par page
-        val bbox = tileCache.bboxStringFor(missing)
-        val newParkings = mutableListOf<Parking>()
+        // Page après page : GeoServer n'en donne que PAGE_LIMIT à la fois
+        val bbox = MapTiles.boundingBox(missing)
+        val received = mutableListOf<Parking>()
         var startIndex = 0
-        var pageFeatureCount: Int
         do {
-            val (pageParkings, featureCount) = fetchPage(type, bbox = bbox, limit = PAGE_LIMIT, startIndex = startIndex)
-            newParkings += pageParkings
-            pageFeatureCount = featureCount
+            val (parkings, featureCount) = fetchPage(type, bbox = bbox, limit = PAGE_LIMIT, startIndex = startIndex)
+            received += parkings
             startIndex += featureCount
-        } while (pageFeatureCount == PAGE_LIMIT)
+        } while (featureCount == PAGE_LIMIT)
 
-        // Distribute new parkings to their tiles
-        val tileSize = TileCacheConfig.STATIC_DATA.tileSizeDegrees
-        for (tile in missing) {
-            val tileMinLon = tile.x * tileSize
-            val tileMaxLon = (tile.x + 1) * tileSize
-            val tileMinLat = tile.y * tileSize
-            val tileMaxLat = (tile.y + 1) * tileSize
-            val items = newParkings.filter {
-                it.longitude in tileMinLon..tileMaxLon &&
-                it.latitude  in tileMinLat..tileMaxLat
-            }
-            tileCache.set(tile, items)
-        }
-
-        val seen = mutableSetOf<String>()
-        val all = mutableListOf<Parking>()
-        (cached + newParkings).forEach { if (seen.add(it.id)) all += it }
-        return all
+        val byTile = received.groupBy { MapTiles.at(it.latitude, it.longitude) }
+        missing.forEach { tileCache.keep(it, byTile[it].orEmpty()) }
+        // Le rectangle demandé déborde sur des carrés déjà gardés
+        return (kept + received).distinctBy { it.id }
     }
 
     /**

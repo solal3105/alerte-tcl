@@ -230,6 +230,10 @@ pour ne toucher que ce qui change. L'écran ne déplace la carte qu'en lui donna
 publie que ce qu'il montre : chaque changement le fait repasser sur tous ses repères. Les tracés de toutes les cartes, Transport
 comprise, passent par `MapShapeLayer` : il les prépare hors du fil de l'interface, puis les pose tous d'un coup.
 
+Les arceaux (7 500, 5 Mo chez Grand Lyon) et les places de deux-roues se demandent par carrés de deux kilomètres (`MapTiles`, module
+partagé, testé), là où la carte s'est arrêtée et seulement s'ils manquent. Ne pas charger une zone par défaut à l'ouverture : la
+carte restait vide une dizaine de secondes, le temps de recevoir la ville entière.
+
 Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position, et la carte se redessine quand ce
 qu'elle observe change : ce qui n'intéresse qu'une feuille (les passages d'un arrêt) vit dans cette feuille. Ce
 qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes

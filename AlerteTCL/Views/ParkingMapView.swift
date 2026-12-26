@@ -30,14 +30,14 @@ struct ParkingMapView: View {
             map
             if let error = viewModel.error {
                 ServerErrorOverlay(error: error) {
-                    Task { await viewModel.refreshLiveData() }
+                    Task { await viewModel.reload() }
                 }
             }
             MapBottomFade()
             overlayControls
         }
         .sheet(item: $selectedParking) { parking in
-            ParkingDetailSheet(parking: parking, viewModel: viewModel)
+            ParkingDetailSheet(parking: parking)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -92,7 +92,7 @@ struct ParkingMapView: View {
                 MarkerImageCache.cluster(count: cluster.count, tint: cluster.tint, total: cluster.placesText)
             } onTap: { move = .to(cluster.coordinate, span: 0.02) }
         }
-        let relays = viewModel.selectedParkingType == .car && viewModel.showParcRelais ? viewModel.visibleParcRelais : []
+        let relays = parkingType == .car && viewModel.showParcRelais ? viewModel.visibleParcRelais : []
         return clusters + (viewModel.displayParkings + relays).map { parking in
             MapPlace(id: parking.id, coordinate: parking.coordinate, name: parking.nom) { detail in
                 parking.parkingType == .car
@@ -112,11 +112,6 @@ struct ParkingMapView: View {
         else { return }
 
         pendingParkingId = nil
-
-        // Changer le type de parking si nécessaire
-        if parking.parkingType != viewModel.selectedParkingType {
-            viewModel.selectedParkingType = parking.parkingType
-        }
 
         // Zoomer sur le parking
         move = .to(parking.coordinate, span: 0.005)
@@ -145,7 +140,7 @@ struct ParkingMapView: View {
                     }
 
                     // Filtres : voitures seulement
-                    if viewModel.selectedParkingType == .car {
+                    if parkingType == .car {
                         let hasActiveFilters = !viewModel.showRealtimeParkings || !viewModel.showParcRelais
                         MapGlassButton(systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
                             showFilters = true
@@ -166,7 +161,6 @@ struct ParkingMapView: View {
 // MARK: - Parking Detail Sheet
 struct ParkingDetailSheet: View {
     let parking: Parking
-    @ObservedObject var viewModel: ParkingViewModel
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {

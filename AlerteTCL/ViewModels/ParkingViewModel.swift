@@ -6,8 +6,10 @@ import Shared
 
 @MainActor
 final class ParkingViewModel: ObservableObject {
-    @Published var parkings: [Parking] = []
-    @Published var parcRelais: [Parking] = []
+    /// Ce que montre la carte ; chacune a son propre modèle.
+    private let type: ParkingType
+    @Published private(set) var parkings: [Parking] = []
+    @Published private(set) var parcRelais: [Parking] = []
     @Published var showRealtimeParkings: Bool = true {
         didSet {
             if oldValue != showRealtimeParkings {
@@ -41,86 +43,22 @@ final class ParkingViewModel: ObservableObject {
     @Published private(set) var error: String?
     // Pas publiés : aucun écran ne les montre, et chaque changement ferait repasser la carte sur tous ses repères
     private var isLoading = false
-    private var isLoadingInBackground = false
     private var lastUpdate: Date?
     private(set) var isViewActive = false
     /// Ce que la carte montre depuis qu'elle s'est arrêtée, et sa hauteur en degrés.
     private var visibleRegion: MKCoordinateRegion?
     private var currentZoomLevel: Double { visibleRegion?.span.latitudeDelta ?? 0.15 }
 
-    // Debounce pour éviter trop de requêtes lors du pan/zoom
-    private var regionUpdateTask: Task<Void, Never>?
-    private let regionUpdateDebounce: UInt64 = 300_000_000 // 300ms
-    
-    @Published var selectedParkingType: ParkingType = .car {
-        didSet {
-            if oldValue != selectedParkingType {
-                // 1. Vider immédiatement l'affichage pour feedback instantané
-                parkings = []
-                velovStations = []
-                velovForecastAvailable = false
-                velovForecastStep = 0
-                velovForecastMarkers = nil
-                invalidateClusterCache()
-                clearError()
-                
-                // 2. Annuler tout chargement en cours
-                currentLoadTask?.cancel()
-                regionUpdateTask?.cancel()
-                
-                // 3. Gérer l'auto-refresh (voitures et Vélo'v : disponibilité en direct)
-                stopAutoRefresh()
-                startAutoRefresh()
-                
-                // 4. Charger les nouvelles données (cache-first, viewport-first)
-                currentLoadTask = Task { [weak self] in
-                    guard let self, !Task.isCancelled else { return }
-                    if self.selectedParkingType == .velov {
-                        await self.loadVelovStations()
-                        return
-                    }
-                    
-                    // Si on a un cache, l'afficher immédiatement
-                    if let cached = self.parkingsCache[self.selectedParkingType], !cached.isEmpty {
-                        self.parkings = cached
-                        self.updateClustersIfNeeded(force: true)
-                        
-                        // Puis rafraîchir en arrière-plan pour voitures (temps réel)
-                        if self.selectedParkingType == .car {
-                            await self.loadParkings()
-                        }
-                    } else {
-                        // Pas de cache : viewport-first pour vélos/2-roues, tout pour voitures
-                        if self.selectedParkingType == .car {
-                            await self.loadParkings()
-                        } else {
-                            await self.loadParkingsProgressively()
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    private var currentLoadTask: Task<Void, Never>?
-
-    init(type: ParkingType = .car) {
-        selectedParkingType = type
-    }
-    
-    // Cache par type pour éviter de recharger
-    private var parkingsCache: [ParkingType: [Parking]] = [:]
-    
-    /// Ce qu'on charge tant que la carte n'a pas dit ce qu'elle montre.
-    private let defaultRegion = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659),
-        span: MKCoordinateSpan(latitudeDelta: 0.15, longitudeDelta: 0.15)
-    )
-    
+    /// Le chargement en cours : le suivant le remplace.
+    private var loadTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private let refreshInterval: TimeInterval = 60
     
     private let clusteringConfig: ClusteringEngine.Configuration = .default
+
+    init(type: ParkingType) {
+        self.type = type
+    }
 
     // MARK: - Viewport Filtering
     
@@ -129,7 +67,7 @@ final class ParkingViewModel: ObservableObject {
     var visibleParkings: [Parking] {
         guard visibleRegion != nil else { return parkings }
         // Buffer plus large pour les vélos pour améliorer les performances
-        let bufferConfig: ViewportFilter.BufferConfig = selectedParkingType == .bike ? .large : .standard
+        let bufferConfig: ViewportFilter.BufferConfig = type == .bike ? .large : .standard
         return parkings.visibleIn(region: visibleRegion, buffer: bufferConfig)
     }
     
@@ -142,15 +80,12 @@ final class ParkingViewModel: ObservableObject {
 
     /// Clustering actif dès que ≥ 50 points visibles (vélo/2-roues), ou selon le zoom (voitures).
     private func shouldCluster(_ visible: [Parking]) -> Bool {
-        if selectedParkingType == .bike || selectedParkingType == .motorized2Wheel {
-            return visible.count >= 50
-        }
-        return ClusteringEngine.shouldCluster(zoomLevel: currentZoomLevel, config: clusteringConfig)
+        hasLiveData ? ClusteringEngine.shouldCluster(zoomLevel: currentZoomLevel, config: clusteringConfig) : visible.count >= 50
     }
 
     private func updateClustersIfNeeded(force: Bool = false) {
         // Le filtre temps réel masque les parkings voiture et laisse les P+R (showParcRelais)
-        let visible = selectedParkingType == .car && !showRealtimeParkings ? [] : visibleParkings
+        let visible = type == .car && !showRealtimeParkings ? [] : visibleParkings
         let ids = visible.map(\.id)
         guard force || abs(currentZoomLevel - lastClusteringZoom) > 0.003 || ids != lastClusteringIds else { return }
         lastClusteringZoom = currentZoomLevel
@@ -167,135 +102,68 @@ final class ParkingViewModel: ObservableObject {
         }
     }
 
-    private func invalidateClusterCache() {
-        displayClusters = []
-        displayParkings = []
-        lastClusteringZoom = -1
-        lastClusteringIds = []
-    }
-
     /// La carte s'est arrêtée là.
     func show(_ region: MKCoordinateRegion) {
-        let previousRegion = visibleRegion
         visibleRegion = region
         updateClustersIfNeeded()
-        
-        // Pour vélos/2-roues: charger les données spatiales avec debounce
-        if selectedParkingType == .bike || selectedParkingType == .motorized2Wheel {
-            // Vérifier si la région a significativement changé
-            let significantChange = previousRegion == nil || 
-                abs(region.center.latitude - (previousRegion?.center.latitude ?? 0)) > 0.005 ||
-                abs(region.center.longitude - (previousRegion?.center.longitude ?? 0)) > 0.005
-            
-            if significantChange {
-                scheduleRegionLoad(region)
-            }
-        }
+        if !hasLiveData { loadShownRegion() }
     }
-    
-    /// Planifie un chargement de données avec debounce
-    private func scheduleRegionLoad(_ region: MKCoordinateRegion) {
-        regionUpdateTask?.cancel()
-        regionUpdateTask = Task { [weak self] in
-            // Attendre le debounce
-            try? await Task.sleep(nanoseconds: self?.regionUpdateDebounce ?? 300_000_000)
-            guard !Task.isCancelled else { return }
-            await self?.loadParkingsInRegion(region)
-        }
-    }
-    
-    func loadParkings() async {
-        guard !isLoading else { return }
-        guard !Task.isCancelled else { return }
-        
-        AppLogger.debug("🔄 ParkingViewModel: Début du chargement (\(selectedParkingType.rawValue))...")
-        let type = selectedParkingType
+
+    // MARK: - Chargement
+
+    /// Les parkings voiture, tous d'un coup : ils ne sont que quelques dizaines.
+    private func loadParkings() async {
+        guard !isLoading, !Task.isCancelled else { return }
         isLoading = true
         clearError()
         defer { isLoading = false }
-
         do {
-            let fetchedParkings = try await ParkingService.shared.fetchParkings(type: type)
-            // Si la tâche a été annulée ou le type a changé pendant le fetch, ignorer
-            guard !Task.isCancelled, type == selectedParkingType else { return }
-            parkings = fetchedParkings.sorted { $0.nom < $1.nom }
-            lastUpdate = Date()
-
-            // Mettre en cache
-            parkingsCache[type] = parkings
-            
-            // Forcer la mise à jour des clusters
-            updateClustersIfNeeded(force: true)
-            
-            AppLogger.debug("✅ ParkingViewModel: \(parkings.count) parkings \(selectedParkingType.rawValue) chargés avec succès")
-        } catch {
-            AppLogger.debug("⚠️ Erreur parkings (non-bloquante): \(error.localizedDescription)")
-            self.error = error.localizedDescription
-        }
-    }
-    
-    /// Chargement spatial pour vélos et 2-roues (charge uniquement la zone visible)
-    func loadParkingsInRegion(_ region: MKCoordinateRegion) async {
-        guard !isLoadingInBackground, !Task.isCancelled else { return }
-        
-        isLoadingInBackground = true
-        clearError()
-        
-        defer {
-            isLoadingInBackground = false
-        }
-        
-        do {
-            let fetchedParkings = try await ParkingService.shared.fetchParkingsInRegion(
-                type: selectedParkingType,
-                region: region
-            )
-            
-            // Si la tâche a été annulée pendant le fetch (changement d'onglet), ignorer
+            let found = try await ParkingService.shared.fetchParkings()
             guard !Task.isCancelled else { return }
-            
-            // Fusionner avec les parkings existants (garder les nouveaux + ceux déjà chargés)
-            var mergedParkings = parkings
-            let existingIds = Set(parkings.map { $0.id })
-            
-            for parking in fetchedParkings {
-                if !existingIds.contains(parking.id) {
-                    mergedParkings.append(parking)
-                }
-            }
-            
-            parkings = mergedParkings  // pas de sort : le tri est inutile pour l'affichage carte
-            parkingsCache[selectedParkingType] = parkings
+            parkings = found.sorted { $0.nom < $1.nom }
             lastUpdate = Date()
-            
             updateClustersIfNeeded(force: true)
-            
-            AppLogger.debug("✅ ParkingViewModel: \(fetchedParkings.count) parkings \(selectedParkingType.rawValue) chargés (total: \(parkings.count))")
-            
         } catch {
-            AppLogger.debug("⚠️ Erreur chargement spatial: \(error.localizedDescription)")
-            self.error = error.localizedDescription
+            report(error)
         }
     }
-    
-    /// Chargement initial pour vélos/2-roues basé sur la région courante
-    func loadParkingsProgressively() async {
-        // Utiliser la région visible ou la région par défaut
-        let region = visibleRegion ?? defaultRegion
-        await loadParkingsInRegion(region)
+
+    /// Les arceaux et les places de deux-roues, des milliers, seulement là où la carte s'est arrêtée. Rien n'est demandé tant qu'elle
+    /// bouge, et un nouvel endroit remplace le précédent, même s'il n'est pas arrivé. Le service garde ce qu'il a déjà reçu.
+    private func loadShownRegion() {
+        guard let region = visibleRegion else { return }
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            await self?.loadParkings(in: region)
+        }
+    }
+
+    private func loadParkings(in region: MKCoordinateRegion) async {
+        do {
+            let found = try await ParkingService.shared.fetchParkings(type: type, in: region)
+            guard !Task.isCancelled else { return }
+            clearError()
+            let known = Set(parkings.map(\.id))
+            let new = found.filter { !known.contains($0.id) }
+            guard !new.isEmpty else { return }
+            parkings += new
+            updateClustersIfNeeded(force: true)
+        } catch {
+            report(error)
+        }
     }
 
     /// Stations Vélo'v avec leur disponibilité (relais, cache d'une minute côté module partagé).
-    func loadVelovStations() async {
+    private func loadVelovStations() async {
         guard !Task.isCancelled else { return }
-        isLoading = true
         clearError()
-        defer { isLoading = false }
         // Premier affichage des stations : le modèle de prévision se charge pendant qu'elles arrivent.
         if velovStations.isEmpty { VelovForecastService.companion.shared.warmUp() }
         do {
             let stations = try await VelovService.companion.shared.fetchStations(forceRefresh: false)
-            guard !Task.isCancelled, selectedParkingType == .velov else { return }
+            guard !Task.isCancelled else { return }
             // Le tableau est gardé tel que le module partagé l'a rendu : c'est lui que la prévision reçoit.
             velovStations = stations
             let now = Date()
@@ -303,8 +171,7 @@ final class ParkingViewModel: ObservableObject {
             lastUpdate = now
             await refreshVelovForecast()
         } catch {
-            AppLogger.debug("⚠️ Stations Vélo'v indisponibles : \(error.localizedDescription)")
-            self.error = error.localizedDescription
+            report(error)
         }
     }
 
@@ -318,12 +185,12 @@ final class ParkingViewModel: ObservableObject {
     }
 
     /// Voitures et Vélo'v ont une disponibilité en direct, rechargée toutes les minutes.
-    var hasLiveData: Bool { selectedParkingType == .car || selectedParkingType == .velov }
+    private var hasLiveData: Bool { type == .car || type == .velov }
 
     /// Vrai quand le dernier relevé a moins d'une minute et qu'il a des données à montrer.
     private var isFresh: Bool {
         guard let lastUpdate, error == nil else { return false }
-        let shown = selectedParkingType == .velov ? !velovStations.isEmpty : !parkings.isEmpty
+        let shown = type == .velov ? !velovStations.isEmpty : !parkings.isEmpty
         return shown && Date().timeIntervalSince(lastUpdate) < refreshInterval
     }
 
@@ -359,7 +226,7 @@ final class ParkingViewModel: ObservableObject {
     private func refreshVelovForecast() async {
         let origin = velovOriginEpochMs
         let available = (try? await VelovForecastService.companion.shared.isAvailable(originEpochMs: origin))?.boolValue ?? false
-        guard origin == velovOriginEpochMs, selectedParkingType == .velov else { return }
+        guard origin == velovOriginEpochMs else { return }
         if available != velovForecastAvailable { velovForecastAvailable = available }
         if !available { velovForecastStep = 0 }
         prepareVelovForecastMarkers()
@@ -401,23 +268,24 @@ final class ParkingViewModel: ObservableObject {
         if error != nil { error = nil }
     }
 
-    /// Recharge le type courant quand il a des données en direct.
-    func refreshLiveData() async {
-        switch selectedParkingType {
+    /// Un chargement arrêté en route, parce que la carte a bougé ou qu'on l'a quittée, n'est pas une panne.
+    private func report(_ error: Error) {
+        guard !Task.isCancelled else { return }
+        AppLogger.debug("⚠️ \(type.rawValue) : \(error.localizedDescription)")
+        self.error = error.localizedDescription
+    }
+
+    /// Redemande ce que la carte montre.
+    func reload() async {
+        switch type {
         case .car: await loadParkings()
         case .velov: await loadVelovStations()
-        case .bike, .motorized2Wheel: break
+        case .bike, .motorized2Wheel: loadShownRegion()
         }
     }
     
-    func startAutoRefresh() {
+    private func startAutoRefresh() {
         stopAutoRefresh()
-        
-        guard hasLiveData else {
-            AppLogger.debug("⏸️ ParkingViewModel: Pas de refresh auto pour \(selectedParkingType.rawValue) (données statiques)")
-            return
-        }
-        
         // Le premier rechargement tombe une minute après le dernier relevé, pas une minute après le
         // retour sur la carte : des données gardées depuis un instant ne sont pas redemandées.
         let age = lastUpdate.map { Date().timeIntervalSince($0) } ?? refreshInterval
@@ -429,48 +297,35 @@ final class ParkingViewModel: ObservableObject {
                 guard self.isViewActive else { return }
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 guard !Task.isCancelled, self.isViewActive else { return }
-                await self.refreshLiveData()
+                await self.reload()
                 wait = self.refreshInterval
             }
         }
-
     }
     
-    func stopAutoRefresh() {
+    private func stopAutoRefresh() {
         refreshTask?.cancel()
         refreshTask = nil
     }
     
     func onAppear() {
         isViewActive = true
-        currentLoadTask?.cancel()
-        currentLoadTask = Task(priority: .userInitiated) { [weak self] in
-            guard let self = self, !Task.isCancelled else { return }
-            
-            // Restaurer depuis le cache immédiatement si disponible
-            if let cached = self.parkingsCache[self.selectedParkingType], !cached.isEmpty, self.parkings.isEmpty {
-                self.parkings = cached
-                self.updateClustersIfNeeded(force: true)
-            }
-            
+        guard hasLiveData else { return loadShownRegion() }
+        loadTask?.cancel()
+        loadTask = Task(priority: .userInitiated) { [weak self] in
+            guard let self, !Task.isCancelled else { return }
             // Les P+R, en parallèle, sur la carte des voitures
             async let prLoad: Void = self.loadParcRelais()
-
-            // Voitures et Vélo'v : recharger si le dernier relevé date de plus d'une minute (temps réel) ;
-            // un simple retour sur l'onglet garde ce qui est à l'écran, prévision comprise.
-            // Vélos/2-roues : charger ce que la carte montre (`show`).
-            if self.hasLiveData {
-                if !self.isFresh { await self.refreshLiveData() }
-            } else if self.parkings.isEmpty {
-                await self.loadParkingsProgressively()
-            }
+            // Recharger si le dernier relevé date de plus d'une minute ; un simple retour sur l'onglet garde ce qui est à l'écran,
+            // prévision comprise
+            if !self.isFresh { await self.reload() }
             _ = await prLoad
             self.startAutoRefresh()
         }
     }
 
     private func loadParcRelais() async {
-        guard selectedParkingType == .car else { return }
+        guard type == .car else { return }
         do {
             parcRelais = try await ParcRelaisService.shared.fetchParcRelais(forceRefresh: false)
         } catch {
@@ -488,9 +343,6 @@ final class ParkingViewModel: ObservableObject {
     func onDisappear() {
         isViewActive = false
         stopAutoRefresh()
-        currentLoadTask?.cancel()
-        currentLoadTask = nil
-        regionUpdateTask?.cancel()
-        regionUpdateTask = nil
+        loadTask?.cancel()
     }
 }

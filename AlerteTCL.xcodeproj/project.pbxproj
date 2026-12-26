@@ -38,7 +38,6 @@
 		D3D121E13B184C5EB32C1B9B /* MiniatureStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */; };
 		D3D14076052C47DCC5E8E759 /* VehicleCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */; };
 		D3D1B0E0218D03E22DE352D8 /* VehicleRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */; };
-		4FCB1FC62F1EC6D90031B71E /* SpatialTileCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCB1FC52F1EC6D90031B71E /* SpatialTileCache.swift */; };
 		4FCD05E12F17051200390BE1 /* MergedStop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCD05E02F17051200390BE1 /* MergedStop.swift */; };
 		4FCD05E32F17056D00390BE1 /* TransitStopViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */; };
 		C07C0000000000000000A002 /* NetworkCutViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A001 /* NetworkCutViews.swift */; };
@@ -178,7 +177,6 @@
 		D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniatureStage.swift; sourceTree = "<group>"; };
 		D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleCanvas.swift; sourceTree = "<group>"; };
 		D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleRenderer.swift; sourceTree = "<group>"; };
-		4FCB1FC52F1EC6D90031B71E /* SpatialTileCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialTileCache.swift; sourceTree = "<group>"; };
 		4FCD05E02F17051200390BE1 /* MergedStop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergedStop.swift; sourceTree = "<group>"; };
 		4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransitStopViews.swift; sourceTree = "<group>"; };
 		C07C0000000000000000A001 /* NetworkCutViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkCutViews.swift; sourceTree = "<group>"; };
@@ -298,7 +296,6 @@
 				D3D09DE2C4E054F8FFBA84B9 /* PlaceImages.swift */,
 				A1000012 /* SafeURL.swift */,
 				A1000013 /* CoordinateParsing.swift */,
-				4FCB1FC52F1EC6D90031B71E /* SpatialTileCache.swift */,
 				AAA20011 /* InitialRetry.swift */,
 				4F095CB02F16EA78001D059A /* ViewportFilter.swift */,
 			);
@@ -640,7 +637,6 @@
 				C07C0000000000000000A008 /* VelovMapView.swift in Sources */,
 				C07C0000000000000000A00A /* VelovTripViews.swift in Sources */,
 				C07C0000000000000000A00C /* VelovTripViewModel.swift in Sources */,
-				4FCB1FC62F1EC6D90031B71E /* SpatialTileCache.swift in Sources */,
 				A1000001 /* AppLogger.swift in Sources */,
 				A1000040 /* ServiceError.swift in Sources */,
 				A1000050 /* DemoShowcase.swift in Sources */,

@@ -37,7 +37,7 @@ struct VelovMapView: View {
             map
             if let error = viewModel.error {
                 ServerErrorOverlay(error: error) {
-                    Task { await viewModel.refreshLiveData() }
+                    Task { await viewModel.reload() }
                 }
             }
             MapBottomFade()
