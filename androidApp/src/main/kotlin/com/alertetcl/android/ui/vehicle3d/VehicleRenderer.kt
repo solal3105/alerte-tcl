@@ -18,7 +18,6 @@ import com.alertetcl.shared.vehicle3d.LidMesh
 import com.alertetcl.shared.vehicle3d.Mesh
 import com.alertetcl.shared.vehicle3d.Model3D
 import com.alertetcl.shared.vehicle3d.ModelImage
-import com.alertetcl.shared.vehicle3d.PinMesh
 import com.alertetcl.shared.vehicle3d.ShaderLayout
 import com.alertetcl.shared.vehicle3d.Stencil
 import com.alertetcl.shared.vehicle3d.VehicleShader
@@ -34,7 +33,6 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
     private val meshes = mapOf(
         Mesh.MODEL to GpuMesh(model.vertices, model.indices),
         Mesh.LIDS to GpuMesh(LidMesh.vertices, LidMesh.indices),
-        Mesh.PIN to GpuMesh(PinMesh.vertices, PinMesh.indices),
         Mesh.MOUTH to GpuMesh(null, mouthIndices)
     )
     private val corners = glCorners()
@@ -53,23 +51,23 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
         glBindVertexArray(0)
     }
 
-    /** Peint l'image pour la garder, comme une photo de [side] points de côté. */
-    fun picture(frame: Frame, side: Int): Bitmap {
-        val canvas = paint(frame, side, side)
+    /** Peint l'image pour la garder, comme une photo. */
+    fun picture(frame: Frame, width: Int, height: Int): Bitmap {
+        val canvas = paint(frame, width, height)
         val photo = glNew(::glGenRenderbuffers)
         val target = glNew(::glGenFramebuffers)
         glBindFramebuffer(GL_FRAMEBUFFER, target)
         glBindRenderbuffer(GL_RENDERBUFFER, photo)
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, side, side)
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height)
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, photo)
         drawCorners(programs.finish, canvas.image)
         glBindVertexArray(0)
-        val pixels = glBytes(side * side * 4)
-        glReadPixels(0, 0, side, side, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+        val pixels = glBytes(width * height * 4)
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
         glDeleteFramebuffers(1, intArrayOf(target), 0)
         glDeleteRenderbuffers(1, intArrayOf(photo), 0)
-        val upsideDown = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
-        return Bitmap.createBitmap(upsideDown, 0, 0, side, side, Matrix().apply { setScale(1f, -1f) }, false)
+        val upsideDown = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(pixels) }
+        return Bitmap.createBitmap(upsideDown, 0, 0, width, height, Matrix().apply { setScale(1f, -1f) }, false)
     }
 
     private fun paint(frame: Frame, width: Int, height: Int): Canvas {

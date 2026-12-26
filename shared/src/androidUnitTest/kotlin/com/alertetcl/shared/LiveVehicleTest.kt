@@ -3,11 +3,8 @@ package com.alertetcl.shared
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.vehicle3d.Frame
 import com.alertetcl.shared.vehicle3d.LiveVehicle
-import com.alertetcl.shared.vehicle3d.MascotMood
-import com.alertetcl.shared.vehicle3d.MascotVehicle
 import com.alertetcl.shared.vehicle3d.Mesh
 import com.alertetcl.shared.vehicle3d.Model3D
-import com.alertetcl.shared.vehicle3d.SheetVehicle
 import com.alertetcl.shared.vehicle3d.StageLight
 import java.io.File
 import kotlin.test.Test
@@ -26,13 +23,13 @@ internal fun LiveVehicle.numbers(now: Double) = frame(now, StageLight.DAY, width
 internal fun LiveVehicle.play(from: Double, to: Double) = repeat(((to - from) * 60).toInt() + 1) { numbers(from + it / 60.0) }
 
 class LiveVehicleTest {
-    private fun vehicle(of: VehicleModel, isStill: Boolean = false) = SheetVehicle(embeddedModel(of), "C3", "Gare Saint-Paul", isStill)
+    private fun vehicle(of: VehicleModel, isStill: Boolean = false) = LiveVehicle(embeddedModel(of), "C3", "Gare Saint-Paul", isStill)
 
     @Test
     fun everyVehicleHasItsModelAndCanBeDrawn() {
         for (of in VehicleModel.entries) {
             val model = embeddedModel(of)
-            val vehicle = SheetVehicle(model, "C3", "Gare Saint-Paul", isStill = false)
+            val vehicle = LiveVehicle(model, "C3", "Gare Saint-Paul", isStill = false)
             val triangles = mapOf(Mesh.MODEL to model.indices.size / 2, Mesh.MOUTH to vehicle.mouthIndices.size / 2)
             repeat(40) { step ->
                 val frame = vehicle.frame(step * 0.1, if (step % 2 == 0) StageLight.DAY else StageLight.NIGHT, width = 1194, height = 1020)
@@ -66,12 +63,12 @@ class LiveVehicleTest {
         val thrown = vehicle(VehicleModel.BUS)
         thrown.numbers(0.0)
         thrown.letGo(2.0)
-        val turning = thrown.camera(0.0, 1194.0, 1020.0).azimuth
+        val turning = thrown.camera(1194.0, 1020.0).azimuth
         thrown.play(0.0, 3.0)
-        val stopped = thrown.camera(3.0, 1194.0, 1020.0).azimuth
+        val stopped = thrown.camera(1194.0, 1020.0).azimuth
         assertTrue(stopped < turning - 50, "lancé, il continue sur son élan")
         thrown.play(3.0, 4.0)
-        assertEquals(stopped, thrown.camera(4.0, 1194.0, 1020.0).azimuth, 0.1)
+        assertEquals(stopped, thrown.camera(1194.0, 1020.0).azimuth, 0.1)
     }
 
     @Test
@@ -85,17 +82,4 @@ class LiveVehicleTest {
     }
 
     private fun Frame.numbers() = uniforms.copyOf(uniformCount)
-
-    @Test
-    fun theMascotOfAnEmptyScreenLoopsAndGoesBackToItsMood() {
-        for (mood in MascotMood.entries) {
-            val mascot = MascotVehicle(embeddedModel(VehicleModel.TRAM), mood, isStill = false)
-            mascot.play(0.0, 7.0)
-            assertEquals(mood.gesture, mascot.actor.gesture)
-            mascot.touch()
-            assertFalse(mood.gesture == mascot.actor.gesture)
-            mascot.play(7.0, 12.0)
-            assertEquals(mood.gesture, mascot.actor.gesture)
-        }
-    }
 }

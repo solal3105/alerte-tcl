@@ -43,7 +43,6 @@ object ShaderLayout {
     internal const val SHADOW_BOXES = 3
     internal const val BEAMS = 5
     internal const val SHADOW = 7
-    internal const val PIN_SHADOW = 8
 
     /** Le sol dessiné sous le véhicule : x, y, largeur, longueur. */
     internal val GROUND = doubleArrayOf(-3.2, -4.4, 6.4, 8.4)

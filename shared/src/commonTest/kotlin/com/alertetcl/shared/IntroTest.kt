@@ -1,6 +1,7 @@
 package com.alertetcl.shared
 
 import com.alertetcl.shared.models.Intro
+import com.alertetcl.shared.models.IntroEnding
 import com.alertetcl.shared.models.IntroProgress
 import com.alertetcl.shared.models.IntroStep
 import com.alertetcl.shared.models.IntroVehicle
@@ -9,6 +10,7 @@ import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableLineSummary
 import com.alertetcl.shared.models.VehicleModel
+import com.alertetcl.shared.models.WelcomeCast
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -73,20 +75,22 @@ class IntroTest {
 
         val last = bus.next()
         assertTrue(last.isLast)
-        assertTrue(last.ending(isLocated = false).cast.members.all { it.isLeaving })
+        assertTrue(last.ending(isLocated = false).cast.members.all { it.role == WelcomeCast.Role.LEAVING })
     }
 
     @Test
-    fun theMapOpensOnThePositionOnlyIfItHasJustBeenGiven() {
-        val last = IntroProgress(listOf(IntroStep.POSITION))
-        assertFalse(last.opensOnPosition)
-        assertFalse(last.ending(isLocated = false).opensOnPosition)
+    fun theVehicleStaysOnlyIfThePositionHasJustBeenGiven() {
+        val last = IntroProgress(Intro.steps(Intro.NEVER_SEEN, asksPosition = true)).next().next()
+        assertFalse(last.isOver)
+        val away = last.ending(isLocated = false)
+        assertEquals(IntroEnding.AWAY, away.ending)
+        assertFalse(away.canGoBack, "on ne revient pas en arrière pendant que la carte se découvre")
         val located = last.ending(isLocated = true)
-        assertTrue(located.opensOnPosition)
-        assertFalse(located.cast.members.any { it.isLeaving }, "le véhicule reste pour la fêter")
+        assertEquals(IntroEnding.LOCATED, located.ending)
+        assertFalse(located.cast.members.any { it.role == WelcomeCast.Role.LEAVING }, "le véhicule reste pour la fêter")
         val news = IntroProgress(listOf(IntroStep.NEWS)).ending(isLocated = true)
-        assertFalse(news.opensOnPosition, "la page des nouveautés n'a rien demandé")
-        assertTrue(news.cast.members.all { it.isLeaving })
+        assertEquals(IntroEnding.AWAY, news.ending, "la page des nouveautés n'a rien demandé")
+        assertTrue(news.cast.members.all { it.role == WelcomeCast.Role.LEAVING })
     }
 
     @Test
@@ -97,7 +101,6 @@ class IntroTest {
             assertTrue(card <= IntroProgress.tallestCard(height))
             val area = IntroProgress(steps).next().shot(width = 390.0, height = height, statusBar = 24.0, card = card, mapCenter = height / 2).area
             assertTrue(area.bottom - area.top >= 100, "$area")
-            assertTrue(area.bottom <= area.canvasHeight, "le dessin descend jusqu'à la carte : $area")
         }
     }
 

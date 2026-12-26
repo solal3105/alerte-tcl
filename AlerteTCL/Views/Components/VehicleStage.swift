@@ -2,31 +2,25 @@ import Foundation
 import QuartzCore
 import Shared
 
-/// La scène d'un véhicule en 3D : une file à elle charge le modèle, l'anime et le peint, sans jamais faire attendre
-/// l'interface. Si le téléphone n'y arrive pas, rien ne s'affiche et l'écran garde ce qu'il montre à la place. Parité
-/// Android VehicleStage.
-final class VehicleStage<Vehicle: LiveVehicle> {
+/// La scène du véhicule d'une fiche : une file à elle charge le modèle, l'anime et le peint, sans jamais faire attendre
+/// l'interface. Si le téléphone n'y arrive pas, rien ne s'affiche et le dessin fixe reste en place. Parité Android
+/// VehicleStage.
+final class VehicleStage {
     private let queue = DispatchQueue(label: "vehicule-3d", qos: .userInteractive, autoreleaseFrequency: .workItem)
     private let turn = DispatchSemaphore(value: 1)
     private let layer: CAMetalLayer
     private var onShown: (() -> Void)?
-    private let onFailure: () -> Void
     private var renderer: VehicleRenderer?
-    private var vehicle: Vehicle?
+    private var vehicle: LiveVehicle?
     private var light: StageLight
 
     /// - Parameters:
     ///   - prepare: fait le véhicule à partir de son modèle.
     ///   - onShown: appelé une fois, sur l'interface, quand la première image est à l'écran.
-    ///   - onFailure: appelé sur l'interface si le téléphone ne sait pas dessiner la 3D.
-    init(
-        model: VehicleModel, light: StageLight, layer: CAMetalLayer, prepare: @escaping (Model3D) -> Vehicle,
-        onShown: @escaping () -> Void, onFailure: @escaping () -> Void
-    ) {
+    init(model: VehicleModel, light: StageLight, layer: CAMetalLayer, prepare: @escaping (Model3D) -> LiveVehicle, onShown: @escaping () -> Void) {
         self.layer = layer
         self.light = light
         self.onShown = onShown
-        self.onFailure = onFailure
         queue.async { [self] in
             do {
                 guard let file = Model3D.companion.load(name: model.key) else { throw VehicleRenderer.Failure.model }
@@ -43,8 +37,8 @@ final class VehicleStage<Vehicle: LiveVehicle> {
         queue.async { self.light = light }
     }
 
-    /// Un geste du doigt, ou ce que l'écran demande au véhicule.
-    func act(_ action: @escaping (Vehicle) -> Void) {
+    /// Un geste du doigt.
+    func act(_ action: @escaping (LiveVehicle) -> Void) {
         queue.async { [self] in
             if let vehicle { action(vehicle) }
         }
@@ -69,6 +63,5 @@ final class VehicleStage<Vehicle: LiveVehicle> {
     private func giveUp(_ error: Error) {
         AppLogger.error("Le véhicule en 3D ne peut pas s'afficher : \(error)")
         renderer = nil
-        DispatchQueue.main.async(execute: onFailure)
     }
 }

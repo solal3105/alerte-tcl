@@ -68,6 +68,10 @@ fun Modifier.openCard(shape: Shape, color: Color, elevation: Dp = 0.dp, border: 
         .background(color, shape)
         .then(if (border != null) Modifier.border(border, shape) else Modifier)
 
+/** Le grand dessin d'un modèle, sans ligne sur sa girouette. */
+@get:DrawableRes
+internal val VehicleModel.largeDrawing: Int get() = drawings.large
+
 /** Les images d'un modèle : petite, grande et de profil, chacune avec sa version sombre (drawable-night). */
 private class Drawings(@param:DrawableRes val small: Int, @param:DrawableRes val large: Int, @param:DrawableRes val profile: Int)
 

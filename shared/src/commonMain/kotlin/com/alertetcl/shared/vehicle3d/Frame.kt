@@ -1,7 +1,7 @@
 package com.alertetcl.shared.vehicle3d
 
-/** Où sont les sommets d'un dessin : ceux du modèle, des paupières, du repère de position, ou de la bouche, recalculée. */
-enum class Mesh { MODEL, LIDS, PIN, MOUTH }
+/** Où sont les sommets d'un dessin : ceux du modèle, des paupières, ou de la bouche, recalculée. */
+enum class Mesh { MODEL, LIDS, MOUTH }
 
 /** Quelles faces on dessine. */
 enum class Faces { FRONT, BACK, BOTH }

@@ -21,8 +21,7 @@ final class VehicleRenderer {
         let (device, queue) = (workshop.device, workshop.queue)
         shapes = [
             .model: try Geometry(vertices: source.vertices, indices: source.indices, device: device),
-            .lids: try Geometry(vertices: LidMesh.shared.vertices, indices: LidMesh.shared.indices, device: device),
-            .pin: try Geometry(vertices: PinMesh.shared.vertices, indices: PinMesh.shared.indices, device: device)
+            .lids: try Geometry(vertices: LidMesh.shared.vertices, indices: LidMesh.shared.indices, device: device)
         ]
         mouth = try Geometry(vertices: nil, indices: mouthIndices, device: device)
         lightMap = try Self.lightMap(of: source, device: device)
@@ -47,22 +46,22 @@ final class VehicleRenderer {
     }
 
     /// Peint l'image pour la garder, comme une photo.
-    func picture(_ frame: Frame, side: Int) throws -> CGImage {
-        let (commands, canvas) = try paint(frame, width: side, height: side)
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.screenFormat, width: side, height: side, mipmapped: false)
+    func picture(_ frame: Frame, width: Int, height: Int) throws -> CGImage {
+        let (commands, canvas) = try paint(frame, width: width, height: height)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.screenFormat, width: width, height: height, mipmapped: false)
         descriptor.usage = .renderTarget
         guard let texture = workshop.device.makeTexture(descriptor: descriptor) else { throw Failure.memory }
         try finish(canvas, into: texture, with: commands)
         commands.commit()
         commands.waitUntilCompleted()
         guard commands.status == .completed else { throw Failure.device }
-        var pixels = Data(count: side * side * 4)
+        var pixels = Data(count: width * height * 4)
         pixels.withUnsafeMutableBytes { bytes in
             guard let start = bytes.baseAddress else { return }
-            texture.getBytes(start, bytesPerRow: side * 4, from: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0)
+            texture.getBytes(start, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB), let source = CGDataProvider(data: pixels as CFData), let picture = CGImage(
-            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: space,
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
             provider: source, decode: nil, shouldInterpolate: true, intent: .defaultIntent
         ) else { throw Failure.image }

@@ -23,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -63,13 +64,15 @@ private val tabs = listOf(
     TabItem("about",    "Info",      Icons.Filled.Info),
 )
 
+/** @param onReady appelé dès qu'il y a quelque chose à l'écran. */
 @Composable
-fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null) {
+fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null, onReady: () -> Unit) {
     val context = LocalContext.current
     val store = remember { FavoritesStore(context) }
     val scope = rememberCoroutineScope()
     // Rien à l'écran tant que l'on ne sait pas si l'accueil a été vu
     val seenRevision = store.introSeenRevision.collectAsState(initial = null).value ?: return
+    SideEffect(onReady)
     var isIntroOver by rememberSaveable { mutableStateOf(false) }
     val introSteps = remember(seenRevision, isIntroOver) {
         if (isIntroOver) emptyList() else Intro.steps(seenRevision, asksPosition = !hasLocationPermission(context))

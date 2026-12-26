@@ -6,6 +6,8 @@ import android.os.HandlerThread
 import android.util.Log
 import android.view.Choreographer
 import com.alertetcl.android.ui.gl.GlWindow
+import com.alertetcl.android.ui.gl.SurfaceStage
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.vehicle3d.LiveVehicle
 import com.alertetcl.shared.vehicle3d.Model3D
 import com.alertetcl.shared.vehicle3d.StageLight
@@ -14,19 +16,14 @@ import com.alertetcl.shared.vehicle3d.StageLight
  * La scène d'un véhicule en 3D : un fil à elle charge le modèle, l'anime et le peint au rythme de l'écran, sans jamais
  * faire attendre l'interface. Si le téléphone n'y arrive pas, rien ne s'affiche et le dessin fixe reste en place.
  *
- * @param open prépare le véhicule ; appelé sur le fil de la scène, comme [onFailure].
+ * @param prepare fait le véhicule à partir de son modèle ; appelé sur le fil de la scène.
  */
-internal class VehicleStage<V : LiveVehicle>(
-    private val surface: SurfaceTexture,
-    private var light: StageLight,
-    private val open: () -> Pair<Model3D, V>?,
-    private val onFailure: () -> Unit,
-) {
+internal class VehicleStage(private val surface: SurfaceTexture, model: VehicleModel, private var light: StageLight, prepare: (Model3D) -> LiveVehicle) : SurfaceStage {
     private val thread = HandlerThread("vehicule-3d").apply { start() }
     private val handler = Handler(thread.looper)
     private var window: GlWindow? = null
     private var renderer: VehicleRenderer? = null
-    private var vehicle: V? = null
+    private var vehicle: LiveVehicle? = null
     private var isRunning = false
     private var lastFrame = 0L
     private val pace = Pace()
@@ -45,16 +42,17 @@ internal class VehicleStage<V : LiveVehicle>(
     init {
         handler.post {
             attempt {
-                val (model, live) = checkNotNull(open()) { "Son modèle manque" }
+                val file = checkNotNull(Model3D.load(model.key)) { "Son modèle manque" }
+                val live = prepare(file)
                 window = GlWindow(surface)
-                renderer = VehicleRenderer(model, live.mouthIndices)
+                renderer = VehicleRenderer(file, live.mouthIndices)
                 vehicle = live
             }
         }
     }
 
     /** Un geste du doigt, ou ce que l'écran demande au véhicule. */
-    fun act(action: (V) -> Unit) {
+    fun act(action: (LiveVehicle) -> Unit) {
         handler.post { vehicle?.let(action) }
     }
 
@@ -62,7 +60,7 @@ internal class VehicleStage<V : LiveVehicle>(
         handler.post { this.light = light }
     }
 
-    fun setRunning(isRunning: Boolean) {
+    override fun setRunning(isRunning: Boolean) {
         handler.post {
             if (isRunning == this.isRunning) return@post
             this.isRunning = isRunning
@@ -71,8 +69,7 @@ internal class VehicleStage<V : LiveVehicle>(
         }
     }
 
-    /** Arrête tout et rend la mémoire de la carte graphique ; la scène ne resservira pas. */
-    fun close() {
+    override fun close() {
         handler.post {
             isRunning = false
             stop()
@@ -93,7 +90,6 @@ internal class VehicleStage<V : LiveVehicle>(
         runCatching(action).onFailure { error ->
             Log.w("VehicleStage", "Le véhicule en 3D ne peut pas s'afficher", error)
             stop()
-            onFailure()
         }
     }
 

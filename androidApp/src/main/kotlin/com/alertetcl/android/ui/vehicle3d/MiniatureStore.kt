@@ -1,16 +1,9 @@
 package com.alertetcl.android.ui.vehicle3d
 
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
-import android.util.Log
 import android.util.LruCache
-import com.alertetcl.android.ui.gl.GlWindow
 import com.alertetcl.shared.design.MapMiniature
 import com.alertetcl.shared.models.VehicleModel
-import com.alertetcl.shared.vehicle3d.Miniature
-import com.alertetcl.shared.vehicle3d.Model3D
 import com.alertetcl.shared.vehicle3d.StageLight
 
 /**
@@ -26,8 +19,7 @@ internal class MiniatureStore {
         override fun sizeOf(key: Key, value: Bitmap) = value.byteCount
     }
     private val expected = mutableSetOf<Key>()
-    private val interfaceThread = Handler(Looper.getMainLooper())
-    private var painter: MiniaturePainter? = null
+    private var painter: StillPainter? = null
 
     /** Quand la carte montrait les rues pour la dernière fois, en secondes ; nul si les modèles ont rendu leur mémoire. */
     private var lastNeeded: Double? = null
@@ -36,12 +28,11 @@ internal class MiniatureStore {
     fun picture(key: Key): Bitmap? {
         pictures[key]?.let { return it }
         if (expected.add(key)) {
-            val painter = painter ?: MiniaturePainter().also { painter = it }
-            painter.paint(key) { picture ->
-                interfaceThread.post {
-                    pictures.put(key, picture)
-                    expected -= key
-                }
+            val painter = painter ?: StillPainter().also { painter = it }
+            painter.paint(key.model, { vehicle, renderer -> renderer.picture(vehicle.miniature(key.direction, key.light, key.pixels), key.pixels, key.pixels) }) { picture ->
+                if (picture == null) return@paint
+                pictures.put(key, picture)
+                expected -= key
             }
         }
         return null
@@ -62,39 +53,5 @@ internal class MiniatureStore {
         expected.clear()
         painter?.close()
         painter = null
-    }
-}
-
-/** Peint sur un fil à lui, sans rien montrer ; chaque modèle n'y est chargé qu'une fois. */
-private class MiniaturePainter {
-    private val thread = HandlerThread("miniatures").apply { start() }
-    private val handler = Handler(thread.looper)
-    private var window: GlWindow? = null
-    private val programs by lazy { VehicleRenderer.Programs() }
-    private val easels = mutableMapOf<VehicleModel, Pair<Miniature, VehicleRenderer>>()
-
-    /** @param onPainted appelé sur le fil du peintre ; jamais, si le téléphone n'y arrive pas. */
-    fun paint(key: MiniatureStore.Key, onPainted: (Bitmap) -> Unit) {
-        handler.post {
-            runCatching {
-                window = window ?: GlWindow(null)
-                val (miniature, renderer) = easels.getOrPut(key.model) { easel(key.model) }
-                onPainted(renderer.picture(miniature.frame(key.direction, key.light, key.pixels), key.pixels))
-            }.onFailure { Log.w("MiniatureStore", "La miniature ${key.model.key} ne se peint pas", it) }
-        }
-    }
-
-    fun close() {
-        handler.removeCallbacksAndMessages(null)
-        handler.post {
-            window?.close()
-            thread.quitSafely()
-        }
-    }
-
-    private fun easel(model: VehicleModel): Pair<Miniature, VehicleRenderer> {
-        val file = checkNotNull(Model3D.load(model.key)) { "Son modèle manque" }
-        val miniature = Miniature(file)
-        return miniature to VehicleRenderer(file, miniature.mouthIndices, programs)
     }
 }

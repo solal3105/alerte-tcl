@@ -1,6 +1,5 @@
 package com.alertetcl.shared.vehicle3d
 
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -83,10 +82,7 @@ internal class Skeleton(bones: List<BoneRest>, private val sizes: ModelSizes, pr
     private fun placeEye(pose: Pose, side: Side, moved: MutableMap<Bone, Matrix4>) {
         val lids = pose.lids.getValue(side)
         moved[side.eye] = local.getValue(side.eye) * turned(pose.lookX, pose.lookY)
-        moved[side.upperLid] = local.getValue(side.upperLid) * (
-            Matrix4.of(rotation = Vec3(0.0, side.sign * lids.slant, 0.0)) *
-                Matrix4.of(rotation = Vec3(-(lids.upper + lids.upperDome - 90), 0.0, 0.0))
-            )
+        moved[side.upperLid] = local.getValue(side.upperLid) * Matrix4.of(rotation = Vec3(-(lids.upper + lids.upperDome - 90), 0.0, 0.0))
         moved[side.lowerLid] = local.getValue(side.lowerLid) * Matrix4.of(rotation = Vec3(180 - lids.lower + (lids.lowerDome - 90), 0.0, 0.0))
     }
 
@@ -130,9 +126,6 @@ internal class Skeleton(bones: List<BoneRest>, private val sizes: ModelSizes, pr
     companion object {
         /** Du pied d'un bras de l'antenne à sa rotule, dans l'archet. */
         private const val ARM_LENGTH = 0.318
-        internal const val TRAM_WHEEL = 0.084
-
-        /** Degrés dont tournent les roues pour avancer de [distance]. */
-        internal fun rolled(distance: Double) = distance / TRAM_WHEEL * 180 / PI
+        private const val TRAM_WHEEL = 0.084
     }
 }

@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import com.alertetcl.android.ui.gl.GlWindow
+import com.alertetcl.android.ui.gl.SurfaceStage
 import com.alertetcl.android.ui.gl.glCorners
 import com.alertetcl.android.ui.gl.glDrawCorners
 import com.alertetcl.android.ui.gl.glNew
@@ -21,15 +22,19 @@ import com.alertetcl.android.ui.gl.glProgram
  * celle-ci porte l'image en haut, sur fond noir, et son opacité en bas, en gris ; la carte graphique les réunit. Si le
  * téléphone n'y arrive pas, rien ne s'affiche et l'image fixe reste en place.
  *
+ * @param loopsFrom d'où il repart quand il recommence, en secondes.
  * @param open ouvre la vidéo.
  * @param onEnd appelé sur le fil du film quand il est fini ; nul : il recommence.
  */
-internal class FilmStage(private val surface: SurfaceTexture, private val open: () -> AssetFileDescriptor, private val onEnd: (() -> Unit)?) {
+internal class FilmStage(
+    private val surface: SurfaceTexture, private val loopsFrom: Double, private val open: () -> AssetFileDescriptor, private val onEnd: (() -> Unit)?,
+) : SurfaceStage {
     private val thread = HandlerThread("film").apply { start() }
     private val handler = Handler(thread.looper)
     private var window: GlWindow? = null
     private var painter: FilmPainter? = null
     private var player: MediaPlayer? = null
+    private var isRunning = false
 
     init {
         handler.post { attempt(::start) }
@@ -43,10 +48,23 @@ internal class FilmStage(private val surface: SurfaceTexture, private val open: 
         val input = Surface(painter.film)
         player.setSurface(input)
         input.release()
-        player.isLooping = onEnd == null
-        player.setOnCompletionListener { onEnd?.invoke() }
+        player.isLooping = onEnd == null && loopsFrom == 0.0
+        player.setOnCompletionListener { onEnd?.invoke() ?: attempt(::startAgain) }
         player.prepare()
-        player.start()
+    }
+
+    private fun startAgain() {
+        player?.seekTo((loopsFrom * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
+        player?.start()
+    }
+
+    /** Il commence, ou reprend où il en était. */
+    override fun setRunning(isRunning: Boolean) {
+        handler.post {
+            if (isRunning == this.isRunning) return@post
+            this.isRunning = isRunning
+            attempt { if (isRunning) player?.start() else player?.pause() }
+        }
     }
 
     private fun draw() {
@@ -55,8 +73,7 @@ internal class FilmStage(private val surface: SurfaceTexture, private val open: 
         window.show()
     }
 
-    /** Arrête tout ; le film ne resservira pas. */
-    fun close() {
+    override fun close() {
         handler.post {
             stop()
             surface.release()

@@ -1,5 +1,6 @@
-package com.alertetcl.shared.vehicle3d
+package com.alertetcl.shared.design
 
+import com.alertetcl.shared.vehicle3d.mix
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -17,6 +18,9 @@ class IconBackdrop(private val width: Double, private val height: Double) {
     val size: Double = minOf(300.0, 0.72 * width, 0.40 * height)
     val centerX: Double = width / 2
     val centerY: Double = 0.44 * height
+
+    /** Où le film du tram ([Film.WELCOME]) se superpose à celui de l'icône, mesuré sur elle. */
+    val tram: Placement get() = Placement(centerX + 0.03137 * size, centerY + 0.40268 * size, scale = 0.36690 * size)
 
     /**
      * Le disque et la pointe de son secteur bleu. L'anneau est un voile blanc sur le bord du disque, de [radius] à
@@ -71,6 +75,6 @@ class IconBackdrop(private val width: Double, private val height: Double) {
         private const val COVERING_RADIUS = 428.0
 
         /** L'ombre du véhicule sur le sol, de 0 à 1 : elle remplace celle de l'icône dès que le disque commence à s'ouvrir. */
-        internal fun groundShadow(opening: Double): Double = (opening / 0.2).coerceIn(0.0, 1.0)
+        private fun groundShadow(opening: Double): Double = (opening / 0.2).coerceIn(0.0, 1.0)
     }
 }

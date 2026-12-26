@@ -6,25 +6,32 @@ import SwiftUI
 /// de la fiche dit la même chose (parité Android LiveVehicleView).
 struct LiveVehicleView: View {
     private let model: VehicleModel
-    @StateObject private var canvas: VehicleCanvasState<SheetVehicle>
+    @StateObject private var canvas: VehicleCanvasState
 
     init(model: VehicleModel, line: String, destination: String?) {
         self.model = model
         let isStill = UIAccessibility.isReduceMotionEnabled
         _canvas = StateObject(wrappedValue: VehicleCanvasState(model: model) {
-            SheetVehicle(model: $0, line: line, destination: destination, isStill: isStill)
+            LiveVehicle(model: $0, line: line, destination: destination, isStill: isStill)
         })
     }
 
     var body: some View {
-        PlacedVehicle(canvas: canvas, place: .sheet) { step, speed in
-            canvas.act { vehicle in
-                vehicle.drag(share: step)
-                if let speed { vehicle.letGo(speed: speed) }
+        let place = VehicleDrawing.Place.sheet
+        let scale = CGFloat(place.scale)
+        let ground = CGFloat(VehicleDrawing.shared.GROUND) * scale
+        Color.clear
+            .frame(height: CGFloat(place.height))
+            .overlay(alignment: .bottom) {
+                VehicleIllustration(model: model, place: place)
+                    .opacity(canvas.isShown ? 0 : 1)
             }
-        } drawing: {
-            VehicleIllustration(model: model, place: .sheet)
-                .opacity(canvas.isShown ? 0 : 1)
-        }
+            .overlay(alignment: .bottom) {
+                // La toile prend toute la largeur et dépasse vers le haut, pour qu'il puisse sauter
+                VehicleCanvas(state: canvas, touchableHeight: ground + CGFloat(place.height))
+                    .frame(height: CGFloat(VehicleDrawing.shared.LIVE_HEIGHT) * scale)
+                    .offset(y: ground)
+                    .accessibilityHidden(true)
+            }
     }
 }

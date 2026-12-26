@@ -1,5 +1,6 @@
 package com.alertetcl.shared.vehicle3d
 
+import com.alertetcl.shared.design.VehicleDrawing
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -81,4 +82,20 @@ internal class Camera3D(
             -sin(elevation * RADIANS)
         )
     }
+}
+
+/**
+ * Le cadrage d'un dessin ([VehicleDrawing]), haut de [tall] unités, le véhicule tourné de [turn] degrés : de trois quarts, il
+ * est à la place exacte de son dessin ; plus on le tourne, plus c'est son milieu qu'on regarde.
+ */
+internal fun VehicleEntry.drawnCamera(turn: Double, width: Double, height: Double, tall: Double): Camera3D {
+    val asDrawn = (1 + cos(turn * RADIANS)) / 2
+    val (aim, slideX, slideY) = drawing
+    val scale = height / tall
+    return Camera3D(
+        azimuth = turn - 38, elevation = 13.0, distance = 26.0,
+        target = Vec3(0.0, mix(middle, aim, asDrawn), 0.70), scale = scale,
+        x = width / 2 + slideX * asDrawn * scale,
+        y = height - (VehicleDrawing.HEIGHT / 2 - slideY * asDrawn) * scale
+    )
 }

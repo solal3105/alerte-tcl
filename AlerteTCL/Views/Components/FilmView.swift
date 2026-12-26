@@ -13,20 +13,16 @@ struct FilmView: View {
     var onEnd: (() -> Void)?
     @State private var isOnScreen = false
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var isStill
 
     var body: some View {
-        FilmScreen(
-            film: film, isNight: colorScheme == .dark,
-            isPlaying: isPlaying && isOnScreen && scenePhase != .background && !isStill, onEnd: onEnd
-        )
-        .aspectRatio(film.width / film.height, contentMode: .fit)
-        .frame(maxWidth: film.width, maxHeight: film.height)
-        .onAppear { isOnScreen = true }
-        .onDisappear { isOnScreen = false }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        FilmScreen(film: film, isNight: colorScheme == .dark, isPlaying: isPlaying && isOnScreen && !isStill, onEnd: onEnd)
+            .aspectRatio(film.width / film.height, contentMode: .fit)
+            .frame(maxWidth: film.width, maxHeight: film.height)
+            .onAppear { isOnScreen = true }
+            .onDisappear { isOnScreen = false }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -49,12 +45,16 @@ private struct FilmScreen: UIViewRepresentable {
     }
 }
 
-/// L'image fixe et, par-dessus, la vidéo : elles se remplacent quand la vidéo est prête, puis quand elle s'arrête.
-private final class FilmScreenView: UIView {
+/// L'image fixe et, par-dessus, la vidéo : elles se remplacent quand la vidéo est prête, puis quand elle s'arrête. En
+/// arrière-plan, la vidéo attend, et reprend où elle en était.
+final class FilmScreenView: UIView {
+    /// La vidéo remplace l'image fixe.
+    var onShown: (() -> Void)?
     var onEnd: (() -> Void)?
     private let still = UIImageView()
     private let screen = AVPlayerLayer()
     private var movie: URL?
+    private var start = CMTime.zero
     private var signals: Set<AnyCancellable> = []
 
     /// Un film n'a pas de son : il ne coupe pas la musique qu'on écoute.
@@ -86,6 +86,7 @@ private final class FilmScreenView: UIView {
         guard movie != self.movie else { return }
         stop()
         self.movie = movie
+        start = CMTime(seconds: film.loopsFrom, preferredTimescale: 600)
         still.image = UIImage(named: "Films/\(film.key)")
     }
 
@@ -100,12 +101,14 @@ private final class FilmScreenView: UIView {
         screen.player = player
         screen.publisher(for: \.isReadyForDisplay)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] isReady in self?.still.isHidden = isReady }
+            .sink { [weak self] isReady in
+                self?.still.isHidden = isReady
+                if isReady { self?.onShown?() }
+            }
             .store(in: &signals)
-        NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.finish() }
-            .store(in: &signals)
+        on(AVPlayerItem.didPlayToEndTimeNotification, of: player.currentItem) { $0.finish() }
+        on(UIApplication.didEnterBackgroundNotification) { $0.screen.player?.pause() }
+        on(UIApplication.willEnterForegroundNotification) { $0.screen.player?.play() }
         player.play()
     }
 
@@ -115,7 +118,16 @@ private final class FilmScreenView: UIView {
         screen.player = nil
     }
 
+    private func on(_ signal: Notification.Name, of sender: AnyObject? = nil, _ action: @escaping (FilmScreenView) -> Void) {
+        NotificationCenter.default.publisher(for: signal, object: sender)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                if let self { action(self) }
+            }
+            .store(in: &signals)
+    }
+
     private func finish() {
-        if let onEnd { onEnd() } else { screen.player?.seek(to: .zero) }
+        if let onEnd { onEnd() } else { screen.player?.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero) }
     }
 }

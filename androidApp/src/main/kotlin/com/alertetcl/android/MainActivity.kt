@@ -4,6 +4,8 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,13 +28,23 @@ class MainActivity : ComponentActivity() {
         }
         val initialRoute = intent?.getStringExtra(EXTRA_INITIAL_ROUTE)
         val openLine = intent?.getStringExtra(EXTRA_LINE)
+        var isReady = false
         setContent {
             AlerteTCLTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AlerteTCLApp(initialRoute = initialRoute, openLine = openLine)
+                    AlerteTCLApp(initialRoute = initialRoute, openLine = openLine, onReady = { isReady = true })
                 }
             }
         }
+        keepSplashUntil { isReady }
+    }
+
+    /** L'écran de démarrage, avec l'icône, reste là tant que l'application n'a rien à montrer : sinon, un écran vide passe entre les deux. */
+    private fun keepSplashUntil(isReady: () -> Boolean) {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw() = isReady().also { if (it) content.viewTreeObserver.removeOnPreDrawListener(this) }
+        })
     }
 
     override fun onResume() {

@@ -5,20 +5,18 @@ import kotlin.reflect.KProperty
 
 /** Ce qu'un geste peut bouger, avec sa valeur au repos. */
 internal enum class Channel(val rest: Double = 0.0, val isFace: Boolean = false, val isBlended: Boolean = true) {
-    X, Y, Z, TURN, PITCH, LEAN, SQUASH, TOP_PITCH, TOP_LEAN, TOP_TURN, TRAILER_TURN, TRAILER_PITCH, TRAILER_LEAN,
-    MAST_PITCH, MAST_LEAN, MAST_STRETCH(1.0), MAST_X, MAST_Z, MAST_TILT, FOLD, WIPER,
+    X, Y, Z, TURN, PITCH, LEAN, SQUASH, TOP_PITCH, TOP_TURN, TRAILER_TURN,
+    MAST_PITCH, MAST_LEAN, MAST_STRETCH(1.0), WIPER,
     WHEELS(isBlended = false),
-    PIN_HEIGHT, PIN_STRETCH, PIN_TURN,
     LOOK_X(isFace = true), LOOK_Y(isFace = true), LAMP(1.0, isFace = true),
     UPPER_LEFT(74.0, isFace = true), UPPER_RIGHT(74.0, isFace = true), LOWER_LEFT(-74.0, isFace = true), LOWER_RIGHT(-74.0, isFace = true),
     UPPER_DOME_LEFT(88.0, isFace = true), UPPER_DOME_RIGHT(88.0, isFace = true),
     LOWER_DOME_LEFT(88.0, isFace = true), LOWER_DOME_RIGHT(88.0, isFace = true),
-    SLANT_LEFT(isFace = true), SLANT_RIGHT(isFace = true),
 }
 
 /** Des paupières qui disent quelque chose. */
 internal enum class EyeShape(val upper: Double, val lower: Double, val upperDome: Double, val lowerDome: Double) {
-    HAPPY(24.0, 13.0, 128.0, 52.0), ASLEEP(-9.0, -20.0, 52.0, 128.0), CLOSED(-10.0, -19.0, 88.0, 88.0), SQUINT(38.0, -4.0, 100.0, 70.0)
+    HAPPY(24.0, 13.0, 128.0, 52.0), CLOSED(-10.0, -19.0, 88.0, 88.0)
 }
 
 /** La posture d'un instant : les gestes y ajoutent leurs mouvements. Angles en degrés, longueurs en largeurs de véhicule. */
@@ -35,23 +33,13 @@ internal class Channels {
     var lean by Channel.LEAN
     var squash by Channel.SQUASH
     var topPitch by Channel.TOP_PITCH
-    var topLean by Channel.TOP_LEAN
     var topTurn by Channel.TOP_TURN
     var trailerTurn by Channel.TRAILER_TURN
-    var trailerPitch by Channel.TRAILER_PITCH
-    var trailerLean by Channel.TRAILER_LEAN
     var mastPitch by Channel.MAST_PITCH
     var mastLean by Channel.MAST_LEAN
     var mastStretch by Channel.MAST_STRETCH
-    var mastX by Channel.MAST_X
-    var mastZ by Channel.MAST_Z
-    var mastTilt by Channel.MAST_TILT
-    var fold by Channel.FOLD
     var wiper by Channel.WIPER
     var wheels by Channel.WHEELS
-    var pinHeight by Channel.PIN_HEIGHT
-    var pinStretch by Channel.PIN_STRETCH
-    var pinTurn by Channel.PIN_TURN
     var lookX by Channel.LOOK_X
     var lookY by Channel.LOOK_Y
     var lamp by Channel.LAMP
@@ -69,8 +57,7 @@ internal class Channels {
         fun of(left: Channel, right: Channel) = values[(if (side == Side.LEFT) left else right).ordinal]
         return Eyelids(
             upper = of(Channel.UPPER_LEFT, Channel.UPPER_RIGHT), lower = of(Channel.LOWER_LEFT, Channel.LOWER_RIGHT),
-            upperDome = of(Channel.UPPER_DOME_LEFT, Channel.UPPER_DOME_RIGHT), lowerDome = of(Channel.LOWER_DOME_LEFT, Channel.LOWER_DOME_RIGHT),
-            slant = of(Channel.SLANT_LEFT, Channel.SLANT_RIGHT)
+            upperDome = of(Channel.UPPER_DOME_LEFT, Channel.UPPER_DOME_RIGHT), lowerDome = of(Channel.LOWER_DOME_LEFT, Channel.LOWER_DOME_RIGHT)
         )
     }
 
@@ -97,14 +84,6 @@ internal class Channels {
     /** Ouvre plus grand les yeux, ou les ferme un peu si [amount] est négatif. */
     fun raiseLids(amount: Double, vararg sides: Side = Side.BOTH) {
         for (side in sides) values[(if (side == Side.LEFT) Channel.UPPER_LEFT else Channel.UPPER_RIGHT).ordinal] += amount
-    }
-
-    /** Baisse la paupière du haut jusqu'à [upper], de 0 (comme avant) à 1. */
-    fun lowerLid(side: Side, upper: Double, k: Double) = mixTo(if (side == Side.LEFT) Channel.UPPER_LEFT else Channel.UPPER_RIGHT, upper, k)
-
-    /** Incline la paupière du haut, comme un sourcil. */
-    fun slantLid(side: Side, amount: Double) {
-        values[(if (side == Side.LEFT) Channel.SLANT_LEFT else Channel.SLANT_RIGHT).ordinal] += amount
     }
 
     /** Ajoute une bouche au mélange. */

@@ -1,6 +1,6 @@
 package com.alertetcl.shared
 
-import com.alertetcl.shared.vehicle3d.IconBackdrop
+import com.alertetcl.shared.design.IconBackdrop
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos

@@ -43,8 +43,8 @@ internal enum class Side(val sign: Int, val eye: Bone, val upperLid: Bone, val l
 /** Ce qu'une pose ajoute au repos d'un os. */
 internal data class BoneMove(val rotation: Vec3 = Vec3.ZERO, val translation: Vec3 = Vec3.ZERO, val scale: Vec3 = Vec3.ONE)
 
-/** Les paupières d'un phare : la hauteur de leur bord, la largeur de leur calotte et leur inclinaison, en degrés. */
-internal class Eyelids(val upper: Double, val lower: Double, val upperDome: Double, val lowerDome: Double, val slant: Double)
+/** Les paupières d'un phare : la hauteur de leur bord et la largeur de leur calotte, en degrés. */
+internal class Eyelids(val upper: Double, val lower: Double, val upperDome: Double, val lowerDome: Double)
 
 /** Une image du personnage : tout ce qu'il faut pour le dessiner. */
 internal class Pose(
@@ -58,11 +58,7 @@ internal class Pose(
     /** Le véhicule entier ploie, le toit plus que les roues. */
     val flexX: Double,
     val flexY: Double,
-    /** 1 : l'antenne du tram est couchée. */
+    /** De combien l'antenne du tram se tasse sous une secousse ; à 1, elle serait couchée. */
     val fold: Double,
     val wheels: Double,
-    /** Ce que le geste fait faire au repère de position, s'il est là ([PinPose]). */
-    val pinHeight: Double,
-    val pinStretch: Double,
-    val pinTurn: Double,
 )

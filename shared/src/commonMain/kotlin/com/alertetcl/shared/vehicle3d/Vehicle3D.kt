@@ -5,7 +5,6 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
 import com.alertetcl.shared.vehicle3d.ShaderLayout as At
 
 /** Dessine un véhicule dans une pose : la liste de ses pièces, dans l'ordre, et les données de chacune. */
@@ -21,11 +20,6 @@ internal class Vehicle3D(private val model: Model3D) {
     private val mouth = MouthMesh(model)
     private val writer = FrameWriter()
 
-    /** Où se plante le repère de position, et de quoi lire ses points, qui ne sont pas rangés dans la boîte du modèle. */
-    private val pinPlace = WelcomeStage.PIN + Vec3(0.0, entry.middle, 0.0)
-    private val pinBox = (1 / header.extent).let { k ->
-        Matrix4.of(translation = Vec3(header.low[0], header.low[1], header.low[2]) * -k - Vec3(0.5, 0.5), scale = Vec3.ONE * k)
-    }
     private val glass = header.pieces.filter { it.look == Look.GLASS }
     private val wheel = header.pieces.find { it.look == Look.WHEEL }
     private val headlight = header.pieces.first { it.look == Look.HEADLIGHT }
@@ -40,8 +34,7 @@ internal class Vehicle3D(private val model: Model3D) {
     /** Les colonnes allumées sur la girouette ([LedSign]). */
     var display: List<Int> = emptyList()
 
-    /** [pin] : le repère de position, s'il est à côté de lui. */
-    fun frame(pose: Pose, camera: Camera3D, light: Lighting, width: Int, height: Int, pin: PinPose? = null): Frame {
+    fun frame(pose: Pose, camera: Camera3D, light: Lighting, width: Int, height: Int): Frame {
         val placed = skeleton.lookAt(camera.position, pose, skeleton.place(pose))
         val jump = max(0.0, placed.getValue(Bone.CHASSIS)[11] - CHASSIS_HEIGHT + sizes.ground)
         writer.begin()
@@ -50,7 +43,6 @@ internal class Vehicle3D(private val model: Model3D) {
         for (piece in solid) drawPiece(piece, if (piece.daylight) day else Vec3.ZERO)
         wheel?.let { drawWheels(it, pose, placed, day) }
         for (side in Side.BOTH) drawEye(pose, placed, side)
-        pin?.takeIf { it.size > 0.01 }?.let(::drawPin)
         mouth.show(pose.mouth)
         drawMouth(skeleton.skin(Bone.BODY, placed))
         for (piece in glass) add(piece, piece.start, piece.count, DrawState.GLASS_BACK, THROUGH_SKIN)
@@ -58,7 +50,6 @@ internal class Vehicle3D(private val model: Model3D) {
         for (side in Side.BOTH) drawLids(pose, placed, side)
         writer.nextBlock()
         writeShadow(pose, light, placed, jump)
-        pin?.let { writer.set(At.PIN_SHADOW, pinPlace.x, pinPlace.y, 0.16 + 0.30 * it.height, 0.5 * it.size / (1 + 5 * it.height)) }
         return writer.frame(mouth)
     }
 
@@ -128,15 +119,6 @@ internal class Vehicle3D(private val model: Model3D) {
         val at = placed.getValue(side.eye)
         add(headlight, headlight.start, headlight.count, DrawState.SOLID, rigid = at, fixedLight = 0.8, lampSize = size)
         if (size > 0.02) add(lamp, lamp.start, lamp.count, DrawState.SOLID, rigid = at * Matrix4.of(scale = Vec3(size, 1.0, size)), fixedLight = 1.0, lampSize = size)
-    }
-
-    /** Le repère de position, un de ses ronds blancs tourné vers nous. */
-    private fun drawPin(pin: PinPose) {
-        val size = PIN_SIZE * pin.size
-        val wide = size / sqrt(1 + pin.stretch)
-        val at = Matrix4.of(Vec3(0.0, 0.0, pin.turn - 36), pinPlace + Vec3(0.0, 0.0, pin.height), Vec3(wide, wide, size * (1 + pin.stretch)))
-        writer.add(Draw(Mesh.PIN, 0, PinMesh.indices.size / 2, DrawState.SOLID, 0f, null))
-        describe(Look.PLAIN, 0, 0.97, true, VARNISHED, PAINTED, rigid = at * pinBox)
     }
 
     /** L'ouverture se découpe dans la face, puis on dessine ce qu'on voit dedans. */
@@ -224,7 +206,6 @@ internal class Vehicle3D(private val model: Model3D) {
         /** Au bord de l'image, l'ombre s'éteint au lieu d'être coupée net. */
         const val MARGIN = 0.13
         const val THROUGH_SKIN = 1.5
-        const val PIN_SIZE = 1.12
         /** Les sept rangs d'une lettre, et un peu d'air au-dessus et en dessous. */
         const val DISPLAY_ROWS = 8.2
         const val MAX_COLUMNS = 4 * 3 * (At.FRAME_SIZE - At.TEXT)
@@ -237,9 +218,6 @@ internal class Vehicle3D(private val model: Model3D) {
         val TONGUE = listOf(0.45, 0.5, 0.2, 0.2, 0.0, 0.0)
         val MOUTH_COLOR = listOf(0.0110, 0.0284, 0.0595)
         val TONGUE_COLOR = listOf(1.0, 0.2122, 0.2384)
-
-        /** Sa couleur est celle de ses sommets. */
-        val PAINTED = listOf(1.0, 1.0, 1.0)
 
         operator fun <T> List<T>.component6() = this[5]
         operator fun <T> List<T>.component7() = this[6]

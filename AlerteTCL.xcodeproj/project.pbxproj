@@ -104,6 +104,8 @@
 		D3D154E413B47CC29AEBE62B /* FilmView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D054E413B47CC29AEBE62B /* FilmView.swift */; };
 		D3D19DB12F3682F0FE8FABBC /* Films in Resources */ = {isa = PBXBuildFile; fileRef = D3D09DB12F3682F0FE8FABBC /* Films */; };
 		D3D1448ACB3E700503F82277 /* NothingFound.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0448ACB3E700503F82277 /* NothingFound.swift */; };
+		D3D1EAC2FFD4FE66079C4E77 /* StillPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0EAC2FFD4FE66079C4E77 /* StillPainter.swift */; };
+		D3D17F350DCA9C6B8D1FB706 /* IntroPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D07F350DCA9C6B8D1FB706 /* IntroPictures.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -243,6 +245,8 @@
 		D3D054E413B47CC29AEBE62B /* FilmView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmView.swift; sourceTree = "<group>"; };
 		D3D09DB12F3682F0FE8FABBC /* Films */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Films; sourceTree = "<group>"; };
 		D3D0448ACB3E700503F82277 /* NothingFound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NothingFound.swift; sourceTree = "<group>"; };
+		D3D0EAC2FFD4FE66079C4E77 /* StillPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StillPainter.swift; sourceTree = "<group>"; };
+		D3D07F350DCA9C6B8D1FB706 /* IntroPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntroPictures.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -404,6 +408,7 @@
 				A1000033 /* MapAnnotations.swift */,
 				A1000035 /* LiveMapRepresentable.swift */,
 				AAA00037 /* Components */,
+				D3D07F350DCA9C6B8D1FB706 /* IntroPictures.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -421,6 +426,7 @@
 				D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */,
 				D3D054E413B47CC29AEBE62B /* FilmView.swift */,
 				D3D0448ACB3E700503F82277 /* NothingFound.swift */,
+				D3D0EAC2FFD4FE66079C4E77 /* StillPainter.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -692,6 +698,8 @@
 				B7E0A1C12FC0000100A1B2C3 /* NewBadgesViewModel.swift in Sources */,
 				D3D154E413B47CC29AEBE62B /* FilmView.swift in Sources */,
 				D3D1448ACB3E700503F82277 /* NothingFound.swift in Sources */,
+				D3D1EAC2FFD4FE66079C4E77 /* StillPainter.swift in Sources */,
+				D3D17F350DCA9C6B8D1FB706 /* IntroPictures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

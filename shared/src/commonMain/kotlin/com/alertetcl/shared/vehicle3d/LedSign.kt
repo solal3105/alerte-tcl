@@ -15,6 +15,9 @@ internal class LedSign(line: String, destination: String?) {
     /** Tout le texte, qu'il tienne ou non. */
     val whole: List<Int> = head + name
 
+    /** Ce qu'on lit sur une image fixe, où rien ne défile : la destination seulement si elle tient, elle aussi, dans [width] colonnes. */
+    fun still(width: Int): List<Int> = if (whole.size <= width) whole else number
+
     /** Ce que montre à l'instant [time] une girouette de [width] colonnes. */
     fun at(time: Double, width: Int): List<Int> {
         if (whole.size <= width) return whole

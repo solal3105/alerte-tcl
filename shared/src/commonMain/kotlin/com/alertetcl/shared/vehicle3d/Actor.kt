@@ -13,8 +13,10 @@ import kotlin.math.tanh
  *
  * @param floats c'est un bateau : l'eau le berce sous chacun de ses gestes.
  */
-internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, private val floats: Boolean = false) {
-    private class Playing(val gesture: Gesture, var elapsed: Double, val side: Side) {
+internal class Actor(private val floats: Boolean = false) {
+    private class Playing(val gesture: Gesture, val side: Side = Side.RIGHT) {
+        var elapsed = 0.0
+
         /** Une réaction que la suivante chasse : de 0 (encore là) à 1 (partie). */
         var leaving: Double? = null
 
@@ -33,7 +35,7 @@ internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, pri
         }
     }
 
-    private var playing = Playing(gesture, elapsed, Side.RIGHT)
+    private var playing = Playing(Gesture.IDLE)
     private var previous: Playing? = null
     private var fade = 1.0
     private var fadeDuration = 0.0
@@ -55,28 +57,26 @@ internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, pri
     private var coupling: Tremor? = null
 
     val gesture: Gesture get() = playing.gesture
-    val elapsed: Double get() = playing.elapsed
-    val isOver: Boolean get() = !gesture.loops && elapsed >= gesture.duration
+    val isOver: Boolean get() = !gesture.loops && playing.elapsed >= gesture.duration
 
     init {
-        mastFold.position = now.fold
         mastPitch.position = now.mastPitch
         mastLean.position = now.mastLean
         trailerTurn.position = now.trailerTurn
     }
 
-    /** Lance un geste, à partir de l'instant [elapsed] ; il se fond avec le précédent. */
-    fun play(gesture: Gesture, fade: Double = 0.16, elapsed: Double = 0.0, side: Side = Side.RIGHT) {
+    /** Lance un geste ; il se fond avec le précédent en [fade] secondes. */
+    fun play(gesture: Gesture, fade: Double) {
         previous = playing
         fadeDuration = fade
         this.fade = 0.0
-        playing = Playing(gesture, elapsed, side)
+        playing = Playing(gesture)
     }
 
     /** Une réaction courte par-dessus le geste en cours. */
-    fun react(gesture: Gesture, side: Side = Side.RIGHT) {
+    fun react(gesture: Gesture, side: Side) {
         for (reaction in reactions) if (reaction.leaving == null) reaction.leaving = 0.0
-        reactions += Playing(gesture, 0.0, side)
+        reactions += Playing(gesture, side)
     }
 
     fun advance(dt: Double) {
@@ -120,7 +120,7 @@ internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, pri
 
     /** Où sont passés le toit et l'attelage depuis la dernière fois : ce qui balance en reçoit la secousse. */
     private fun shake(a: Channels) {
-        val lean = (a.lean + a.topLean) * RADIANS
+        val lean = a.lean * RADIANS
         val turn = a.turn * RADIANS
         val roofAt = Vec3(
             a.x + 1.15 * sin(lean) + 0.25 * sin(turn),
@@ -133,22 +133,24 @@ internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, pri
         val d = 1 / RADIANS
 
         trailerTurn.step(a.turn * 0.22 + a.trailerTurn, pull.x * d * 0.55, STEP)
-        trailerLean.step(a.lean * 0.28 + a.trailerLean, dt = STEP)
-        hitch.step(couplingAt.z + 0.95 * sin(a.trailerPitch * RADIANS), dt = STEP)
+        trailerLean.step(a.lean * 0.28, dt = STEP)
+        hitch.step(couplingAt.z, dt = STEP)
         if (hitch.position < 0) {
             hitch.position = 0.0
             if (hitch.speed < 0) hitch.speed *= -0.28
         }
         mastLean.step(a.mastLean, -push.x * d * 0.62, STEP)
         mastPitch.step(a.mastPitch, push.y * d * 0.62 + push.z * d * 0.10, STEP)
-        flexX.step(0.0040 * (a.lean + a.topLean), -push.x * 0.30, STEP)
+        flexX.step(0.0040 * a.lean, -push.x * 0.30, STEP)
         flexY.step(-0.0034 * a.pitch, -push.y * 0.22, STEP)
         bow.step((-mastLean.speed * 0.055).coerceIn(-30.0, 30.0), dt = STEP)
-        if (a.mastPitch > 30 && mastPitch.position > 66) {
-            mastPitch.position = 66.0
-            mastPitch.speed *= -0.3
-        }
-        mastFold.step(a.fold, -push.z * 0.35, STEP)
+        mastFold.step(0.0, -push.z * 0.35, STEP)
+    }
+
+    /** Sa posture sans bouger, le visage changé par [face]. */
+    fun restingPose(face: Channels.() -> Unit): Pose {
+        now.face()
+        return pose()
     }
 
     fun pose(): Pose {
@@ -163,8 +165,7 @@ internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, pri
             bones = mutableMapOf(
                 Bone.ROOT to BoneMove(Vec3(0.0, 0.0, a.turn), Vec3(a.x, a.y, a.z)),
                 Bone.BODY to BoneMove(Vec3(a.pitch, a.lean, 0.0), Vec3(0.0, 0.0, lift), Vec3(wide, wide, 1 + a.squash)),
-                Bone.TOP to BoneMove(Vec3(a.topPitch, a.topLean, a.topTurn)),
-                Bone.MAST_FOOT to BoneMove(Vec3(0.0, a.mastTilt, 0.0), Vec3(a.mastX, 0.0, a.mastZ)),
+                Bone.TOP to BoneMove(Vec3(a.topPitch, 0.0, a.topTurn)),
                 Bone.TRAILER to BoneMove(Vec3(trailerPitch, trailerLean.position - a.lean, trailerTurn.position - a.turn)),
                 Bone.MAST to BoneMove(Vec3(mastPitch.position, mastLean.position, 0.0), scale = Vec3(1.0, 1.0, a.mastStretch)),
                 Bone.BOW to BoneMove(Vec3(0.0, bow.position, 0.0)),
@@ -179,9 +180,6 @@ internal class Actor(gesture: Gesture = Gesture.IDLE, elapsed: Double = 0.0, pri
             flexY = soft(flexY.position, 0.09),
             fold = mastFold.position.coerceIn(-0.05, 1.08),
             wheels = a.wheels,
-            pinHeight = a.pinHeight,
-            pinStretch = a.pinStretch,
-            pinTurn = a.pinTurn,
         )
     }
 

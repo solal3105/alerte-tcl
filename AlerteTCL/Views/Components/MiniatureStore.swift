@@ -10,7 +10,7 @@ final class MiniatureStore {
     private var expected: Set<String> = []
     /// Quand la carte montrait les rues pour la dernière fois ; `nil` si les modèles ont rendu leur mémoire.
     private var lastNeeded: CFTimeInterval?
-    private let painter = MiniaturePainter()
+    private let painter = StillPainter(priority: .utility)
 
     init() {
         pictures = NSCache()
@@ -23,9 +23,12 @@ final class MiniatureStore {
         if let picture = pictures.object(forKey: key as NSString) { return picture }
         // En arrière-plan, le téléphone interdit la carte graphique
         guard UIApplication.shared.applicationState != .background, expected.insert(key).inserted else { return nil }
-        painter.paint(model, direction: direction, light: light, pixels: pixels) { [weak self] picture in
-            self?.pictures.setObject(picture, forKey: key as NSString, cost: picture.bytesPerRow * picture.height)
-            self?.expected.remove(key)
+        painter.paint(model) { vehicle, renderer in
+            try renderer.picture(vehicle.miniature(direction: direction, light: light, pixels: pixels), width: Int(pixels), height: Int(pixels))
+        } onPainted: { [weak self] picture in
+            guard let self, let picture else { return }
+            pictures.setObject(picture, forKey: key as NSString, cost: picture.bytesPerRow * picture.height)
+            expected.remove(key)
         }
         return nil
     }
@@ -45,37 +48,5 @@ final class MiniatureStore {
         lastNeeded = nil
         expected.removeAll()
         painter.rest()
-    }
-}
-
-/// Peint sur une file à lui ; chaque modèle n'y est chargé qu'une fois.
-private final class MiniaturePainter {
-    private let queue = DispatchQueue(label: "miniatures", qos: .utility, autoreleaseFrequency: .workItem)
-    private var easels: [VehicleModel: (miniature: Miniature, renderer: VehicleRenderer)] = [:]
-
-    /// - Parameter onPainted: appelé sur l'interface ; jamais, si le téléphone n'y arrive pas.
-    func paint(_ model: VehicleModel, direction: Int32, light: StageLight, pixels: Int32, onPainted: @escaping (CGImage) -> Void) {
-        queue.async { [self] in
-            do {
-                let (miniature, renderer) = try easel(for: model)
-                let picture = try renderer.picture(miniature.frame(direction: direction, light: light, pixels: pixels), side: Int(pixels))
-                DispatchQueue.main.async { onPainted(picture) }
-            } catch {
-                AppLogger.error("La miniature \(model.key) ne se peint pas : \(error)")
-            }
-        }
-    }
-
-    func rest() {
-        queue.async { [self] in easels.removeAll() }
-    }
-
-    private func easel(for model: VehicleModel) throws -> (Miniature, VehicleRenderer) {
-        if let easel = easels[model] { return easel }
-        guard let file = Model3D.companion.load(name: model.key) else { throw VehicleRenderer.Failure.model }
-        let miniature = Miniature(model: file)
-        let easel = (miniature, try VehicleRenderer(model: file, mouthIndices: miniature.mouthIndices))
-        easels[model] = easel
-        return easel
     }
 }

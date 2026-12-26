@@ -392,8 +392,6 @@ vec4 shadow(){
   vec2 u = spot(vGround - frontMove.xy, turns.xy, draw[${At.SHADOW_BOXES}]);
   float light = 1. - darkness(SAMPLE(uFrontShadow, vec2(u.x, 1. - u.y)).rgb, u, frontMove.z);
   if(rearBox.z > 0.){ u = spot(vGround - rearMove.xy, turns.zw, rearBox); light *= 1. - darkness(SAMPLE(uRearShadow, vec2(u.x, 1. - u.y)).rgb, u, rearMove.z); }
-  vec4 pin = draw[${At.PIN_SHADOW}];
-  if(pin.w > 0.){ vec2 q = vGround - pin.xy; light *= 1. - pin.w*exp(-dot(q, q)/(pin.z*pin.z)); }
   float a = (1. - light)*last.w; vec4 lit = vec4(0.);
   for(int i = 0; i < 2; i++){
     vec4 beam = draw[${At.BEAMS} + i]; vec2 q = vGround - beam.xy; q = vec2(last.x*q.x + last.y*q.y, last.x*q.y - last.y*q.x);

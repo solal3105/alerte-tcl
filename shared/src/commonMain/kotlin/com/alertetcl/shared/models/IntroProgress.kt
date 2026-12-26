@@ -1,22 +1,22 @@
 package com.alertetcl.shared.models
 
-import com.alertetcl.shared.vehicle3d.StageArea
-import com.alertetcl.shared.vehicle3d.StageShot
-import com.alertetcl.shared.vehicle3d.WelcomeCast
-import com.alertetcl.shared.vehicle3d.WelcomeVehicle
+import com.alertetcl.shared.design.StageArea
+import com.alertetcl.shared.design.StageShot
+
+/** Comment l'accueil finit : ses véhicules s'en vont, ou celui qui est là fête la position que l'on vient de donner. */
+enum class IntroEnding { AWAY, LOCATED }
 
 /**
- * Où en est l'accueil ([Intro]) : l'écran montré, les lignes choisies dans l'ordre, et les véhicules en scène ;
- * [opensOnPosition] quand il finit et que la carte va s'ouvrir sur notre position. Chaque geste en rend un nouveau, que les
- * deux plateformes ne font que dessiner.
+ * Où en est l'accueil ([Intro]) : l'écran montré, les lignes choisies dans l'ordre, les véhicules en scène, et comment il
+ * finit ([ending], nul avant la fin). Chaque geste en rend un nouveau, que les deux plateformes ne font que dessiner.
  */
-data class IntroProgress(val steps: List<IntroStep>, val index: Int, val chosen: List<String>, val cast: WelcomeCast, val opensOnPosition: Boolean) {
-    constructor(steps: List<IntroStep>) :
-        this(steps, 0, emptyList(), WelcomeCast(Intro.vehicle(emptyList(), null), WelcomeVehicle.Entrance.ICON), opensOnPosition = false)
+data class IntroProgress(val steps: List<IntroStep>, val index: Int, val chosen: List<String>, val cast: WelcomeCast, val ending: IntroEnding?) {
+    constructor(steps: List<IntroStep>) : this(steps, 0, emptyList(), WelcomeCast(Intro.vehicle(emptyList(), null)), ending = null)
 
     val step: IntroStep get() = steps[index]
-    val canGoBack: Boolean get() = index > 0
+    val canGoBack: Boolean get() = index > 0 && !isOver
     val isLast: Boolean get() = index == steps.lastIndex
+    val isOver: Boolean get() = ending != null
 
     fun next() = copy(index = index + 1)
 
@@ -30,8 +30,12 @@ data class IntroProgress(val steps: List<IntroStep>, val index: Int, val chosen:
 
     /** L'accueil est fini : le véhicule s'en va, ou reste fêter la position si l'on vient de la donner ([isLocated]). */
     fun ending(isLocated: Boolean) =
-        if (isLocated && step == IntroStep.POSITION) copy(opensOnPosition = true) else copy(cast = cast.leaving())
+        if (isLocated && step == IntroStep.POSITION) copy(ending = IntroEnding.LOCATED, cast = cast.closed()) else copy(ending = IntroEnding.AWAY, cast = cast.leaving())
 
+    /** Les images du véhicule [id] sont peintes. */
+    fun welcoming(id: Int) = copy(cast = cast.welcoming(id))
+
+    /** Le véhicule [id] est sorti de l'image. */
     fun without(id: Int) = copy(cast = cast.without(id))
 
     /**
@@ -39,7 +43,7 @@ data class IntroProgress(val steps: List<IntroStep>, val index: Int, val chosen:
      * de la carte du bas, haute de [card]. [mapCenter] est la hauteur où la vraie carte met notre position.
      */
     fun shot(width: Double, height: Double, statusBar: Double, card: Double, mapCenter: Double) =
-        StageShot(step, StageArea(width, height, top = statusBar + if (canGoBack) BACK_BUTTON else 0.0, bottom = height - card, mapCenter), opensOnPosition)
+        StageShot(step, StageArea(width, height, top = statusBar + if (index > 0) BACK_BUTTON else 0.0, bottom = height - card, mapCenter), ending)
 
     companion object {
         /** Ce que le bouton de retour prend en haut de l'écran : les véhicules passent à côté de lui, pas dessous. */

@@ -1,9 +1,9 @@
 import Shared
 import SwiftUI
 
-/// L'accueil (`Intro`, module partagé), posé par-dessus la carte : l'icône de l'application s'ouvre et son tram en sort en
-/// 3D ; dans une carte en bas de l'écran, on fait connaissance, on choisit les lignes à suivre, puis on donne sa position ou
-/// non. À la fin, tout le monde s'en va et la vraie carte apparaît (parité Android IntroOverlay.kt, règles dans DESIGN.md).
+/// L'accueil (`Intro`, module partagé), posé par-dessus la carte : l'icône de l'application s'ouvre et son tram en sort ;
+/// dans une carte en bas de l'écran, on fait connaissance, on choisit les lignes à suivre, puis on donne sa position ou non.
+/// À la fin, tout le monde s'en va et la vraie carte apparaît (parité Android IntroOverlay.kt, règles dans DESIGN.md).
 struct IntroView: View {
     /// La dernière étape est à l'écran, et rien n'y bouge plus : la carte peut se charger dessous.
     let onLastStep: () -> Void
@@ -11,10 +11,7 @@ struct IntroView: View {
 
     @State private var progress: IntroProgress
     @State private var isOpen = false
-    @State private var isLeaving = false
     @State private var cardHeight: CGFloat = 0
-    /// La carte se découvre par un disque qui grandit, comme l'icône au début.
-    @State private var hole = 0.0
     @ObservedObject private var location = LocationService.shared
     @EnvironmentObject private var viewModel: AlertViewModel
     @Environment(\.accessibilityReduceMotion) private var isStill
@@ -30,20 +27,23 @@ struct IntroView: View {
             let insets = geometry.safeAreaInsets
             let width = geometry.size.width + insets.leading + insets.trailing
             let height = geometry.size.height + insets.top + insets.bottom
-            let mapCenter = insets.top + geometry.size.height / 2
             ZStack(alignment: .bottom) {
-                Color(.systemBackground)
                 if cardHeight > 0 {
+                    // La vraie carte met notre position au milieu de ce que les barres laissent voir
+                    let mapCenter = insets.top + geometry.size.height / 2
                     IntroScene(
                         cast: progress.cast,
                         shot: progress.shot(width: width, height: height, statusBar: insets.top, card: cardHeight, mapCenter: mapCenter),
-                        isStill: isStill, onOpen: { isOpen = true }, onGone: { progress = progress.without(id: $0) }
+                        isStill: isStill, onOpen: { isOpen = true }, onPainted: { progress = progress.welcoming(id: $0) },
+                        onGone: { progress = progress.without(id: $0) }, onUncovered: onFinish
                     )
+                } else {
+                    Color(.systemBackground)
                 }
                 card(screen: height, homeBar: insets.bottom)
-                    .offset(y: isOpen && !isLeaving ? 0 : cardHeight + 40)
-                    .animation(.settling, value: isOpen && !isLeaving)
-                if progress.canGoBack && !isLeaving {
+                    .offset(y: isOpen && !progress.isOver ? 0 : cardHeight + 40)
+                    .animation(.settling, value: isOpen && !progress.isOver)
+                if progress.canGoBack {
                     MapGlassButton(systemImage: "chevron.left") { progress = progress.back() }
                         .accessibilityLabel("Retour")
                         .padding(.leading, 16)
@@ -52,7 +52,6 @@ struct IntroView: View {
                 }
             }
             .frame(width: width, height: height)
-            .clipShape(ScreenWithHole(opening: hole, center: CGPoint(x: width / 2, y: mapCenter)), style: FillStyle(eoFill: true))
             .ignoresSafeArea()
         }
         .task(id: isOpen && progress.isLast) {
@@ -129,16 +128,13 @@ struct IntroView: View {
 
     /// Passe à la suite ; sans effet si cette étape n'est plus à l'écran, comme après deux touchers.
     private func finish(_ step: IntroStep) {
-        guard step == progress.step, !isLeaving else { return }
+        guard step == progress.step, !progress.isOver else { return }
         guard progress.isLast else {
             progress = progress.next()
             return
         }
         progress = progress.ending(isLocated: location.isLocationAvailable)
-        isLeaving = true
         onLastStep()
-        guard !isStill else { return onFinish() }
-        withAnimation(.easeInOut(duration: 0.5).delay(WelcomeStage.companion.MAP_OPENS_AFTER)) { hole = 1 } completion: { onFinish() }
     }
 }
 
@@ -160,23 +156,5 @@ private struct AtMost: Layout {
 
     private func room(for width: CGFloat?) -> ProposedViewSize {
         ProposedViewSize(width: width, height: height)
-    }
-}
-
-/// Tout l'écran, moins le disque par où la vraie carte apparaît, ouvert là où elle met notre position.
-private struct ScreenWithHole: Shape {
-    var opening: Double
-    let center: CGPoint
-
-    var animatableData: Double {
-        get { opening }
-        set { opening = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let radius = opening * hypot(rect.width / 2, max(center.y - rect.minY, rect.maxY - center.y))
-        var path = Path(rect)
-        path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
-        return path
     }
 }

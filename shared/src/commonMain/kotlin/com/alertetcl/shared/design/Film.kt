@@ -5,8 +5,15 @@ package com.alertetcl.shared.design
  * lit de lui-même, et l'application ne calcule rien. Chaque plateforme a la sienne, de jour et de nuit, au nom [key].
  *
  * @param pixelWidth sa largeur sur [pixelHeight], en pixels ; elle se montre à [DENSITY] pixels par point.
+ * @param loopsFrom quand il recommence, il repart de cet instant, en secondes.
  */
-enum class Film(val key: String, private val pixelWidth: Int, private val pixelHeight: Int) {
+enum class Film(val key: String, private val pixelWidth: Int, private val pixelHeight: Int, val loopsFrom: Double = 0.0) {
+    /**
+     * Le tram de l'icône se réveille, en bondit et nous salue, puis il attend : seule cette attente recommence. L'image fixe
+     * est celle de l'icône, de jour ; la scène de l'accueil le place ([WelcomePicture]).
+     */
+    WELCOME("accueil", 1152, 1152, loopsFrom = 6.3),
+
     /** Il se gare en marche arrière et frôle le panneau, qui fait un tour sur lui-même. */
     PARKING("parking", 416, 304),
 
