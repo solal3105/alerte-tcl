@@ -189,7 +189,7 @@ object DemoShowcase {
             latitude = CENTER_LAT,
             longitude = CENTER_LON,
             stops = listOf(stop),
-            directions = listOf("Hôpital Feyzin Vénissieux")
+            allLines = listOf(LINE)
         )
     }
 }

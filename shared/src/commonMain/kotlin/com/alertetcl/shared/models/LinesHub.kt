@@ -193,14 +193,12 @@ object LinesHub {
 
     /**
      * Les arrêts de la carte prêts à chercher, à préparer une fois : un seul par nom et commune (les quais
-     * d'un même lieu), avec toutes leurs lignes dans l'ordre du réseau, sans les lignes scolaires.
+     * d'un même lieu), avec toutes leurs lignes dans l'ordre du réseau.
      */
     fun searchableStops(stops: List<MergedStop>): List<SearchStop> =
-        stops.map { SearchStop(it.id, it.nom, it.commune, it.allLines) }.groupBy { "${it.normalized}|${it.commune}" }.values.mapNotNull { group ->
-            val lines = sortLines(group.flatMap { it.lines }.distinctBy { it.uppercase() })
-            if (lines.isEmpty()) return@mapNotNull null
+        stops.map { SearchStop(it.id, it.nom, it.commune, it.allLines) }.groupBy { "${it.normalized}|${it.commune}" }.values.map { group ->
             val main = group.maxBy { it.lines.size }
-            SearchStop(main.key, main.name, main.commune, lines)
+            SearchStop(main.key, main.name, main.commune, sortLines(group.flatMap { it.lines }.distinctBy { it.uppercase() }))
         }
 
     data class SearchResults(val stops: List<SearchStop>, val lines: List<TimetableLineSummary>) {

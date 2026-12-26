@@ -1,17 +1,22 @@
 package com.alertetcl.shared
 
+import com.alertetcl.shared.models.StopMergingEngine
 import com.alertetcl.shared.models.TransitStop
-import com.alertetcl.shared.util.DemoShowcase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class StopLinesTest {
+    /** Un quai de Lyon, à tant de mètres au nord de Bellecour. */
+    private fun quay(id: Int, desserte: String, north: Double = 0.0) =
+        TransitStop(id, "Bellecour", "Lyon 2e", latitude = 45.7578 + north / 111_320, longitude = 4.8320, desserte = desserte, pmr = id == 2)
+
     @Test
     fun lignesScolairesJuniorDirectExcluesDesArrets() {
-        val stop = DemoShowcase.mergedStop().stops[0].copy(desserte = "C12:A,JD125:R,jd7:A,C12:R,T1:A")
-        assertEquals(listOf("C12", "T1"), stop.lines)
+        val stop = StopMergingEngine.merge(listOf(quay(1, "C12:A,JD125:R,jd7:A,C12:R,T1:A"))).single()
+        assertEquals(listOf("C12", "T1"), stop.allLines)
     }
 
     @Test
@@ -20,5 +25,24 @@ class StopLinesTest {
         assertFalse(TransitStop.isDisplayedLine("jd7"))
         assertTrue(TransitStop.isDisplayedLine("J1"))
         assertTrue(TransitStop.isDisplayedLine("C12"))
+    }
+
+    @Test
+    fun aStopServedBySchoolLinesOnlyIsNotOnTheMap() {
+        assertTrue(StopMergingEngine.merge(listOf(quay(1, "JD125:R"), quay(2, ""))).isEmpty())
+    }
+
+    @Test
+    fun neighbouringQuaysWithTheSameLinesAreOneStop() {
+        // De proche en proche : le premier et le troisième sont à cinquante mètres
+        val chain = StopMergingEngine.merge(listOf(quay(3, "C12:A,T1:A"), quay(2, "C12:R,JD125:A,T1:R", north = 25.0), quay(7, "T1:R,C12:R", north = 50.0)))
+        assertEquals(listOf(3, 2, 7), chain.single().stops.map { it.id })
+        assertEquals("2", chain.single().id)
+        assertEquals(listOf("C12", "T1"), chain.single().allLines)
+        assertTrue(chain.single().pmr)
+
+        val apart = StopMergingEngine.merge(listOf(quay(1, "C12:A"), quay(2, "T1:A"), quay(3, "C12:R", north = 60.0)))
+        assertEquals(listOf("1", "2", "3"), apart.map { it.id })
+        assertSame(apart[0].allLines, apart[2].allLines, "la même liste, partagée par tous les arrêts que desservent les mêmes lignes")
     }
 }

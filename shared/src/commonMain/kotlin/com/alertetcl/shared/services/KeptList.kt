@@ -100,8 +100,12 @@ internal class KeptList<T>(
 
     private fun onDisk(): Copy? = read(file)?.let { text ->
         runCatching {
-            val lines = text.split('\n')
-            Copy(lines.drop(1).map { item(it.split('\t')) }, lines.first().toLong())
+            val lines = text.lineSequence().iterator()
+            val fetchedAt = lines.next().toLong()
+            // Un même nom revient des dizaines de fois : il n'est gardé qu'une fois
+            val known = HashMap<String, String>()
+            val items = lines.asSequence().map { line -> item(line.split('\t').map { known.getOrPut(it) { it } }) }.toList()
+            Copy(items, fetchedAt)
         }.onFailure { AppLogger.warn("$file illisible, à redemander (${it.message})") }.getOrNull()
     }
 

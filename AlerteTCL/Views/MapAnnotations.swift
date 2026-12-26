@@ -390,7 +390,7 @@ final class MergedStopAnnotationView: MKAnnotationView {
     // MARK: - Dessin
 
     private func show(_ lines: [String], hasBadges: Bool, mark: NetworkCuts.StopMark) {
-        let look = Look(lines: lines, hasBadges: hasBadges && !lines.isEmpty, mark: mark, style: traitCollection.userInterfaceStyle)
+        let look = Look(lines: lines, hasBadges: hasBadges, mark: mark, style: traitCollection.userInterfaceStyle)
         guard look != shown else { return }
         shown = look
         let tier = StopTier.from(lines: lines)

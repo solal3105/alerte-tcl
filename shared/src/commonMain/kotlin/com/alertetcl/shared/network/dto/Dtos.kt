@@ -44,7 +44,6 @@ data class StopProperties(
     val id: Int,
     val nom: String,
     val commune: String? = null,
-    val adresse: String? = null,
     val desserte: String? = null,
     val pmr: Boolean? = null
 )

@@ -243,6 +243,11 @@ que si les données changent, ou à la minute ; les couleurs des lignes sont lue
 allez-vous ? » vit dans `VelovTripSearchResults`, observé par la seule feuille de recherche : la carte
 Vélo'v et ses stations ne se redessinent pas à chaque lettre.
 
+Sur iOS, Kotlin fait le ménage de sa mémoire toutes les quelques secondes, et l'application attend qu'il ait parcouru tout ce que le
+module partagé garde : des milliers d'arrêts, de lignes ou de stations tiennent donc en peu d'objets, sans champ que rien n'affiche,
+et ce qui se répète n'est gardé qu'une fois (`StopMergingEngine`, `KeptList`, `LinePath`). L'heure de Lyon se lit avec `LYON_TIME` :
+chercher le fuseau à chaque heure affichée faisait relire son fichier à l'iPhone des dizaines de fois par seconde.
+
 ### Trajet Vélo'v
 
 « Où allez-vous ? » (onglet Vélo'v) propose la station où prendre un vélo et celle où le rendre, avec la
@@ -398,7 +403,7 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   20 septembre 2026, le délai reste dans la fiche) ; état du trafic dans la capsule « Lignes et horaires » (voir plus
   haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
   satellite dans les filtres sur Transport, pas de capsule « LIVE ». Lignes scolaires JD exclues des
-  arrêts et des passages (`TransitStop.isDisplayedLine`).
+  arrêts et des passages (`TransitStop.isDisplayedLine`) ; un arrêt où ne passent qu'elles n'est pas sur la carte.
 - Les composants communs sont décrits dans `DESIGN.md` : badge de ligne (`LineBadge`), en-tête de
   feuille (`SheetHeader`), états chargement / vide / erreur, textes des alertes.
 - Crédits du fond de carte : les cartes Android masquent le bouton d'attribution de MapLibre (choix de

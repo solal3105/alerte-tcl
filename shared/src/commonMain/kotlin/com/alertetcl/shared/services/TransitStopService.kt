@@ -29,17 +29,16 @@ class TransitStopService {
 
     private val stops = KeptList(
         file = "arrets.txt",
-        columns = { with(it) { listOf("$id", nom, commune, adresse.orEmpty(), "$latitude", "$longitude", desserte, "$pmr") } },
+        columns = { with(it) { listOf("$id", nom, commune, "$latitude", "$longitude", desserte, "$pmr") } },
         item = {
             TransitStop(
                 id = it[0].toInt(),
                 nom = it[1],
                 commune = it[2],
-                adresse = it[3].ifEmpty { null },
-                latitude = it[4].toDouble(),
-                longitude = it[5].toDouble(),
-                desserte = it[6],
-                pmr = it[7].toBoolean()
+                latitude = it[3].toDouble(),
+                longitude = it[4].toDouble(),
+                desserte = it[5],
+                pmr = it[6].toBoolean()
             )
         },
         fetch = ::download
@@ -63,7 +62,6 @@ class TransitStopService {
                 id = f.properties.id,
                 nom = f.properties.nom,
                 commune = f.properties.commune ?: "",
-                adresse = f.properties.adresse,
                 latitude = place.latitude,
                 longitude = place.longitude,
                 desserte = f.properties.desserte ?: "",

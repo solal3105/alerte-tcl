@@ -931,13 +931,11 @@ fun LiveMapScreen(
         // Étape 1 (Default) : toutes les métadonnées + GeoJSON complet en un seul passage
         val (geojson, allEntries) = withContext(Dispatchers.Default) {
             val entries = mergedStops.map { stop ->
-                val lines = stop.allLines.filter { !it.startsWith("JD", ignoreCase = true) }
+                val lines = stop.allLines
                 val tier  = StopTier.from(lines)
                 val pl    = StopTier.primaryLine(lines)
                 val fill  = stopFillHex(tier, pl)
-                val key   = if (lines.isNotEmpty())
-                    "stop${paletteVersion}_${tier.name}_${pl ?: ""}_" + lines.take(4).joinToString("_")
-                else "stop${paletteVersion}_dot_${tier.name}_${pl ?: ""}"
+                val key   = "stop${paletteVersion}_${tier.name}_${pl ?: ""}_" + lines.take(4).joinToString("_")
                 StopEntry(stop.id, stop.coordinate.longitude, stop.coordinate.latitude,
                           fill, tier.compactR, tier.compactSW, key, lines, tier, pl)
             }
@@ -962,11 +960,7 @@ fun LiveMapScreen(
             .filter { style.getImage(it.iconKey) == null }
         if (missing.isNotEmpty()) {
             val built = withContext(Dispatchers.Default) {
-                missing.associate { e ->
-                    e.iconKey to if (e.visibleLines.isNotEmpty())
-                        stopBadgeBitmap(e.visibleLines, e.tier, e.primaryLine)
-                    else stopCompactBitmap(e.tier, e.primaryLine)
-                }
+                missing.associate { e -> e.iconKey to stopBadgeBitmap(e.visibleLines, e.tier, e.primaryLine) }
             }
             if (!style.isFullyLoaded) return@LaunchedEffect
             built.forEach { (key, bmp) -> style.addImage(key, bmp) }
@@ -2357,29 +2351,6 @@ private enum class StopTier(
         }
         fun primaryLine(lines: List<String>): String? = TransportMode.primaryStopLine(lines)
     }
-}
-
-/**
- * Disque arrêt tier-aware : anneau blanc extérieur + noyau coloré selon la hiérarchie.
- * Utilisé comme fallback en mode badges (arrêts sans ligne visible).
- */
-private fun stopCompactBitmap(tier: StopTier, primaryLine: String?): Bitmap {
-    val density   = 3f
-    val outerDp   = tier.badgeDp.toFloat()
-    val outerPx   = (outerDp * density).toInt().coerceAtLeast(1)
-    val strokePx  = tier.badgeSW * density
-    val bmp       = Bitmap.createBitmap(outerPx, outerPx, Bitmap.Config.ARGB_8888)
-    val canvas    = Canvas(bmp)
-    val cx = outerPx / 2f; val cy = outerPx / 2f; val rOuter = outerPx / 2f - density * 0.3f
-    // Anneau blanc extérieur
-    canvas.drawCircle(cx, cy, rOuter, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE; style = Paint.Style.FILL
-    })
-    // Noyau coloré
-    canvas.drawCircle(cx, cy, rOuter - strokePx, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = parseAndroidColor(stopFillHex(tier, primaryLine)); style = Paint.Style.FILL
-    })
-    return bmp
 }
 
 /** Couleur du noyau d'un arrêt : celle de la ligne principale pour le métro et le tramway, sinon celle du tier. */

@@ -7,10 +7,10 @@ import com.alertetcl.shared.models.CutTrace
 import com.alertetcl.shared.models.CutWindowDto
 import com.alertetcl.shared.models.LineSubscriptions
 import com.alertetcl.shared.models.LinesHub
-import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
+import com.alertetcl.shared.models.StopMergingEngine
 import com.alertetcl.shared.models.TCLAlert
 import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
@@ -152,16 +152,14 @@ class LinesHubTest {
 
     @Test
     fun theSearchFindsLinesStopsAndTermini() {
-        fun stop(id: Int, name: String, commune: String, vararg lines: String): MergedStop {
-            val quay = TransitStop(id, name, commune, latitude = 45.77, longitude = 4.83, desserte = lines.joinToString(",") { "$it:A" }, pmr = false)
-            return MergedStop("$id", name, quay.latitude, quay.longitude, listOf(quay), quay.directions)
-        }
-        val stops = LinesHub.searchableStops(listOf(
+        fun stop(id: Int, name: String, commune: String, vararg lines: String) =
+            TransitStop(id, name, commune, latitude = 45.77, longitude = 4.83, desserte = lines.joinToString(",") { "$it:A" }, pmr = false)
+        val stops = LinesHub.searchableStops(StopMergingEngine.merge(listOf(
             stop(1, "Croix-Rousse", "Lyon 4e", "C13", "C"),
             stop(2, "Croix-Rousse", "Lyon 4e", "33", "C", "JD101"),
             stop(3, "Hôpital Croix-Rousse", "Lyon 4e", "C13"),
             stop(4, "Bellecour", "Lyon 2e", "A", "D")
-        ))
+        )))
         val found = LinesHub.search("croix-r", index.lines, stops)
         assertEquals(listOf("Croix-Rousse", "Hôpital Croix-Rousse"), found.stops.map { it.name })
         assertEquals(listOf("C", "C13", "33"), found.stops.first().lines)

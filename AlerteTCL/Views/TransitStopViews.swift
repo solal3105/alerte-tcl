@@ -340,9 +340,7 @@ struct MergedStopDetailSheet: View {
                         emptyState
                     } else {
                         boards
-                        if !mergedStop.allLines.isEmpty {
-                            widgetButton
-                        }
+                        widgetButton
                     }
                 }
                 .padding(.horizontal, 16)

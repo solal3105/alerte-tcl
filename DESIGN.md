@@ -231,7 +231,8 @@ pictogramme sur carré teinté) ; « Véhicules affichés »
 (un interrupteur par type présent sur la carte, avec le dessin du véhicule et leur nombre) ; « Lignes » (recherche,
 favoris, toutes les lignes, dix d'abord). « Tout réafficher » dans la barre quand un filtre est actif.
 Les lignes scolaires « Junior Direct » (JD…) n'apparaissent ni sur les arrêts ni dans les prochains
-passages (`TransitStop.isDisplayedLine`, module partagé, testé).
+passages (`TransitStop.isDisplayedLine`, module partagé, testé). Un arrêt où ne passent qu'elles n'est
+pas sur la carte : sa fiche n'aurait rien à dire.
 
 ## Vélo'v
 
