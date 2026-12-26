@@ -290,7 +290,13 @@ struct MergedStopDetailSheet: View {
     @State private var allPassages: [Passage] = []
     /// Les derniers reçus de chaque quai.
     @State private var passages: [Int32: [Passage]] = [:]
-    @State private var isLoading = false
+    /// Un groupe par ligne et par sens réel (module partagé) : le sens vient du quai du passage, le
+    /// terminus du sens ; une rame qui s'arrête avant reste dans son sens. Les sens desservis sans
+    /// passage annoncé sont présents aussi, vides, pour montrer la fiche horaire ; un sens qui ne fait
+    /// qu'arriver ici (terminus) n'est pas affiché. Refaits par `regroup`, pas au dessin, qui revient chaque seconde.
+    @State private var passageGroups: [PassageGroup] = []
+    /// Vrai jusqu'à la première réponse : les suivantes remplacent les données en place, sans clignotement.
+    @State private var isLoading = true
     @State private var showWidgetSheet = false
     /// Terminus par ligne et sens, pour déduire le sens d'une destination affichée.
     @State private var termini: [String: String] = [:]
@@ -309,23 +315,6 @@ struct MergedStopDetailSheet: View {
             let stopId = group.stopId.map { Int(truncating: $0) } ?? Int(mergedStop.stops[0].id)
             return WidgetStop(stopId: stopId, stopName: mergedStop.nom, line: group.line, direction: group.terminus)
         }
-    }
-
-    /// Un groupe par ligne et par sens réel (module partagé) : le sens vient du quai du passage, le
-    /// terminus du sens ; une rame qui s'arrête avant reste dans son sens. Les sens desservis sans
-    /// passage annoncé sont présents aussi, vides, pour montrer la fiche horaire ; un sens qui ne fait
-    /// qu'arriver ici (terminus) n'est pas affiché.
-    private var passageGroups: [PassageGroup] {
-        allGroups.filter { group in
-            guard group.passages.isEmpty, let timetable = timetables[group.key] else { return true }
-            return !StopBoard.shared.isArrivalOnly(timetable: timetable, stopIds: stopIds, stopName: mergedStop.nom)
-        }
-    }
-
-    /// Tous les sens connus, y compris ceux qui ne font qu'arriver ; sert à charger les fiches horaires.
-    private var allGroups: [PassageGroup] {
-        let dessertes = Dictionary(uniqueKeysWithValues: mergedStop.stops.map { (KotlinInt(value: $0.id), $0.desserte) })
-        return StopPassages.shared.group(passages: allPassages, dessertes: dessertes, termini: termini)
     }
 
     private var stopIds: [KotlinInt] { mergedStop.stops.map { KotlinInt(value: $0.id) } }
@@ -381,10 +370,10 @@ struct MergedStopDetailSheet: View {
         }
         .task {
             termini = (try? await LineTermini.shared.all()) ?? [:]
-            loadTimetablesIfNeeded()
+            regroup()
         }
-        .onChange(of: allPassages) { _, _ in loadTimetablesIfNeeded() }
-        .onChange(of: liveVM.vehicles) { _, _ in recomputeApproaches() }
+        // Nouvelles positions : les véhicules en route se recalculent dans chaque sens dont l'ordre des arrêts est connu.
+        .onChange(of: liveVM.vehicles) { _, _ in approaches = timetables.mapValues { approaching(by: $0) } }
         .sheet(isPresented: $showWidgetSheet) {
             AddToWidgetSheet(stopName: mergedStop.nom, options: widgetOptions)
         }
@@ -392,10 +381,6 @@ struct MergedStopDetailSheet: View {
 
     @MainActor
     private func loadAllPassages() async {
-        // Le spinner ne s'affiche qu'au premier chargement : les refreshs
-        // suivants remplacent les données en place, sans clignotement.
-        if allPassages.isEmpty { isLoading = true }
-
         // Charger les passages de TOUS les quais du groupe en parallèle, et afficher dès qu'un
         // quai a répondu : l'attente perçue est celle du plus rapide, pas du plus lent.
         await withTaskGroup(of: Void.self) { group in
@@ -404,7 +389,10 @@ struct MergedStopDetailSheet: View {
                     guard let received = try? await TransitStopService.companion.shared.fetchPassagesForStop(stopId: stopId) else { return }
                     passages[stopId] = received
                     let all = passages.values.joined().sorted { $0.heurepassage < $1.heurepassage }
-                    if all != allPassages { allPassages = all }
+                    if all != allPassages {
+                        allPassages = all
+                        regroup()
+                    }
                     if !all.isEmpty { isLoading = false }
                 }
             }
@@ -412,10 +400,20 @@ struct MergedStopDetailSheet: View {
         isLoading = false
     }
 
-    /// Charge l'ordre des arrêts de chaque ligne et sens affichés (une seule requête par sens, gardée en cache).
-    private func loadTimetablesIfNeeded() {
-        guard !termini.isEmpty || !allPassages.isEmpty else { return }
-        for group in allGroups where !timetableLookups.contains(group.key) {
+    /// Refait les groupes, quand les passages, les terminus ou les fiches horaires changent.
+    private func regroup() {
+        let dessertes = Dictionary(uniqueKeysWithValues: mergedStop.stops.map { (KotlinInt(value: $0.id), $0.desserte) })
+        let known = StopPassages.shared.group(passages: allPassages, dessertes: dessertes, termini: termini)
+        passageGroups = known.filter { group in
+            guard group.passages.isEmpty, let timetable = timetables[group.key] else { return true }
+            return !StopBoard.shared.isArrivalOnly(timetable: timetable, stopIds: stopIds, stopName: mergedStop.nom)
+        }
+        loadTimetables(for: known)
+    }
+
+    /// Charge l'ordre des arrêts de chaque ligne et sens connus (une seule requête par sens, gardée en cache).
+    private func loadTimetables(for groups: [PassageGroup]) {
+        for group in groups where !timetableLookups.contains(group.key) {
             timetableLookups.insert(group.key)
             Task { @MainActor in
                 let timetable = try? await TimetableService.companion.shared.findForStopIds(
@@ -426,27 +424,20 @@ struct MergedStopDetailSheet: View {
                 if let timetable {
                     timetables[group.key] = timetable
                     stopIndexes[group.key] = timetable.stopIndexesForIds(stopIds: stopIds, stopName: mergedStop.nom)
-                    recomputeApproaches()
+                    approaches[group.key] = approaching(by: timetable)
+                    regroup()
                 }
             }
         }
     }
 
-    /// Véhicules en route vers l'arrêt, recalculés à chaque réception de positions, pour les sens dont l'ordre des arrêts est connu.
-    private func recomputeApproaches() {
-        guard !timetables.isEmpty else { return }
-        let lines = Set(timetables.values.map(\.line))
-        let candidates = liveVM.vehicles.filter { lines.contains($0.lineName) }.map(\.shared)
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        var result: [String: [ApproachingVehicle]] = [:]
-        for (key, timetable) in timetables {
-            let list = StopApproach.shared.approaching(
-                vehicles: candidates, timetable: timetable, stopIds: stopIds, stopName: mergedStop.nom,
-                nowEpochMs: now, timeZoneId: StopApproach.shared.TIME_ZONE, limit: 3
-            )
-            if !list.isEmpty { result[key] = list }
-        }
-        approaches = result
+    /// Véhicules en route vers l'arrêt dans le sens de cette fiche horaire.
+    private func approaching(by timetable: LineTimetable) -> [ApproachingVehicle] {
+        StopApproach.shared.approaching(
+            vehicles: liveVM.vehicles.filter { $0.lineName == timetable.line }.map(\.shared), timetable: timetable,
+            stopIds: stopIds, stopName: mergedStop.nom,
+            nowEpochMs: Int64(Date().timeIntervalSince1970 * 1000), timeZoneId: StopApproach.shared.TIME_ZONE, limit: 3
+        )
     }
 
     private func locate(_ approach: ApproachingVehicle) {
