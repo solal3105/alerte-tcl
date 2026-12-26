@@ -614,7 +614,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             }
             // Coupée en ce moment : des points de l'épaisseur du tracé (trait nul aux bouts ronds), à sa couleur.
             if dottedOverlays[ObjectIdentifier(poly)] != nil {
-                renderer.lineDashPattern = MapStyle.shared.CUT_DOT_PATTERN.map { NSNumber(value: max(0.1, $0.doubleValue * Double(renderer.lineWidth))) }
+                renderer.lineDashPattern = MapStyle.shared.CUT_DOT_PATTERN.map { NSNumber(value: $0.doubleValue * Double(renderer.lineWidth)) }
             }
             renderer.lineCap = .round
             renderer.lineJoin = .round

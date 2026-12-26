@@ -162,7 +162,7 @@ private struct CutDiagram: View {
         let mid = (a + b) / 2
         let width: CGFloat = 4
         let style = stop.cutAfter
-            ? StrokeStyle(lineWidth: width, lineCap: .round, dash: MapStyle.shared.CUT_DOT_PATTERN.map { max(0.1, CGFloat($0.doubleValue) * width) })
+            ? StrokeStyle(lineWidth: width, lineCap: .round, dash: MapStyle.shared.CUT_DOT_PATTERN.map { CGFloat($0.doubleValue) * width })
             : StrokeStyle(lineWidth: width, lineCap: .round)
         Path { p in
             p.move(to: CGPoint(x: a, y: Self.rowY)); p.addLine(to: CGPoint(x: mid - gap / 2, y: Self.rowY))

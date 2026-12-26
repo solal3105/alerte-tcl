@@ -38,10 +38,11 @@ object MapStyle {
     // ── Coupures du réseau (règles dans DESIGN.md, « Coupures du réseau ») ──
     /**
      * Ligne coupée en ce moment : des points à sa couleur, de l'épaisseur de son tracé, au lieu du trait
-     * plein. Motif en épaisseurs du tracé : un trait nul (aux bouts ronds, un point), puis un vide jusqu'au
-     * point suivant (MapLibre compte ainsi ; iOS multiplie par l'épaisseur).
+     * plein. Motif en épaisseurs du tracé : un trait presque nul (aux bouts ronds, un point ; MapLibre ne
+     * dessine pas un trait de longueur nulle), puis un vide jusqu'au point suivant (MapLibre compte ainsi ;
+     * iOS multiplie par l'épaisseur).
      */
-    val CUT_DOT_PATTERN: List<Double> = listOf(0.0, 2.2)
+    val CUT_DOT_PATTERN: List<Double> = listOf(0.05, 2.2)
 
     /** Signe d'une coupure posé sur le badge d'une ligne de côté [badge] (points iOS, dp Android) : son diamètre. */
     fun cutSignDiameter(badge: Double): Double = badge * 0.3 + 5.0
