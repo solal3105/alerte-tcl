@@ -20,17 +20,19 @@ private struct NextLinePoster: View {
         let project = OtherProject.prochaineLigne
         let poster = NetworkPoster.shared
         let red = Color(hex: poster.RED)
-        Poster(project: project, background: red, duration: poster.DURATION) { time, unit in
+        Poster(project: project, background: red, duration: poster.DURATION) { clock, unit in
             let letters = Lettering(font: .custom(Self.font, fixedSize: 41 * unit), size: 41 * unit, lineHeight: 0.97, tracking: -0.03)
             let lines = poster.TITLE.components(separatedBy: "\n")
             AboutPicture(image: .networkMap)
-            Network(time: time)
+            MovingDrawing(clock: clock) { Self.network(scale: unit * PosterFrame.shared.WIDTH / poster.WIDTH) }
             PosterBottom(unit: unit, font: .custom(Self.font, fixedSize: 17 * unit), button: .white, onButton: red) {
                 VStack(alignment: .leading, spacing: 0) {
                     Lines(lines.dropLast().joined(separator: "\n"), letters)
                     HStack(spacing: 10 * unit) {
                         Lines(lines.last ?? "", letters)
-                        Year(year: Int(poster.year(t: time)), letters: letters, color: red, unit: unit)
+                        TimelineView(.animation(minimumInterval: 0.1, paused: !clock.isRunning)) {
+                            Year(year: Int(poster.year(t: clock.time(at: $0.date))), letters: letters, color: red, unit: unit)
+                        }
                     }
                 }
             } logo: {
@@ -45,37 +47,28 @@ private struct NextLinePoster: View {
     }
 
     private static let font = "Figtree-Black"
-}
 
-/// Le réseau, une ligne après l'autre, chacune par-dessus les précédentes.
-private struct Network: View {
-    let time: Double
-
-    var body: some View {
-        Canvas { context, size in
-            let poster = NetworkPoster.shared
-            let red = Color(hex: poster.RED)
-            context.fit(poster.WIDTH, in: size)
-            for (line, path) in Self.lines {
-                let drawn = line.drawn(t: time)
-                guard drawn > 0 else { continue }
-                let begun = path.trimmedPath(from: 0, to: drawn)
-                context.stroke(begun, with: .color(red), style: .round(poster.CASING))
-                context.stroke(begun, with: .color(.white), style: .round(poster.STROKE))
-            }
-            for stop in Self.stops {
-                let scale = stop.scale(t: time)
-                guard scale > 0 else { continue }
-                let radius = poster.STOP_RADIUS * scale
-                let circle = Path(ellipseIn: CGRect(x: stop.at.x - radius, y: stop.at.y - radius, width: 2 * radius, height: 2 * radius))
-                context.fill(circle, with: .color(red))
-                context.stroke(circle, with: .color(.white), style: .round(poster.STOP_STROKE * scale))
+    /// Le réseau, une ligne après l'autre, chacune par-dessus les précédentes, puis le bout de chacune. Une unité du plan mesure
+    /// `scale` dans la page.
+    private static func network(scale: Double) -> [MovingLayer] {
+        let poster = NetworkPoster.shared
+        let red = Color(hex: poster.RED)
+        let lines = poster.lines.flatMap { line -> [MovingLayer] in
+            let path = Path(line.points, scale: scale)
+            return [(red, poster.CASING), (Color.white, poster.STROKE)].map { color, width in
+                MovingLayer(layer: CAShapeLayer.line(path, color, width: width * scale), key: "strokeEnd") { line.drawn(t: $0) }
             }
         }
+        let stops = poster.stops.map { stop -> MovingLayer in
+            let radius = poster.STOP_RADIUS * scale
+            let circle = Path(ellipseIn: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
+            let layer = CAShapeLayer.line(circle, .white, width: poster.STOP_STROKE * scale)
+            layer.fillColor = UIColor(red).cgColor
+            layer.position = CGPoint(x: stop.at.x * scale, y: stop.at.y * scale)
+            return MovingLayer(layer: layer, key: "transform.scale") { stop.scale(t: $0) }
+        }
+        return lines + stops
     }
-
-    private static let lines = NetworkPoster.shared.lines.map { ($0, Path($0.points)) }
-    private static let stops = NetworkPoster.shared.stops
 }
 
 /// L'année qui défile, sur une étiquette un peu penchée.
@@ -109,11 +102,15 @@ private struct BuildingSitesPoster: View {
         let poster = CityPoster.shared
         let background = Color(hex: poster.BACKGROUND)
         let color = Color(hex: poster.TEXT)
-        Poster(project: project, background: background, duration: poster.DURATION) { time, unit in
-            AboutPicture(image: .partDieu)
-                .aspectRatio(1120 / 1010, contentMode: .fit)
-                .scaleEffect(poster.zoom(t: time), anchor: UnitPoint(x: 0.5, y: 0.4))
-                .frame(maxHeight: .infinity, alignment: .top)
+        Poster(project: project, background: background, duration: poster.DURATION) { clock, unit in
+            MovingDrawing(clock: clock) {
+                let picture = CALayer()
+                let width = PosterFrame.shared.WIDTH * unit
+                picture.anchorPoint = CGPoint(x: 0.5, y: 0.4)
+                picture.frame = CGRect(x: 0, y: 0, width: width, height: width * 1010 / 1120)
+                Task { picture.contents = await AboutImage.partDieu.load()?.cgImage }
+                return [MovingLayer(layer: picture, key: "transform.scale", value: poster.zoom)]
+            }
             PosterBottom(unit: unit, font: .custom(Self.font, fixedSize: 17 * unit), button: color, onButton: background) {
                 Lines(project.pitch, Lettering(font: .custom(Self.font, fixedSize: 29 * unit), size: 29 * unit, lineHeight: 1.08, tracking: -0.035))
             } logo: {
@@ -133,8 +130,8 @@ private struct OpenWindowsPoster: View {
     var body: some View {
         let project = OtherProject.nadir
         let poster = NightPoster.shared
-        Poster(project: project, background: Color(token: poster.background), duration: poster.DURATION) { time, unit in
-            Night(time: time)
+        Poster(project: project, background: Color(token: poster.background), duration: poster.DURATION) { clock, unit in
+            MovingDrawing(clock: clock) { Self.night(unit: unit) }
             PosterBottom(unit: unit, font: .system(size: 17 * unit, weight: .semibold), button: .white, onButton: .black) {
                 Lines(project.pitch.uppercased(), Lettering(font: .system(size: 30 * unit, weight: .heavy), size: 30 * unit, lineHeight: 1, tracking: -0.045))
             } logo: {
@@ -148,73 +145,149 @@ private struct OpenWindowsPoster: View {
             .foregroundStyle(.white)
         }
     }
+
+    /// Les deux températures de la nuit, et les heures où ouvrir.
+    private static func night(unit: Double) -> [MovingLayer] {
+        let poster = NightPoster.shared
+        let floor = poster.FLOOR * unit
+        let open = CALayer()
+        open.backgroundColor = UIColor(Color(hex: poster.OPEN).opacity(poster.OPEN_OPACITY)).cgColor
+        open.anchorPoint = CGPoint(x: 0, y: 1)
+        open.frame = CGRect(x: poster.OPENS * unit, y: 0, width: (poster.CLOSES - poster.OPENS) * unit, height: floor)
+        let inside = Path(poster.inside, scale: unit)
+        var underInside = inside
+        underInside.addLine(to: CGPoint(x: poster.WIDTH * unit, y: floor))
+        underInside.addLine(to: CGPoint(x: 0, y: floor))
+        let veil = CAShapeLayer()
+        veil.path = underInside.cgPath
+        veil.fillColor = UIColor(Color(hex: poster.INSIDE).opacity(poster.INSIDE_OPACITY)).cgColor
+        let outsideCurve = CAShapeLayer.line(Path(poster.outside, scale: unit), Color(hex: poster.OUTSIDE), width: poster.OUTSIDE_STROKE * unit)
+        let insideCurve = CAShapeLayer.line(inside, Color(hex: poster.INSIDE), width: poster.INSIDE_STROKE * unit)
+        return [
+            MovingLayer(layer: open, key: "transform.scale.y", value: poster.openHours),
+            MovingLayer(layer: veil, key: "opacity", value: poster.captions),
+            MovingLayer(layer: outsideCurve, key: "strokeEnd") { _ in 1 },
+            MovingLayer(layer: insideCurve, key: "strokeEnd", value: poster.insideDrawn)
+        ] + poster.labels.map { MovingLayer(layer: caption($0, unit: unit), key: "opacity", value: poster.captions) }
+    }
+
+    /// Un texte du dessin, posé sur sa ligne.
+    private static func caption(_ label: NightPoster.Label, unit: Double) -> CALayer {
+        let font = UIFont.monospacedSystemFont(ofSize: 15 * unit, weight: label.isHour ? .semibold : .regular)
+        let text = NSAttributedString(string: label.text, attributes: [.font: font, .foregroundColor: UIColor(Color(hex: label.color))])
+        let size = text.size()
+        let left = label.x * unit - Double(size.width) * (label.isHour ? 0.5 : 1)
+        let top = label.y * unit - Double(font.ascender)
+        let caption = CATextLayer()
+        caption.string = text
+        // Sur un point entier, pour que les lettres restent nettes
+        caption.frame = CGRect(x: left.rounded(), y: top.rounded(), width: Double(size.width).rounded(.up), height: Double(size.height).rounded(.up))
+        return caption
+    }
 }
 
-/// Les deux températures de la nuit, et les heures où ouvrir.
-private struct Night: View {
-    let time: Double
+// MARK: - Ce qui bouge
 
-    var body: some View {
-        Canvas { context, size in
-            let poster = NightPoster.shared
-            let captions = poster.captions(t: time)
-            let band = poster.FLOOR * poster.openHours(t: time)
-            context.fit(poster.WIDTH, in: size)
-            context.fill(
-                Path(CGRect(x: poster.OPENS, y: poster.FLOOR - band, width: poster.CLOSES - poster.OPENS, height: band)),
-                with: .color(Color(hex: poster.OPEN).opacity(poster.OPEN_OPACITY))
-            )
-            context.fill(Self.underInside, with: .color(Color(hex: poster.INSIDE).opacity(poster.INSIDE_OPACITY * captions)))
-            context.stroke(Self.outside, with: .color(Color(hex: poster.OUTSIDE)), style: .round(poster.OUTSIDE_STROKE))
-            context.stroke(Self.inside.trimmedPath(from: 0, to: poster.insideDrawn(t: time)), with: .color(Color(hex: poster.INSIDE)), style: .round(poster.INSIDE_STROKE))
-            context.opacity = captions
-            for label in poster.labels {
-                let text = context.resolve(
-                    Text(label.text)
-                        .font(.system(size: 15, weight: label.isHour ? .semibold : .regular, design: .monospaced))
-                        .foregroundStyle(Color(hex: label.color))
-                )
-                let place = text.measure(in: size)
-                let anchor = UnitPoint(x: label.isHour ? 0.5 : 1, y: text.firstBaseline(in: place) / place.height)
-                context.draw(text, at: CGPoint(x: label.x, y: label.y), anchor: anchor)
-            }
+/// L'horloge d'une affiche : elle part à `start`, quand on lit son titre, et s'arrête au bout de `duration` secondes.
+private struct PosterClock: Equatable {
+    let start: Date?
+    let duration: Double
+    let isOver: Bool
+
+    var isRunning: Bool { start != nil && !isOver }
+    func time(at date: Date) -> Double { isOver ? duration : min(duration, date.timeIntervalSince(start ?? date)) }
+}
+
+/// Un calque d'un dessin ; sa propriété `key` vaut `value` à chaque instant de l'affiche.
+private struct MovingLayer {
+    let layer: CALayer
+    let key: String
+    let value: (_ time: Double) -> Double
+
+    /// Son mouvement, de l'instant `start` à l'instant `end`.
+    func motion(from start: Double, to end: Double) -> CAAnimation {
+        let steps = max(1, Int(30 * (end - start)))
+        let motion = CAKeyframeAnimation(keyPath: key)
+        motion.values = (0...steps).map { value(start + (end - start) * Double($0) / Double(steps)) }
+        motion.duration = end - start
+        return motion
+    }
+}
+
+/// Un dessin qui bouge. Son mouvement est connu d'avance : il est confié en une fois au système, qui le joue de son côté.
+/// L'application n'a rien à redessiner pendant ce temps, et la page défile sans à-coups.
+private struct MovingDrawing: UIViewRepresentable {
+    let clock: PosterClock
+    /// Ses calques, du dessous vers le dessus.
+    let layers: () -> [MovingLayer]
+
+    func makeUIView(context: Context) -> MovingDrawingView {
+        MovingDrawingView(layers(), scale: context.environment.displayScale)
+    }
+
+    func updateUIView(_ view: MovingDrawingView, context: Context) {
+        view.follow(clock)
+    }
+}
+
+private final class MovingDrawingView: UIView {
+    private let parts: [MovingLayer]
+    private var clock: PosterClock?
+
+    /// - Parameter scale: les pixels d'un point de l'écran.
+    init(_ parts: [MovingLayer], scale: CGFloat) {
+        self.parts = parts
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        layer.rasterizationScale = scale
+        for part in parts {
+            part.layer.contentsScale = scale
+            layer.addSublayer(part.layer)
         }
     }
 
-    private static let outside = Path(NightPoster.shared.outside)
-    private static let inside = Path(NightPoster.shared.inside)
-    private static let underInside: Path = {
-        let poster = NightPoster.shared
-        var path = inside
-        path.addLine(to: CGPoint(x: poster.WIDTH, y: poster.FLOOR))
-        path.addLine(to: CGPoint(x: 0, y: poster.FLOOR))
-        return path
-    }()
-}
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) n'est pas utilisé") }
 
-private extension GraphicsContext {
-    /// Un dessin large de `width` tient dans `size`.
-    mutating func fit(_ width: Double, in size: CGSize) {
-        let scale = size.width / CGFloat(width)
-        scaleBy(x: scale, y: scale)
+    func follow(_ clock: PosterClock) {
+        guard clock != self.clock else { return }
+        self.clock = clock
+        let time = clock.time(at: .now)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for part in parts {
+            part.layer.setValue(part.value(clock.isRunning ? clock.duration : time), forKeyPath: part.key)
+            if clock.isRunning { part.layer.add(part.motion(from: time, to: clock.duration), forKey: nil) }
+        }
+        // Fini, il ne change plus : le système n'en garde qu'une image
+        layer.shouldRasterize = clock.isOver
+        CATransaction.commit()
     }
 }
 
-private extension StrokeStyle {
-    static func round(_ width: Double) -> StrokeStyle {
-        StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
+private extension CAShapeLayer {
+    /// Un trait arrondi le long de `path`.
+    static func line(_ path: Path, _ color: Color, width: Double) -> CAShapeLayer {
+        let line = CAShapeLayer()
+        line.path = path.cgPath
+        line.fillColor = nil
+        line.strokeColor = UIColor(color).cgColor
+        line.lineWidth = width
+        line.lineCap = .round
+        line.lineJoin = .round
+        return line
     }
 }
 
 // MARK: - Le cadre et les textes des affiches
 
-/// Une affiche. `content` reçoit le temps écoulé depuis qu'on lit son titre, puis la longueur dans la page d'un de ses points
-/// (`PosterFrame`). Elle s'anime une seule fois, pendant `duration` secondes, et se montre finie si les animations sont réduites.
+/// Une affiche. `content` reçoit son horloge, puis la longueur dans la page d'un de ses points (`PosterFrame`). Elle s'anime une
+/// seule fois, pendant `duration` secondes, et se montre finie si les animations sont réduites.
 private struct Poster<Content: View>: View {
     let project: OtherProject
     let background: Color
     let duration: Double
-    @ViewBuilder let content: (_ time: Double, _ unit: CGFloat) -> Content
+    @ViewBuilder let content: (_ clock: PosterClock, _ unit: CGFloat) -> Content
     @State private var seenAt: Date?
     @State private var isOver = false
     @Environment(\.accessibilityReduceMotion) private var isStill
@@ -226,11 +299,10 @@ private struct Poster<Content: View>: View {
         } label: {
             GeometryReader { place in
                 let unit = place.size.width / Self.size.width
-                TimelineView(.animation(paused: isStill || isOver || seenAt == nil)) { timeline in
-                    ZStack(alignment: .bottom) { content(time(at: timeline.date), unit) }
-                }
-                .background(background)
-                .clipShape(.rect(cornerRadius: 36 * unit, style: .continuous))
+                ZStack(alignment: .bottom) { content(PosterClock(start: seenAt, duration: duration, isOver: isStill || isOver), unit) }
+                    .id(unit)
+                    .background(background)
+                    .clipShape(.rect(cornerRadius: 36 * unit, style: .continuous))
             }
             .aspectRatio(Self.size, contentMode: .fit)
         }
@@ -244,10 +316,6 @@ private struct Poster<Content: View>: View {
             try? await Task.sleep(for: .seconds(duration))
             isOver = !Task.isCancelled
         }
-    }
-
-    private func time(at date: Date) -> Double {
-        isStill || isOver ? duration : min(duration, date.timeIntervalSince(seenAt ?? date))
     }
 
     private static var size: CGSize { CGSize(width: PosterFrame.shared.WIDTH, height: PosterFrame.shared.HEIGHT) }
