@@ -13,6 +13,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1587,87 +1588,70 @@ private fun MergedStopDetailSheet(
     // L'état de chaque passage se recalcule chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); nowMs = System.currentTimeMillis() } }
-    val stopCuts = remember(networkCuts, nowMs / 60_000) {
-        NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, nowMs / 1000)
-    }
-    val boards = remember(groupedPassages, approaches, timetableSnapshot, nowMs, stopCuts) {
-        groupedPassages.map { group ->
-            StopBoard.board(
-                group, approaches[group.key].orEmpty(), timetableSnapshot[group.key], stopIndexes[group.key].orEmpty(), nowMs,
-                cutWindows = NetworkCuts.windowsAt(stopCuts, group.line, group.directionCode)
-            )
-        }
+    val minute by remember { derivedStateOf { nowMs / 60_000 } }
+    val stopCuts = remember(networkCuts, minute) {
+        NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, minute * 60)
     }
 
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        .heightIn(max = 620.dp)
-        .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-
+    // Seules les cartes à l'écran existent et suivent l'heure : un grand pôle en compte une trentaine.
+    LazyColumn(
+        modifier = Modifier.heightIn(max = 620.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         // En-tête d'une ligne : le prochain passage doit rester visible sans défiler.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stop.nom, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (stop.commune.isNotEmpty()) Text(stop.commune, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    if (stop.pmr) Icon(Icons.Filled.Accessible, "Accessible PMR", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stop.nom, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (stop.commune.isNotEmpty()) Text(stop.commune, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        if (stop.pmr) Icon(Icons.Filled.Accessible, "Accessible PMR", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                    }
                 }
-            }
-            IconButton(onClick = { passagesKey++ }) {
-                Icon(Icons.Filled.Refresh, "Rafraîchir les passages", tint = Tokens.accent, modifier = Modifier.size(20.dp))
+                IconButton(onClick = { passagesKey++ }) {
+                    Icon(Icons.Filled.Refresh, "Rafraîchir les passages", tint = Tokens.accent, modifier = Modifier.size(20.dp))
+                }
             }
         }
         when {
-            passages.value == null -> {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                        Text("Chargement des passages…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            passages.value == null -> item {
+                StopSheetNotice {
+                    androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                    Text("Chargement des passages…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            passagesHadError && groupedPassages.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            Icons.Filled.Warning, null,
-                            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp)
-                        )
-                        Text("Impossible de charger les passages", fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { passagesKey++ }) { Text("Réessayer") }
-                    }
+            passagesHadError && groupedPassages.isEmpty() -> item {
+                StopSheetNotice {
+                    Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
+                    Text("Impossible de charger les passages", fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { passagesKey++ }) { Text("Réessayer") }
                 }
             }
-            groupedPassages.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            Icons.Filled.AccessTime, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp)
-                        )
-                        Text("Aucune ligne connue", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            "Nous ne savons pas encore quelles lignes passent ici. Réessayez dans un instant.",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
+            groupedPassages.isEmpty() -> item {
+                StopSheetNotice {
+                    Icon(Icons.Filled.AccessTime, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
+                    Text("Aucune ligne connue", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Nous ne savons pas encore quelles lignes passent ici. Réessayez dans un instant.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
                 }
             }
-            else -> boards.forEach { board ->
-                val group = board.group
+            else -> items(groupedPassages, key = { it.key }) { group ->
+                val timetable = timetableSnapshot[group.key]
+                val board = remember(group, approaches, timetable, stopCuts, nowMs) {
+                    StopBoard.board(
+                        group, approaches[group.key].orEmpty(), timetable, stopIndexes[group.key].orEmpty(), nowMs,
+                        cutWindows = NetworkCuts.windowsAt(stopCuts, group.line, group.directionCode)
+                    )
+                }
                 LineBoardCard(
                     board = board,
                     nowMs = nowMs,
-                    timetableKnown = timetables[group.key] != null,
+                    timetableKnown = timetable != null,
                     onLocate = { status -> status.approach?.let { a -> vehicles.firstOrNull { it.id == a.vehicle.id }?.let(onLocateVehicle) } },
                     onShowOnMap = {
                         onFocus(
@@ -1688,8 +1672,18 @@ private fun MergedStopDetailSheet(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
     }
+}
+
+/** Ce qui tient lieu de passages au milieu de la fiche : attente, erreur ou rien à montrer. */
+@Composable
+private fun StopSheetNotice(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content
+    )
 }
 
 /**

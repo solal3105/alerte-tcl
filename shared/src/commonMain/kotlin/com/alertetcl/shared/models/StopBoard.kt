@@ -84,7 +84,7 @@ object StopBoard {
         val firstIsLast = first != null && isLast(first)
         val showLast = last != null && lastEpoch != null && !firstIsLast && lastEpoch >= nowEpochMs / 1000 &&
             (lastEpoch - nowEpochMs / 1000 <= LAST_DEPARTURE_HORIZON_SECONDS || upcoming.take(3).any(isLast))
-        val lastStatus = if (!showLast || last == null || lastEpoch == null) null
+        val lastStatus = if (!showLast) null
             else upcoming.firstOrNull(isLast) ?: PassageStatus(PassagePhase.SCHEDULED, lastEpoch, last.minutes, null, null)
         return LineBoard(
             group = group,
