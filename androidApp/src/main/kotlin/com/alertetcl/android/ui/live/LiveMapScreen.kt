@@ -71,7 +71,6 @@ import com.alertetcl.shared.models.PositionFreshness
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
-import com.alertetcl.shared.models.VehicleTexts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
@@ -1158,7 +1157,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                 .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 16.dp)
                 .openCard(RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainerLow, elevation = 3.dp)
         ) {
-            LiveVehicleView(model, v.lineName, v.readableDestination, Modifier.padding(bottom = 10.dp))
+            LiveVehicleView(model, v.lineName, v.destination, Modifier.padding(bottom = 10.dp))
             Row(
                 modifier = Modifier.padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1205,7 +1204,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.5.sp
                     )
-                    v.readableDestination?.let { destination ->
+                    v.destination?.let { destination ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1263,8 +1262,10 @@ private fun VehicleDetailSheet(v: Vehicle) {
             }
         }
 
-        // ── Dernier arrêt atteint : le seul que TCL donne, sans heure (son horaire prévu ne dit pas quand le véhicule y est passé) ──
-        v.lastStop?.let { stop ->
+        // ── Le seul arrêt que TCL donne, sans heure : son horaire prévu ne dit pas quand le véhicule y est passé ──
+        val stop = v.knownStop
+        val stopName = stop?.stopName
+        if (stop != null && stopName != null) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -1275,7 +1276,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
                     Text(
-                        text = VehicleTexts.LAST_STOP.uppercase(),
+                        text = stop.title.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1298,7 +1299,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                             )
                         }
                         Text(
-                            text = stop.stopName ?: stop.stopRef,
+                            text = stopName,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1645,7 +1646,7 @@ private fun StopSheetNotice(notice: StopNotice, onRetry: () -> Unit) {
 
 /**
  * Remplace le bandeau trafic quand un véhicule a été touché : son dessin, la ligne et sa destination, puis
- * une phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
+ * une phrase (l'arrêt que TCL donne, ponctualité) ; l'âge de la position ne
  * s'affiche que lorsqu'elle date. « Voir plus » pour la fiche, une croix pour retirer le filtre
  * (parité iOS VehicleFocusCard).
  */
@@ -1672,8 +1673,10 @@ private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(focus.bannerTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("→ ${vehicle?.destination ?: focus.destination}", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    (vehicle?.destination ?: focus.destination).takeIf { it.isNotEmpty() }?.let {
+                        Text("→ $it", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (vehicle != null) {
                     Button(
@@ -1687,7 +1690,7 @@ private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: 
                 }
             }
             if (vehicle != null) {
-                VehicleStatusLines(vehicle.lastStopLine, vehicle, nowMs)
+                VehicleStatusLines(vehicle.knownStop?.line, vehicle, nowMs)
             } else {
                 Text("Véhicule plus suivi pour l'instant", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -2068,8 +2071,6 @@ internal fun String.jsonEscape(): String =
 /** Fragment JSON des propriétés statiques d'un véhicule (jamais modifié entre 2 polls 15s). */
 private fun buildVehicleStaticProps(v: Vehicle): String = buildString {
     append("\"id\":\"");           append(v.id.jsonEscape());           append('"')
-    append(",\"line\":\"");        append(v.lineName.jsonEscape());      append('"')
-    append(",\"destination\":\""); append(v.destination.jsonEscape());   append('"')
     append(",\"icon\":\"");        append(vehicleIconKey(v.lineName, v.vehicleType));   append('"')
     append(",\"dot_icon\":\"");    append(vehicleDotKey(v.lineName));    append('"')
     append(",\"dot_heading\":\""); append(vehicleDotHeadingKey(v.lineName)); append('"')

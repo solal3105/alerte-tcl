@@ -55,7 +55,7 @@ data class StopLineFocus(
     companion object {
         /** Filtre sur toute la ligne d'un véhicule touché sur la carte. */
         fun forVehicle(vehicle: Vehicle): StopLineFocus = StopLineFocus(
-            line = vehicle.lineName, direction = null, destination = vehicle.destination,
+            line = vehicle.lineName, direction = null, destination = vehicle.destination.orEmpty(),
             stopName = "", latitude = vehicle.latitude, longitude = vehicle.longitude,
             vehicleId = vehicle.id, vehicleModel = VehicleModel.of(vehicle)
         )

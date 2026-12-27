@@ -78,14 +78,13 @@ data class PassageStatus(
 
     /**
      * Où est le véhicule par rapport à l'arrêt de l'usager, compté depuis le dernier arrêt qu'il a
-     * atteint, le seul que TCL donne : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant »,
-     * « Dernier arrêt atteint : Choulans, encore 2 arrêts avant le vôtre ». Null sans véhicule reconnu.
+     * atteint : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant », « Dernier arrêt atteint :
+     * Choulans, encore 2 arrêts avant le vôtre ». Null sans véhicule reconnu.
      */
     val location: String? get() {
         val approach = approach ?: return null
-        val last = approach.lastStopName?.takeIf { it.isNotBlank() && it.toIntOrNull() == null }
-            ?: return PassageTexts.remaining(approach.stopsBefore).replaceFirstChar { it.uppercase() }
-        return "${VehicleTexts.lastStop(last)}, ${PassageTexts.remaining(approach.stopsBefore)}"
+        val remaining = PassageTexts.remaining(approach.stopsBefore)
+        return approach.lastStopName?.let { "${VehicleTexts.LAST_STOP} : $it, $remaining" } ?: remaining.replaceFirstChar { it.uppercase() }
     }
 }
 

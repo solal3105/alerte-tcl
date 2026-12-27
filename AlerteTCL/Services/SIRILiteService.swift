@@ -10,15 +10,6 @@ actor SIRILiteService {
     
     private static let jsonDecoder: JSONDecoder = JSONDecoder()
     
-    // Dictionnaire nom d'arrêt par ID numérique GTFS (chargé une fois depuis le bundle)
-    private static let gtfsStopNames: [String: String] = {
-        guard let url = Bundle.main.url(forResource: "tcl_stops", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return [:] }
-        struct Stop: Decodable { let id: String; let name: String }
-        guard let stops = try? JSONDecoder().decode([Stop].self, from: data) else { return [:] }
-        return Dictionary(stops.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-    }()
-
     // Regex patterns (pré-compilés une fois)
     private static let lineNameRegex: NSRegularExpression =
         (try? NSRegularExpression(pattern: "::([^:]+):SYTRAL", options: [])) ?? NSRegularExpression()
@@ -48,6 +39,7 @@ actor SIRILiteService {
     
     private let baseURL = NetworkConfiguration.proxyBaseURL
     private let vehicleMonitoringEndpoint = "/vehicles"
+    private let headings = Headings()
     
     private init() {}
     
@@ -108,7 +100,8 @@ actor SIRILiteService {
         do {
             let siriResponse = try Self.jsonDecoder.decode(SIRIResponse.self, from: data)
             let lineMapping = (try? await LineMappingService.companion.shared.loadMapping()) ?? [:]
-            let vehicles = parseVehicleData(siriResponse, lineMapping: lineMapping)
+            let stops = try await TransitStopService.companion.shared.finder()
+            let vehicles = parseVehicleData(siriResponse, lineMapping: lineMapping, stops: stops)
             
             #if DEBUG
             AppLogger.debug("📍 SIRI API: \(vehicles.count) véhicules reçus")
@@ -130,7 +123,7 @@ actor SIRILiteService {
         }
     }
     
-    private func parseVehicleData(_ response: SIRIResponse, lineMapping: [String: String]) -> [Vehicle] {
+    private func parseVehicleData(_ response: SIRIResponse, lineMapping: [String: String], stops: StopFinder) -> [Vehicle] {
         guard let vehicleActivities = response.Siri.ServiceDelivery.VehicleMonitoringDelivery?.first?.VehicleActivity else {
             return []
         }
@@ -160,55 +153,36 @@ actor SIRILiteService {
             let lineRef = journey.LineRef?.value ?? ""
             let lineName = extractLineName(from: lineRef, lineMapping: lineMapping)
             let vehicleType = detectVehicleType(lineRef: lineRef, vehicleRef: vehRef, lineMapping: lineMapping)
-            let destination = extractDestination(from: journey.DestinationRef?.value)
             let delay = parseDelay(journey.Delay)
-            
-            let lastStop = parseMonitoredCall(journey.MonitoredCall)
-            
+            let stopRef = journey.MonitoredCall?.StopPointRef?.value
+            let destinationRef = journey.DestinationRef?.value
+
             return Vehicle(
                 id: stableId,
                 latitude: latitude,
                 longitude: longitude,
-                bearing: journey.Bearing ?? 0,
+                bearing: journey.Bearing ?? headings.of(
+                    id: stableId, place: LatLng(latitude: latitude, longitude: longitude),
+                    goals: stops.places(refs: [stopRef, destinationRef].compactMap { $0 })
+                ),
                 lineRef: lineRef,
                 lineName: lineName,
                 vehicleType: vehicleType,
-                destination: destination,
+                destination: destinationRef.flatMap { stops.destination(ref: $0) },
                 direction: DirectionMatching.shared.siriDirectionCode(raw: journey.DirectionRef?.value),
                 delay: delay,
-                status: journey.VehicleStatus,
                 recordedAt: parseISO8601Date(activity.RecordedAtTime),
-                validUntil: parseISO8601Date(activity.ValidUntilTime),
-                lastStop: lastStop
+                knownStop: stopRef.map {
+                    stops.stop(ref: $0, aimedTimeEpoch: aimedTime(journey.MonitoredCall), bearing: journey.Bearing.map(KotlinDouble.init(value:)))
+                }
             )
         }
     }
     
-    private func parseMonitoredCall(_ monitoredCall: MonitoredCall?) -> StopInfo? {
-        guard let call = monitoredCall,
-              let stopRef = call.StopPointRef?.value else {
-            return nil
-        }
+    private func aimedTime(_ call: MonitoredCall?) -> KotlinLong? {
+        parseISO8601Date(call?.AimedArrivalTime ?? call?.AimedDepartureTime).map { KotlinLong(value: Int64($0.timeIntervalSince1970)) }
+    }
 
-        // MonitoredCall = dernier arrêt atteint par le véhicule, qu'il y soit encore ou qu'il l'ait quitté.
-        return StopInfo(
-            id: stopRef,
-            stopRef: stopRef,
-            stopName: extractStopName(from: stopRef),
-            aimedArrivalTime: parseISO8601Date(call.AimedArrivalTime),
-            aimedDepartureTime: parseISO8601Date(call.AimedDepartureTime),
-            order: call.Order
-        )
-    }
-    
-    private func extractStopName(from stopRef: String) -> String {
-        // Format: "ActIV:StopArea:SP:39975:SYTRAL" → ID numérique à l'index 3
-        let parts = stopRef.components(separatedBy: ":")
-        guard parts.count >= 4 else { return parts.last ?? stopRef }
-        let numericId = parts[3]
-        return Self.gtfsStopNames[numericId] ?? numericId
-    }
-    
     private func extractLineName(from lineRef: String, lineMapping: [String: String]) -> String {
         guard !lineRef.isEmpty else { return "?" }
         
@@ -242,24 +216,6 @@ actor SIRILiteService {
         if lineName.hasPrefix("NAVI") || lineName == "7601" || lineName == "N1" { return .navigone }
         
         return .bus
-    }
-    
-    private func extractDestination(from destinationRef: String?) -> String {
-        guard let ref = destinationRef, !ref.isEmpty else { return "" }
-
-        // Format 1 : "ActIV:StopArea:SP:39975:SYTRAL" — lookup par ID numérique GTFS
-        let parts = ref.components(separatedBy: ":")
-        if parts.count >= 4, let name = Self.gtfsStopNames[parts[3]] { return name }
-
-        // Format 2 : "ActIV::Gare Part Dieu:SYTRAL" — nom embarqué entre :: (même regex que lineNameRegex)
-        let nsRef = ref as NSString
-        let range = NSRange(location: 0, length: nsRef.length)
-        if let match = Self.lineNameRegex.firstMatch(in: ref, options: [], range: range) {
-            let captureRange = match.range(at: 1)
-            if captureRange.location != NSNotFound { return nsRef.substring(with: captureRange) }
-        }
-
-        return ""
     }
     
     private func parseDelay(_ delay: String?) -> Int {

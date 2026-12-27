@@ -14,17 +14,31 @@ enum class VehicleType(val iconKey: String, val sortOrder: Int) {
     BUS("bus", 5);
 }
 
+/** L'arrêt que TCL donne pour un véhicule ([StopFinder.stop]). Sa position date : rien ne dit s'il y est encore, ni quand il y sera. */
 @Serializable
 data class StopInfo(
-    val id: String,
+    /** « ActIV:StopArea:SP:11518:SYTRAL ». */
     val stopRef: String,
+    /** Null tant qu'il est inconnu. */
     val stopName: String? = null,
-    val aimedArrivalTimeEpoch: Long? = null,
-    val aimedDepartureTimeEpoch: Long? = null,
-    val order: Int? = null
+    /** L'heure prévue du véhicule à cet arrêt (epoch, secondes). */
+    val aimedTimeEpoch: Long? = null,
+    /** Le véhicule y va ; sinon, c'est le dernier qu'il a atteint. */
+    val isAhead: Boolean = false
 ) {
-    /** Identifiant TCL de l'arrêt (« ActIV:StopArea:SP:11518:SYTRAL » → 11518), commun au GeoServer et aux fiches horaires. */
-    val numericId: Int? get() = stopRef.split(":").getOrNull(3)?.toIntOrNull() ?: stopRef.toIntOrNull()
+    /** Identifiant TCL de l'arrêt, commun au GeoServer et aux fiches horaires. */
+    val numericId: Int? get() = idOf(stopRef)
+
+    /** Ce qu'il est pour le véhicule : « Dernier arrêt atteint » ou « Prochain arrêt ». */
+    val title: String get() = if (isAhead) VehicleTexts.NEXT_STOP else VehicleTexts.LAST_STOP
+
+    /** Où est le véhicule, en une phrase : « Dernier arrêt atteint : Bellecour ». Null sans nom d'arrêt. */
+    val line: String? get() = stopName?.let { "$title : $it" }
+
+    internal companion object {
+        /** « ActIV:StopArea:SP:11518:SYTRAL » → 11518. */
+        fun idOf(stopRef: String): Int? = stopRef.split(":").getOrNull(3)?.toIntOrNull()
+    }
 }
 
 @Serializable
@@ -32,30 +46,23 @@ data class Vehicle(
     val id: String,
     val latitude: Double,
     val longitude: Double,
+    /** Vers où il va, en degrés depuis le nord ; 0 si on ne le sait pas. */
     val bearing: Double,
     val lineRef: String,
     val lineName: String,
     val vehicleType: VehicleType,
-    val destination: String,
+    /** Le terminus de sa course ; null tant qu'il est inconnu ([StopFinder]). */
+    val destination: String?,
     /** Sens SIRI normalisé : "A" aller, "R" retour, "" inconnu (cf. DirectionMatching). */
     val direction: String = "",
     val delay: Int,
-    val status: String? = null,
     val recordedAtEpoch: Long? = null,
-    val validUntilEpoch: Long? = null,
-    /**
-     * Le dernier arrêt atteint par le véhicule (MonitoredCall SIRI) : TCL ne donne jamais le prochain.
-     * Le véhicule peut y être encore ou l'avoir quitté ; sa position date d'au moins 45 s.
-     */
-    val lastStop: StopInfo? = null
+    val knownStop: StopInfo? = null
 ) {
     val coordinate: LatLng get() = LatLng(latitude, longitude)
 
     /** Numéro de parc extrait du VehicleRef SIRI (ex. "ActIV:Vehicle:Bus:1512:LOC" → "1512"). */
     val fleetNumber: String? get() = id.split(":").getOrNull(3)?.takeIf { it.isNotEmpty() }
-
-    /** La destination telle qu'on l'affiche ; nulle quand TCL n'envoie qu'un identifiant technique. */
-    val readableDestination: String? get() = destination.trim().takeIf { it.isNotEmpty() && ':' !in it && it.length < 60 }
 
     /** Ponctualité en une phrase (« 2 min de retard », « À l'heure »), cf. [VehicleTexts]. */
     val delayText: String get() = VehicleTexts.punctuality(delay)
@@ -63,20 +70,8 @@ data class Vehicle(
     /** Retard ou avance d'au moins une minute : la ponctualité s'écrit alors en orange. */
     val isOffSchedule: Boolean get() = VehicleTexts.isOffSchedule(delay)
 
-    /**
-     * Heure du dernier arrêt atteint (epoch, secondes) : son horaire prévu corrigé du retard constaté.
-     * Null quand TCL ne donne pas d'horaire pour cet arrêt.
-     */
-    val lastStopTimeEpoch: Long? get() = lastStop?.let { stop ->
-        (stop.aimedArrivalTimeEpoch ?: stop.aimedDepartureTimeEpoch)?.plus(delay)
-    }
-
-    /**
-     * Où est le véhicule, en une phrase : « Dernier arrêt atteint : Bellecour ». Rien n'est dit du
-     * prochain arrêt ni d'une heure : TCL ne donne que le dernier, et la position date. Null sans nom d'arrêt.
-     */
-    val lastStopLine: String? get() =
-        lastStop?.stopName?.takeIf { it.isNotBlank() && it.toIntOrNull() == null }?.let(VehicleTexts::lastStop)
+    /** Son heure à cet arrêt (epoch, secondes) : l'horaire prévu corrigé du retard constaté. Null quand TCL ne donne pas d'horaire. */
+    val knownStopTimeEpoch: Long? get() = knownStop?.aimedTimeEpoch?.plus(delay)
 
     /** Âge de la dernière position transmise par TCL (RecordedAtTime SIRI), en secondes. */
     fun positionAgeSeconds(nowEpochMs: Long): Long? =

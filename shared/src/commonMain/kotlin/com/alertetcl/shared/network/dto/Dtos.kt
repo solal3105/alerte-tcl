@@ -233,7 +233,6 @@ data class VehicleMonitoringDelivery(
 data class VehicleActivity(
     @SerialName("VehicleMonitoringRef") val VehicleMonitoringRef: SiriValue? = null,
     @SerialName("RecordedAtTime") val RecordedAtTime: String? = null,
-    @SerialName("ValidUntilTime") val ValidUntilTime: String? = null,
     @SerialName("MonitoredVehicleJourney") val MonitoredVehicleJourney: MonitoredVehicleJourney? = null
 )
 
@@ -246,7 +245,6 @@ data class MonitoredVehicleJourney(
     @SerialName("VehicleLocation") val VehicleLocation: VehicleLocation? = null,
     @SerialName("Bearing") val Bearing: Double? = null,
     @SerialName("Delay") val Delay: String? = null,
-    @SerialName("VehicleStatus") val VehicleStatus: String? = null,
     @SerialName("MonitoredCall") val MonitoredCall: MonitoredCallDto? = null
 )
 
@@ -263,8 +261,7 @@ data class VehicleLocation(
 data class MonitoredCallDto(
     @SerialName("StopPointRef") val StopPointRef: SiriValue? = null,
     @SerialName("AimedArrivalTime") val AimedArrivalTime: String? = null,
-    @SerialName("AimedDepartureTime") val AimedDepartureTime: String? = null,
-    @SerialName("Order") val Order: Int? = null
+    @SerialName("AimedDepartureTime") val AimedDepartureTime: String? = null
 )
 
 // ─── Parc Relais ─────────────────────────────────────────────────────────────

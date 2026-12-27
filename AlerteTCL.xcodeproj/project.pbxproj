@@ -20,7 +20,6 @@
 		4F9DFFA12F1457EE00E01BFB /* ParkingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9DFF9F2F1457EE00E01BFB /* ParkingService.swift */; };
 		4F9DFFA32F1457F900E01BFB /* ParkingViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9DFFA22F1457F900E01BFB /* ParkingViewModel.swift */; };
 		B7E0A1C12FC0000100A1B2C3 /* NewBadgesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E0A1C02FC0000100A1B2C3 /* NewBadgesViewModel.swift */; };
-		4F9DFFB92F146B6F00E01BFB /* tcl_stops.json in Resources */ = {isa = PBXBuildFile; fileRef = 4F9DFFB82F146B6F00E01BFB /* tcl_stops.json */; };
 		D3D2000000000000000A0001 /* modeles3d in Resources */ = {isa = PBXBuildFile; fileRef = D3D2000000000000000A0000 /* modeles3d */; };
 		4F9DFFC72F146EFE00E01BFB /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4F9DFFC62F146EFE00E01BFB /* WidgetKit.framework */; };
 		4F9DFFC92F146EFE00E01BFB /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4F9DFFC82F146EFE00E01BFB /* SwiftUI.framework */; };
@@ -162,7 +161,6 @@
 		4F9DFFA22F1457F900E01BFB /* ParkingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkingViewModel.swift; sourceTree = "<group>"; };
 		B7E0A1C02FC0000100A1B2C3 /* NewBadgesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewBadgesViewModel.swift; sourceTree = "<group>"; };
 		D3D2000000000000000A0000 /* modeles3d */ = {isa = PBXFileReference; lastKnownFileType = folder; path = modeles3d; sourceTree = "<group>"; };
-		4F9DFFB82F146B6F00E01BFB /* tcl_stops.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = tcl_stops.json; path = Resources/tcl_stops.json; sourceTree = "<group>"; };
 		4F9DFFC42F146EFE00E01BFB /* AlerteTCLWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AlerteTCLWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4F9DFFC62F146EFE00E01BFB /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		4F9DFFC82F146EFE00E01BFB /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -439,7 +437,6 @@
 			children = (
 				4F095CB12F16EA78001D059A /* Utilities */,
 				4F9DFFE02F14700200E01BFB /* AlerteTCL.entitlements */,
-				4F9DFFB82F146B6F00E01BFB /* tcl_stops.json */,
 				4FAA11012F200001AABBCC00 /* tcl_transit_lines.json */,
 				AAA00011 /* AlerteTCLApp.swift */,
 				AAA00033 /* Models */,
@@ -570,7 +567,6 @@
 			files = (
 				AAA00003 /* Assets.xcassets in Resources */,
 				A1000005 /* PrivacyInfo.xcprivacy in Resources */,
-				4F9DFFB92F146B6F00E01BFB /* tcl_stops.json in Resources */,
 				4FAA11002F200001AABBCC00 /* tcl_transit_lines.json in Resources */,
 				D3D2000000000000000A0001 /* modeles3d in Resources */,
 				D3D19DB12F3682F0FE8FABBC /* Films in Resources */,

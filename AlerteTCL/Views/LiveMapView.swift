@@ -379,8 +379,8 @@ struct VehicleDetailSheet: View {
             ScrollView {
                 VStack(spacing: 0) {
                     headerSection
-                    if let stop = vehicle.lastStop {
-                        lastStopSection(stop)
+                    if let stop = vehicle.knownStop, let name = stop.stopName {
+                        knownStopSection(title: stop.title, name: name)
                     }
                     fleetInfoSection
                     footerSection
@@ -417,7 +417,7 @@ struct VehicleDetailSheet: View {
 
     private var headerSection: some View {
         VStack(spacing: 0) {
-            LiveVehicleView(model: vehicle.model, line: vehicle.lineName, destination: vehicle.readableDestination)
+            LiveVehicleView(model: vehicle.model, line: vehicle.lineName, destination: vehicle.destination)
                 .padding(.bottom, 10)
 
             HStack(spacing: 16) {
@@ -447,7 +447,7 @@ struct VehicleDetailSheet: View {
                         .textCase(.uppercase)
                         .tracking(0.5)
 
-                    if let dest = vehicle.readableDestination {
+                    if let dest = vehicle.destination {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.right")
                                 .font(.caption.weight(.semibold))
@@ -640,13 +640,12 @@ struct VehicleDetailSheet: View {
         .background(color.opacity(0.12), in: Capsule())
     }
 
-    // MARK: Dernier arrêt
+    // MARK: Son arrêt
 
-    /// Le seul arrêt que TCL donne pour un véhicule : le dernier atteint. Sans heure : l'horaire prévu de
-    /// cet arrêt ne dit pas quand le véhicule y est passé.
-    private func lastStopSection(_ stop: StopInfo) -> some View {
+    /// Le seul arrêt que TCL donne pour un véhicule. Sans heure : l'horaire prévu de cet arrêt ne dit pas quand le véhicule y est passé.
+    private func knownStopSection(title: String, name: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(VehicleTexts.shared.LAST_STOP)
+            Text(title)
                 .font(.footnote)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
@@ -665,7 +664,7 @@ struct VehicleDetailSheet: View {
                         .fill(accentColor)
                         .frame(width: 12, height: 12)
                 }
-                Text(stop.stopName ?? stop.stopRef)
+                Text(name)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 Spacer()

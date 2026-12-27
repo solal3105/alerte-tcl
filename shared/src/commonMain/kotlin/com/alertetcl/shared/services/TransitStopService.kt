@@ -3,6 +3,7 @@ package com.alertetcl.shared.services
 import com.alertetcl.shared.geo.LatLng
 import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.Passage
+import com.alertetcl.shared.models.StopFinder
 import com.alertetcl.shared.models.StopMergingEngine
 import com.alertetcl.shared.models.TransitStop
 import com.alertetcl.shared.network.HttpClientProvider
@@ -18,6 +19,7 @@ import io.ktor.client.call.body
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
+import kotlin.concurrent.Volatile
 
 class TransitStopService {
     private val client = HttpClientProvider.client
@@ -43,6 +45,17 @@ class TransitStopService {
     /** Tous les arrêts du réseau, gardés sur le téléphone : les quais voisins que desservent les mêmes lignes n'en font qu'un. */
     @Throws(Exception::class)
     suspend fun fetchStops(): List<MergedStop> = withContext(Dispatchers.Default) { StopMergingEngine.merge(stops.get()) }
+
+    @Volatile
+    private var finder = StopFinder(emptyList())
+
+    /** Sans attendre le réseau : au tout premier lancement, il ne trouve rien tant que les arrêts ne sont pas arrivés. */
+    @Throws(Exception::class)
+    suspend fun finder(): StopFinder {
+        val kept = stops.kept().orEmpty()
+        if (finder.stops !== kept) finder = StopFinder(kept)
+        return finder
+    }
 
     private suspend fun download(): List<TransitStop> =
         client.wholeLayer("$stopsEndpoint?f=application/json&limit=10000") { f: StopFeature ->

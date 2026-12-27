@@ -43,8 +43,7 @@ class StopBoardTest {
     private fun bus(lastStopId: Int, aimedAtSec: Long, recordedAtSec: Long, delay: Int = 0) = Vehicle(
         id = "bus", latitude = 45.75, longitude = 4.83, bearing = 0.0, lineRef = "", lineName = "C12", vehicleType = VehicleType.BUS,
         destination = "Saxe", direction = "A", delay = delay, recordedAtEpoch = recordedAtSec,
-        lastStop = StopInfo(id = "ActIV:StopArea:SP:$lastStopId:SYTRAL", stopRef = "ActIV:StopArea:SP:$lastStopId:SYTRAL",
-            stopName = stopNames[lastStopId], aimedArrivalTimeEpoch = aimedAtSec)
+        knownStop = StopInfo("ActIV:StopArea:SP:$lastStopId:SYTRAL", stopNames[lastStopId], aimedAtSec)
     )
 
     private fun approaching(vehicle: Vehicle, nowMs: Long) =
@@ -66,7 +65,7 @@ class StopBoardTest {
         assertEquals("Dernier arrêt atteint : Bellecour, le vôtre est le suivant", first.location)
         assertEquals("14:14", PassageTexts.headlineDetail(board, now))
         assertEquals("14:14\u00A0· Dernier arrêt atteint : Bellecour, le vôtre est le suivant", PassageTexts.rowDetail(first, now))
-        assertEquals("Dernier arrêt atteint : Bellecour", first.approach?.vehicle?.lastStopLine)
+        assertEquals("Dernier arrêt atteint : Bellecour", first.approach?.vehicle?.knownStop?.line)
         assertNull(first.approach?.vehicle?.stalenessLine(now))
         // Le bus reconnu a pris l'annonce de 14:17 : il n'est compté qu'une fois.
         assertTrue(board.following.none { it.approach != null })
@@ -103,7 +102,7 @@ class StopBoardTest {
             val now = at(minutes)
             val bus = bus(13, t0Sec + 14 * 60, recordedAtSec = now / 1000 - 10)
             assertTrue(approaching(bus, now).isEmpty())
-            assertEquals("Dernier arrêt atteint : Guillotière", bus.lastStopLine)
+            assertEquals("Dernier arrêt atteint : Guillotière", bus.knownStop?.line)
         }
     }
 

@@ -49,6 +49,21 @@ class KeptListTest {
     }
 
     @Test
+    fun whatThePhoneKeepsNeverWaitsForTheNetwork() = runTest {
+        network = null
+        val stops = launchApp()
+        val loading = async { stops.get() }
+        advanceTimeBy(1_000)
+        assertNull(stops.kept(), "au tout premier lancement, il n'a rien")
+        network = listOf("Bellecour")
+        loading.await()
+        assertEquals(network, stops.kept())
+        network = null
+        assertEquals(listOf("Bellecour"), launchApp().kept())
+        assertEquals(2, requests)
+    }
+
+    @Test
     fun anOldListIsShownAtOnceAndRenewedOnceTheAppIsRunning() = runTest {
         launchApp().get()
         day = 3

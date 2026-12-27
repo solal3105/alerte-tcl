@@ -7,15 +7,18 @@ import com.alertetcl.shared.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
+import kotlin.concurrent.Volatile
 
 /**
  * Une liste du réseau qui change rarement (tracés, arrêts), gardée sur le téléphone. Un lancement la retrouve aussitôt, même sans
@@ -43,15 +46,20 @@ internal class KeptList<T>(
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
-    /** Protège [copy] ; un seul chargement à la fois, dont tous profitent. */
+    /** Ce que le téléphone gardait au lancement, lu une seule fois. */
+    private val onDisk = scope.async(start = CoroutineStart.LAZY) { readCopy() }
+
+    /** Un seul chargement à la fois, dont tous profitent. */
     private val mutex = Mutex()
+
+    @Volatile
     private var copy: Copy? = null
     private var renewal: Job? = null
 
     /** La liste. Le tout premier lancement l'attend tant que le réseau ne répond pas. */
     suspend fun get(): List<T> = withContext(dispatcher) {
         mutex.withLock {
-            val kept = copy ?: onDisk()
+            val kept = copy ?: onDisk.await()
             val given = when {
                 kept == null -> first()
                 kept.isOlderThan(USABLE_DAYS) -> renewed() ?: kept
@@ -62,6 +70,9 @@ internal class KeptList<T>(
             given.items
         }
     }
+
+    /** Ce que le téléphone garde déjà, sans jamais attendre le réseau. Null au tout premier lancement, tant que la liste n'est pas arrivée. */
+    suspend fun kept(): List<T>? = (copy ?: onDisk.await())?.items
 
     /** Le tout premier chargement : sans lui, il manque quelque chose à la carte. On le retente donc jusqu'à ce que le réseau réponde. */
     private suspend fun first(): Copy =
@@ -93,7 +104,7 @@ internal class KeptList<T>(
         return Copy(items, time)
     }
 
-    private fun onDisk(): Copy? = read(file)?.let { text ->
+    private fun readCopy(): Copy? = read(file)?.let { text ->
         runCatching {
             val lines = text.lineSequence().iterator()
             val fetchedAt = lines.next().toLong()

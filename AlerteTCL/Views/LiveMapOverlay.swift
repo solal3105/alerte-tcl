@@ -162,7 +162,7 @@ struct LiveMapOverlay: View {
 // MARK: - Bandeau du véhicule touché
 
 /// Remplace le bandeau trafic quand un véhicule a été touché : son dessin, la ligne et sa destination, puis
-/// une phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
+/// une phrase (l'arrêt que TCL donne, ponctualité) ; l'âge de la position ne
 /// s'affiche que lorsqu'elle date. « Voir plus » pour la fiche, une croix pour retirer le filtre.
 private struct VehicleFocusCard: View {
     let focus: StopLineFocus
@@ -171,6 +171,8 @@ private struct VehicleFocusCard: View {
     let onClose: () -> Void
 
     private var lineColor: Color { LineColorHelper.backgroundColor(for: focus.line) }
+    /// Vide tant qu'elle est inconnue.
+    private var destination: String { vehicle?.destination ?? focus.destination }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -185,10 +187,12 @@ private struct VehicleFocusCard: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(focus.bannerTitle)
                             .font(.system(size: 15, weight: .bold))
-                        Text("→ \(vehicle?.destination ?? focus.destination)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        if !destination.isEmpty {
+                            Text("→ \(destination)")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                     if let vehicle {
@@ -213,12 +217,10 @@ private struct VehicleFocusCard: View {
 
                 if let vehicle {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
-                        let shared = vehicle.shared
                         VehicleStatusLines(
-                            lead: shared.lastStopLine,
-                            vehicle: shared,
-                            nowMs: nowMs
+                            lead: vehicle.knownStop?.line,
+                            vehicle: vehicle.shared,
+                            nowMs: Int64(context.date.timeIntervalSince1970 * 1000)
                         )
                     }
                 } else {

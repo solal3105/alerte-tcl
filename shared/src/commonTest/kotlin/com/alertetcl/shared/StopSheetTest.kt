@@ -234,10 +234,9 @@ class StopSheetTest {
     @Test
     fun aRowShowsTheVehicleOnItsWay() {
         // Le bus a quitté Perrache, l'arrêt suivant est Guillotière
-        val stop = StopInfo(id = "ActIV:StopArea:SP:10:SYTRAL", stopRef = "ActIV:StopArea:SP:10:SYTRAL", stopName = "Perrache")
         val bus = Vehicle(
             id = "bus", latitude = 45.75, longitude = 4.83, bearing = 0.0, lineRef = "", lineName = "C12", vehicleType = VehicleType.BUS,
-            destination = "Saxe", direction = "A", delay = 0, recordedAtEpoch = nowMs / 1000 - 20, lastStop = stop
+            destination = "Saxe", direction = "A", delay = 0, recordedAtEpoch = nowMs / 1000 - 20, knownStop = StopInfo("ActIV:StopArea:SP:10:SYTRAL")
         )
         val answers = StopSheetAnswers("Guillotière", mapOf(13 to "C12:A"))
         answers.terminiAnswered(termini)
@@ -248,7 +247,7 @@ class StopSheetTest {
         answers.vehiclesMoved(listOf(bus.copy(id = "autre", lineName = "C13"), bus))
         // Encore au départ de sa course, il ne dit rien ; dès qu'il l'a quitté, le passage est le sien
         assertNull(located())
-        answers.vehiclesMoved(listOf(bus.copy(lastStop = stop.copy(id = "ActIV:StopArea:SP:11:SYTRAL", stopRef = "ActIV:StopArea:SP:11:SYTRAL"))))
+        answers.vehiclesMoved(listOf(bus.copy(knownStop = StopInfo("ActIV:StopArea:SP:11:SYTRAL"))))
         answers.timetableAnswered(
             "C12|A",
             timetable("A", listOf(TimetableStop(10, "Perrache"), TimetableStop(11, "Bellecour"), TimetableStop(13, "Guillotière"), TimetableStop(14, "Saxe")))

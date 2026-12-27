@@ -150,6 +150,9 @@ internal class Flat(val x: Double, val y: Double) {
 
     fun distanceTo(other: Flat) = hypot(other.x - x, other.y - y)
 
+    /** Le cap de qui avance ainsi vers l'est et vers le nord, en degrés depuis le nord. */
+    val bearing: Double get() = (atan2(x, y) * 180 / PI + 360) % 360
+
     fun toLatLng() = LatLng(y / METERS_NORTH, x / METERS_EAST)
 }
 
@@ -186,10 +189,7 @@ internal class FlatPath(points: List<Flat>) {
     }
 
     /** Le cap d'un véhicule à cet endroit, en degrés depuis le nord : dans un virage, il est tourné comme la rue sous toute sa longueur. */
-    fun bearing(distance: Double): Double {
-        val way = at(distance + HALF_LENGTH) - at(distance - HALF_LENGTH)
-        return (atan2(way.x, way.y) * 180 / PI + 360) % 360
-    }
+    fun bearing(distance: Double): Double = (at(distance + HALF_LENGTH) - at(distance - HALF_LENGTH)).bearing
 
     /** L'endroit du segment qui finit au point [i] le plus proche de [place], s'il en est à moins de [reach] mètres. */
     fun closest(i: Int, place: Flat, reach: Double): Passage? {

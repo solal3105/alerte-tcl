@@ -42,7 +42,7 @@ TCL (la 113, l'A32…) : leur tracé est gris, et leurs flèches ont la couleur 
 (`LineColors`), sinon elles se perdent dans le plan. Toucher un véhicule isole sa
 ligne : seuls ses véhicules et son tracé restent visibles, quels que soient les réglages de tracés, le
 bandeau trafic s'efface et un bandeau décrit le véhicule (ligne, direction, fraîcheur de la position,
-retard, dernier arrêt) avec deux boutons, « Voir plus » pour sa fiche et « Fermer » pour tout
+retard, arrêt) avec deux boutons, « Voir plus » pour sa fiche et « Fermer » pour tout
 réafficher (bouton rond en haut à droite). Le véhicule touché, et lui seul, devient sur la carte sa
 miniature en 3D (« Dessins des véhicules »). Le même bandeau, sans « Voir plus », sert au filtre lancé depuis la fiche d'un arrêt.
 Chaque véhicule est un disque à la couleur de sa ligne portant le pictogramme de son type (bus, tram,
@@ -84,12 +84,13 @@ d'arrêt, la grille horaire et la carte : Théorique → Suivi en direct → À 
 passé, il quitte la fiche et se grise dans la grille.
 L'état croise trois sources qui ne se rafraîchissent pas au même rythme : les annonces TCL de l'arrêt,
 les positions des véhicules (`StopApproach` : arrêts restants, horaire prévu de la course corrigé du
-retard) et la fiche horaire. Pour un véhicule, TCL ne donne que le dernier arrêt qu'il a atteint, jamais
-le prochain, et sa position a toujours au moins 45 s de retard : les arrêts restants se comptent depuis
-le suivant, un véhicule dont le dernier arrêt est celui de l'usager y est déjà passé, et rien n'affirme
+retard) et la fiche horaire. Pour un véhicule, TCL ne donne qu'un arrêt : le dernier qu'il a atteint ou, pour
+le Navigône et une quinzaine de lignes, le prochain (`StopInfo.isAhead`). Sa position a toujours au moins
+45 s de retard : les arrêts restants se comptent depuis celui qui suit le dernier atteint, un véhicule dont le
+dernier arrêt est celui de l'usager y est déjà passé, et rien n'affirme
 où il se trouve à l'instant. Un véhicule n'apparaît que rattaché à un passage annoncé (son arrivée
 estimée à moins de 10 min de l'annonce), dont il donne alors l'heure : jamais un chiffre à part qu'on
-ne saurait relier à rien. Un véhicule dont le dernier arrêt est prévu dans plus d'une heure n'est pas
+ne saurait relier à rien. Un véhicule dont l'arrêt est prévu dans plus d'une heure n'est pas
 en route et n'est pas compté. Tout se recalcule chaque seconde avec l'heure
 courante, jamais à partir du délai texte de TCL. Un bus dont le dernier arrêt atteint précède celui de
 l'usager et qui y est attendu dans moins de trois minutes est « À l'approche » partout. Il n'y a pas
@@ -150,9 +151,10 @@ repère à côté de chaque minute. Titre, heures, minutes et repères de la lé
 seconde, mais une rangée ne se redessine que quand l'un de ses départs passe. La grille s'ouvre sur
 l'heure du prochain départ, puis reste où on l'a laissée.
 
-Le bandeau d'un véhicule touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », et sa fiche reprend
-« Dernier arrêt atteint » avec le nom seul : ni heure ni « dans N min », l'horaire prévu de cet arrêt
-ne dit pas quand le véhicule y est passé (remarque de Solal du 4 octobre 2026). Le bandeau se retire
+Le bandeau d'un véhicule touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », ou « Prochain arrêt :
+Saint-Vincent · À l'heure » quand c'est lui que TCL donne, et sa fiche reprend ce titre avec le nom seul : ni heure ni
+« dans N min », l'horaire prévu de cet arrêt ne dit pas quand le véhicule y est passé (remarque de Solal du
+4 octobre 2026). Un arrêt ou un terminus dont on n'a pas le nom ne s'écrit pas. Le bandeau se retire
 tant qu'une fiche d'arrêt est ouverte.
 
 La présentation est la même sur iOS (`TransitStopViews.swift`, `TimetableViews.swift`) et Android
@@ -544,9 +546,10 @@ Les marqueurs de la carte Transport ne changent pas (« Couleurs »). Un seul v�
 celui qu'on a touché (demande de Solal du 26 décembre 2026 ; tous en miniature à la fois, on ne lisait vite plus rien et la carte
 saccadait). Dès que sa première image est prête, sa miniature prend la place de son marqueur, vue de haut et tournée vers où il
 va, dans un cercle à la couleur de sa ligne posé sur la chaussée, le numéro de sa ligne dans une capsule à ses pieds. Elle reste
-là à toutes les hauteurs et grandit avec le zoom, moins vite que les rues. La toucher la fait réagir, comme sur sa fiche. Un
-véhicule dont TCL ne donne pas le cap garde son marqueur : on ne saurait pas comment tourner sa miniature. Le métro et le
-funiculaire n'ont pas de position en direct, ils n'y sont donc pas.
+là à toutes les hauteurs et grandit avec le zoom, moins vite que les rues. La toucher la fait réagir, comme sur sa fiche. TCL ne
+dit pas vers où sont tournés le Navigône et les bus d'une quinzaine de lignes : ils le sont dans le sens où ils ont avancé et, tant
+qu'on ne les a pas vus bouger, vers leur prochain arrêt (`Headings`). Un véhicule dont le cap reste inconnu garde son marqueur : on ne
+saurait pas comment tourner sa miniature. Le métro et le funiculaire n'ont pas de position en direct, ils n'y sont donc pas.
 
 Quand la carte s'incline ou tourne, la miniature la suit comme un objet posé sur la chaussée (`MiniatureCamera`, module partagé,
 testé) : au fond elle est plus petite et se voit de plus bas, devant elle est plus grande et se voit de plus haut, et elle reste

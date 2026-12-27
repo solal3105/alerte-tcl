@@ -96,17 +96,11 @@ enum DemoShowcase {
     }
 
     private static func vehicle(from v: Shared.Vehicle) -> Vehicle {
-        func date(_ epoch: KotlinLong?) -> Date? { epoch.map { Date(timeIntervalSince1970: TimeInterval($0.int64Value)) } }
-        return Vehicle(
+        Vehicle(
             id: v.id, latitude: v.latitude, longitude: v.longitude, bearing: v.bearing, lineRef: v.lineRef, lineName: v.lineName,
             vehicleType: VehicleType.allCases.first { $0.shared == v.vehicleType } ?? .bus,
-            destination: v.destination, direction: v.direction, delay: Int(v.delay), status: v.status,
-            recordedAt: date(v.recordedAtEpoch), validUntil: date(v.validUntilEpoch),
-            lastStop: v.lastStop.map { stop in
-                StopInfo(id: stop.id, stopRef: stop.stopRef, stopName: stop.stopName,
-                         aimedArrivalTime: date(stop.aimedArrivalTimeEpoch), aimedDepartureTime: date(stop.aimedDepartureTimeEpoch),
-                         order: stop.order?.intValue)
-            }
+            destination: v.destination, direction: v.direction, delay: Int(v.delay),
+            recordedAt: v.recordedAtEpoch.map { Date(timeIntervalSince1970: TimeInterval($0.int64Value)) }, knownStop: v.knownStop
         )
     }
 }

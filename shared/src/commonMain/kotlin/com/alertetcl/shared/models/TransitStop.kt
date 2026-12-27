@@ -60,6 +60,33 @@ data class MergedStop(
     val commune: String get() = stops.firstOrNull { it.commune.isNotEmpty() }?.commune.orEmpty()
 }
 
+/**
+ * Retrouve les arrêts que TCL cite pour ses véhicules, dont elle ne donne que l'identifiant (« ActIV:StopArea:SP:11518:SYTRAL »). Ils
+ * viennent de ceux que le téléphone garde et redemande tous les deux jours, jamais d'une liste livrée avec l'application : quand TCL
+ * refait un arrêt, ses quais changent d'identifiant. Un arrêt inconnu n'a pas de nom : son identifiant ne s'affiche jamais.
+ */
+class StopFinder internal constructor(internal val stops: List<TransitStop>) {
+    private val byId = stops.sortedBy { it.id }
+
+    private fun find(ref: String): TransitStop? =
+        StopInfo.idOf(ref)?.let { id -> byId.getOrNull(byId.binarySearch { it.id.compareTo(id) }) }
+
+    /**
+     * L'arrêt donné pour un véhicule. Les positions viennent de deux systèmes : l'un dit le cap de chaque véhicule, et le dernier arrêt
+     * qu'il a atteint ; l'autre, celui du Navigône et d'une quinzaine de lignes (86, 106, 165, 217…), ne dit pas de cap, et l'arrêt est
+     * celui où le véhicule va (mesuré sur 23 minutes de tout le réseau, le 27 décembre 2026).
+     *
+     * @param bearing le cap tel que TCL le donne, null s'il n'y est pas ; un cap de 0 y est écrit.
+     */
+    fun stop(ref: String, aimedTimeEpoch: Long?, bearing: Double?) = StopInfo(ref, find(ref)?.nom, aimedTimeEpoch, isAhead = bearing == null)
+
+    /** Le nom d'un terminus. */
+    fun destination(ref: String): String? = find(ref)?.nom
+
+    /** Où sont ces arrêts, sans ceux qu'on ne connaît pas. */
+    fun places(refs: List<String>): List<LatLng> = refs.mapNotNull(::find).map { LatLng(it.latitude, it.longitude) }
+}
+
 /** Réunit les quais voisins que desservent les mêmes lignes. */
 object StopMergingEngine {
     private const val MERGE_DISTANCE_METERS = 30.0

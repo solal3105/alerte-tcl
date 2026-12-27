@@ -10,6 +10,7 @@ import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -34,11 +35,10 @@ class StopApproachTest {
         )
     )
 
-    private fun vehicle(id: String, lastStopId: Int, aimedAtSec: Long?, delay: Int = 0, direction: String = "A", line: String = "C12") = Vehicle(
+    private fun vehicle(id: String, lastStopId: Int, aimedAtSec: Long?, delay: Int = 0, direction: String = "A", line: String = "C12", isAhead: Boolean = false) = Vehicle(
         id = id, latitude = 45.75, longitude = 4.83, bearing = 0.0, lineRef = "", lineName = line, vehicleType = VehicleType.BUS,
         destination = "Saxe", direction = direction, delay = delay, recordedAtEpoch = nowSec - 40,
-        lastStop = StopInfo(id = "ActIV:StopArea:SP:$lastStopId:SYTRAL", stopRef = "ActIV:StopArea:SP:$lastStopId:SYTRAL",
-            aimedArrivalTimeEpoch = aimedAtSec)
+        knownStop = StopInfo("ActIV:StopArea:SP:$lastStopId:SYTRAL", aimedTimeEpoch = aimedAtSec, isAhead = isAhead)
     )
 
     @Test
@@ -64,6 +64,26 @@ class StopApproachTest {
         val result = StopApproach.approaching(listOf(gone, there, arriving), timetable, listOf(13), "Guillotière", nowMs)
         assertEquals(listOf("bus-2"), result.map { it.vehicle.id })
         assertEquals(0, result[0].stopsBefore)
+    }
+
+    @Test
+    fun aVehicleThatGivesTheStopItGoesToHasNotReachedIt() {
+        // Il va à Bellecour, prévu à 14:10 : Perrache est derrière lui, et il lui reste Bellecour avant Guillotière
+        val coming = vehicle("bus-17", lastStopId = 11, aimedAtSec = nowSec + 10 * 60, delay = 60, isAhead = true)
+        val atGuillotiere = StopApproach.approaching(listOf(coming), timetable, listOf(13), "Guillotière", nowMs).single()
+        assertEquals(1, atGuillotiere.stopsBefore)
+        assertEquals("Perrache", atGuillotiere.lastStopName)
+        assertEquals(nowSec + 14 * 60 + 60, atGuillotiere.estimatedArrivalEpoch)
+        val atBellecour = StopApproach.approaching(listOf(coming), timetable, listOf(11, 12), "Bellecour", nowMs).single()
+        assertEquals(0, atBellecour.stopsBefore)
+        assertFalse(atBellecour.waitingAtStart)
+        // À une heure que la fiche ne connaît pas, on compte encore les arrêts, sans dire d'où il vient
+        val unknown = StopApproach.approaching(listOf(vehicle("bus-18", lastStopId = 11, aimedAtSec = nowSec + 7 * 60, isAhead = true)), timetable, listOf(13), "Guillotière", nowMs).single()
+        assertEquals(1, unknown.stopsBefore)
+        assertNull(unknown.lastStopName)
+        // Et tant qu'il va à Perrache, d'où part sa course, il y attend
+        val parked = vehicle("bus-19", lastStopId = 10, aimedAtSec = nowSec + 5 * 60, isAhead = true)
+        assertTrue(StopApproach.approaching(listOf(parked), timetable, listOf(13), "Guillotière", nowMs).single().waitingAtStart)
     }
 
     @Test

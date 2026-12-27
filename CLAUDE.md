@@ -122,6 +122,21 @@ Note : SYTRAL n'implémente pas LinesDiscovery. Les seuls services SIRI disponib
 
 La topologie du réseau (noms de lignes, correspondances) est disponible dans les fichiers GTFS/NeTEx.
 
+### Arrêt et cap d'un véhicule
+
+Les positions viennent de deux systèmes, et rien dans le flux ne l'annonce (mesuré le 27 décembre 2026 sur 23 minutes de tout le
+réseau, 12 715 positions). Le premier porte les trams, les trambus et onze bus sur douze : il dit le cap (`Bearing`, écrit même quand
+il vaut 0) et le dernier arrêt atteint. Le second porte le Navigône et une quinzaine de lignes (86, 106, 140, 151, 153, 165, 211, 213,
+216, 217, 218, 220, 247, C202, C204) : il ne dit pas de cap, et son arrêt est le prochain, sauf au départ, où il donne le premier tant
+que le véhicule n'en est pas parti. C'est donc l'absence de cap qui dit lequel des deux on lit (`StopFinder.stop`,
+`StopInfo.isAhead`) ; `StopApproach` compte les arrêts en conséquence, et `Headings` donne un cap à ces véhicules d'après leur
+déplacement, ou leur prochain arrêt tant qu'on ne les a pas vus bouger. Le tout est dans le module partagé, testé (`LivePositionsTest`,
+`HeadingsTest`, `StopApproachTest`).
+
+TCL cite ses arrêts et ses terminus par leur identifiant. Leurs noms se lisent dans la liste que le téléphone garde (`StopFinder`,
+« Tracés et arrêts gardés sur le téléphone »), jamais dans une liste livrée avec l'application : quand TCL refait un arrêt, ses quais
+changent d'identifiant, et une liste de trois mois ne nommait plus le terminus d'une course sur vingt.
+
 ### Numérotation des alertes trafic
 
 Le champ `n` du flux `/alerts` n'est pas un identifiant : c'est le rang de l'alerte dans la réponse
@@ -168,7 +183,7 @@ horaires, et la fiche écrivait « aucun passage » avant de les avoir lues.
 TCL annonce les arrivées comme des départs : une course qui finit à l'arrêt n'y est pas montrée (`LineTimetable.leavesFor`), et à un quai
 qui sert les deux sens, c'est la fiche horaire qui dit celui d'une course plus courte que sa ligne (`goingTo`). Un nom d'arrêt ne suffit
 pas à le savoir : des boucles repartent de là où elles finissent.
-`StopApproach` (module partagé) croise les positions SIRI (dernier arrêt atteint, jamais le prochain ; heure
+`StopApproach` (module partagé) croise les positions SIRI (un arrêt, voir « Arrêt et cap d'un véhicule » ; heure
 prévue ; retard) avec la fiche horaire du sens pour donner, à un arrêt, le nombre d'arrêts restants et une arrivée estimée
 (horaire prévu de la course corrigé du retard). L'âge de la position reste affiché. Le suivi d'un bus
 en arrière-plan (activité en direct, notification) a été retiré à la demande de Solal le 16 septembre
