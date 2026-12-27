@@ -55,16 +55,31 @@ class StopSheetTest {
     }
 
     @Test
-    fun aSheetWithoutPassageWaitsForAllItsQuays() {
+    fun atNightTheFirstTimetableOpensTheSheet() {
+        val answers = guillotiere()
+        answers.terminiAnswered(termini)
+        // Lue avant que le moindre quai ait répondu, elle attend : en journée, ses horaires laisseraient aussitôt la place au direct
+        answers.timetableAnswered("C12|A", toSaxe)
+        assertEquals(StopNotice.LOADING, answers.sheet().notice)
+        // Le quai d'en face peut tarder
+        answers.quayAnswered(13, emptyList())
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+        // Tant qu'il n'a pas répondu, et sa fiche horaire non plus, rien ne dit qu'aucun passage ne vient
+        fun texts() = answers.sheet().rows.map { it.noPassage }
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, PassageTexts.READING_TIMETABLE), texts())
+        answers.timetableAnswered("C12|R", null)
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, PassageTexts.READING_TIMETABLE), texts())
+        answers.quayAnswered(23, emptyList())
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, PassageTexts.NONE_ANNOUNCED), texts())
+    }
+
+    @Test
+    fun aStopWithoutAnyTimetableWaitsForAllItsQuays() {
         val answers = guillotiere().atNight(13)
+        listOf("C12|A", "C12|R").forEach { answers.timetableAnswered(it, null) }
         assertEquals(StopNotice.LOADING, answers.sheet().notice)
         answers.quayAnswered(23, emptyList())
-        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
-        // Tant que la fiche horaire se lit, rien ne dit encore qu'aucun passage ne vient
-        assertEquals(listOf("Chargement des horaires…"), answers.sheet().rows.map { it.noPassage }.distinct())
-        answers.timetableAnswered("C12|A", toSaxe)
-        answers.timetableAnswered("C12|R", null)
-        assertEquals(listOf(PassageTexts.NONE_PLANNED, PassageTexts.NONE_ANNOUNCED), answers.sheet().rows.map { it.noPassage })
+        assertEquals(listOf(PassageTexts.NONE_ANNOUNCED), answers.sheet().rows.map { it.noPassage }.distinct())
     }
 
     @Test
@@ -85,9 +100,9 @@ class StopSheetTest {
     fun aDirectionThatOnlyArrivesHereNeverShowsUp() {
         val answers = saxe().atNight(14, 24)
         // Ni avant que sa fiche horaire soit lue, ni après
+        answers.timetableAnswered("C12|R", toPerrache)
         assertEquals(listOf("Perrache"), answers.sheet().ends)
         answers.timetableAnswered("C12|A", toSaxe)
-        answers.timetableAnswered("C12|R", toPerrache)
         assertEquals(listOf("Perrache"), answers.sheet().ends)
         // Sauf si TCL y annonce un passage
         answers.quayAnswered(14, listOf(passage(14, "Saxe")))
@@ -98,6 +113,7 @@ class StopSheetTest {
     fun aLoopThatComesBackHereWaitsForItsTimetable() {
         // Elle finit à l'arrêt, mais elle en part aussi : seule sa fiche horaire le dit
         val answers = saxe().atNight(14, 24)
+        answers.timetableAnswered("C12|R", toPerrache)
         answers.timetableAnswered("C12|A", timetable("A", listOf(TimetableStop(14, "Saxe"), TimetableStop(10, "Perrache")), pattern = listOf(0, 1, 0)))
         assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
         // Pareil quand la ligne n'a pas de fiche horaire : rien ne dit qu'on n'y monte pas
@@ -147,8 +163,9 @@ class StopSheetTest {
         assertEquals(StopNotice.FAILED, answers.sheet().notice)
         answers.startRefresh()
         answers.terminiAnswered(termini)
-        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
         assertEquals(listOf("C12|A", "C12|R"), answers.timetablesToAsk().map { it.key })
+        answers.timetableAnswered("C12|A", toSaxe)
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
         // Et une réponse incomplète n'en retire aucun
         answers.terminiAnswered(mapOf("C13|A" to "Ailleurs"))
         assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)

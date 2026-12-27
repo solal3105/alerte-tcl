@@ -124,10 +124,11 @@ Les quais d'un arrêt, les bouts de ligne et la fiche horaire de chaque sens ré
 partagé, testé) reçoit leurs réponses et dit quoi montrer ; les deux plateformes demandent et dessinent. Rien ne s'écrit avant d'être
 su, et ce qui est affiché ne s'en va pas :
 
-- la fiche s'ouvre au premier passage reçu ; un quai qui répond ne change que ses propres passages, et un quai que le réseau lâche
-  garde les derniers ;
-- un sens sans passage dit « Chargement des horaires… » tant que sa fiche horaire se lit, puis « Aucun passage prévu aujourd'hui ni
-  demain. », ou « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas ;
+- la fiche s'ouvre avec la première carte qui a quelque chose à dire : un passage reçu ou, dès qu'un quai a répondu, des horaires
+  prévus (la nuit, un quai qui tarde ne les retient pas) ;
+- un quai qui répond ne change que ses propres passages, et un quai que le réseau lâche garde les derniers ;
+- un sens sans passage dit « Chargement des horaires… » tant que son quai ou sa fiche horaire n'a pas répondu, puis « Aucun passage
+  prévu aujourd'hui ni demain. », ou « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas ;
 - un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché. Tant que sa fiche horaire n'est pas lue, son terminus, au nom
   de l'arrêt, le laisse deviner : une carte peut venir un instant plus tard, jamais s'en aller ;
 - quand il n'y a aucun sens à montrer, la fiche dit pourquoi (`StopNotice`) : on ne fait qu'arriver à cet arrêt, aucun passage n'est

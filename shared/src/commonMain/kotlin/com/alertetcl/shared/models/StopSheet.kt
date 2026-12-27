@@ -14,18 +14,11 @@ enum class StopNotice(val title: String, val detail: String? = null) {
 /** Un sens d'une ligne à un arrêt, tel que sa fiche le montre. */
 class StopRow internal constructor(
     val group: PassageGroup,
+    /** Ce qu'écrit sa carte quand il n'a aucun passage à montrer. */
+    val noPassage: String,
     private val direction: StopDirection?,
-    isSilent: Boolean,
     private val vehicles: List<Vehicle>
 ) {
-    /** Ce qu'écrit sa carte quand il n'a aucun passage à montrer : rien ne le dit tant que sa fiche horaire se lit encore. */
-    val noPassage: String = when {
-        direction == null -> PassageTexts.READING_TIMETABLE
-        direction.timetable != null -> PassageTexts.NONE_PLANNED
-        isSilent -> StopNotice.FAILED.title
-        else -> PassageTexts.NONE_ANNOUNCED
-    }
-
     /** Les véhicules en route vers l'arrêt, cherchés pour les seules cartes à l'écran. */
     private var approaching: List<ApproachingVehicle>? = null
 
@@ -137,31 +130,43 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
         this.vehicles = vehicles.groupBy { TimetableKeys.keyFor(it.lineName) }
     }
 
+    /**
+     * La première carte qui a quelque chose à dire ouvre la fiche, un passage annoncé ou, dès qu'un quai a répondu, des horaires prévus : la
+     * nuit, un quai qui tarde ne les retient pas. Les autres cartes suivent, chacune à sa place.
+     */
     fun sheet(): StopSheet {
         val groups = groups()
         val shown = groups.filter(::isShown)
-        val isReading = groups.any { it.key !in directions }
-        // Sans les bouts de ligne, rien ne dit quels sens passent ici
-        val isOffline = silent.isNotEmpty() || termini?.isEmpty() == true
+        val pending = stopIds.filter { it !in passages && it !in silent }
         val notice = when {
             groups.any { it.passages.isNotEmpty() } -> null
-            termini == null || stopIds.any { it !in passages && it !in silent } -> StopNotice.LOADING
-            // Il ne reste à montrer que les horaires prévus déjà lus
-            isOffline && shown.none { directions[it.key]?.timetable != null } -> if (isReading) StopNotice.LOADING else StopNotice.FAILED
+            pending.size < stopIds.size && shown.any { directions[it.key]?.timetable != null } -> null
+            termini == null || pending.isNotEmpty() || groups.any { it.key !in directions } -> StopNotice.LOADING
+            // Sans les bouts de ligne, rien ne dit quels sens passent ici
+            silent.isNotEmpty() || termini?.isEmpty() == true -> StopNotice.FAILED
             shown.isNotEmpty() -> null
-            isReading -> StopNotice.LOADING
             groups.isNotEmpty() -> StopNotice.ARRIVAL_ONLY
             else -> StopNotice.NONE_ANNOUNCED
         }
-        return StopSheet(if (notice == null) shown.map(::row) else emptyList(), notice)
+        return StopSheet(if (notice == null) shown.map { row(it, pending) } else emptyList(), notice)
     }
 
-    private fun row(group: PassageGroup) = StopRow(
-        group = group,
-        direction = directions[group.key],
-        isSilent = group.stopId in silent,
-        vehicles = vehicles[TimetableKeys.keyFor(group.line)].orEmpty()
-    )
+    /** [pending] : les quais qui n'ont encore rien répondu. */
+    private fun row(group: PassageGroup, pending: List<Int>): StopRow {
+        val direction = directions[group.key]
+        return StopRow(
+            group = group,
+            // Rien ne dit qu'aucun passage ne vient tant que son quai ou sa fiche horaire n'a pas répondu
+            noPassage = when {
+                direction == null || group.stopId in pending -> PassageTexts.READING_TIMETABLE
+                direction.timetable != null -> PassageTexts.NONE_PLANNED
+                group.stopId in silent -> StopNotice.FAILED.title
+                else -> PassageTexts.NONE_ANNOUNCED
+            },
+            direction = direction,
+            vehicles = vehicles[TimetableKeys.keyFor(group.line)].orEmpty()
+        )
+    }
 
     /**
      * Un sens qui ne fait qu'arriver ici n'est pas montré. Tant que sa fiche horaire n'est pas lue, son terminus le laisse deviner : mieux
