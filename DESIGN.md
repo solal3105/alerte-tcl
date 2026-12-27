@@ -544,10 +544,11 @@ noms (`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable
 ### En 3D
 
 Un véhicule ne bouge en 3D qu'à deux endroits : sa fiche et, quand on le suit, la carte Transport (« Sur la carte »). Sur sa
-fiche, le dessin paraît d'abord, puis le même véhicule en 3D prend exactement
-sa place : il salue, tourne sous le doigt qui glisse sur le côté, revient de trois quarts quand on le lâche et réagit quand on
-le touche. Le doigt qui part vers le haut ou vers le bas fait défiler la fiche. Avec « Réduire les animations », il ne bouge que
-sous le doigt. Si le téléphone ne peut pas le dessiner, ou pas assez vite, le dessin reste. Ailleurs, ce qui bouge est une
+fiche, le dessin paraît d'abord, puis le même véhicule en 3D prend exactement sa place. Il salue, respire un moment, puis se
+repose : il ne fait plus alors que cligner des yeux, et le téléphone ne repeint rien entre deux. Il tourne sous le doigt qui glisse
+sur le côté, continue un peu sur son élan et réagit quand on le touche. Une destination trop longue pour sa girouette y défile une
+fois, puis laisse le numéro seul ; elle repasse quand on le touche. Le doigt qui part vers le haut ou vers le bas fait défiler la
+fiche. Avec « Réduire les animations », il ne bouge que sous le doigt. Si le téléphone ne peut pas le dessiner, ou pas assez vite, le dessin reste. Ailleurs, ce qui bouge est une
 vidéo (« Mascotte ») ou une image déplacée (« Accueil »), qui ne demandent presque rien au téléphone.
 
 ### Sur la carte

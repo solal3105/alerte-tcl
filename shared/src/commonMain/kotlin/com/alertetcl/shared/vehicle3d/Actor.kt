@@ -12,7 +12,7 @@ import kotlin.math.tanh
  * propre retard.
  *
  * @param first ce qu'il fait en arrivant.
- * @param floats c'est un bateau : l'eau le berce sous chacun de ses gestes.
+ * @param floats c'est un bateau : l'eau le berce sous chacun de ses gestes, et se calme quand il se repose.
  */
 internal class Actor(first: Gesture = Gesture.IDLE, private val floats: Boolean = false) {
     private class Playing(val gesture: Gesture, val side: Side = Side.RIGHT) {
@@ -45,6 +45,9 @@ internal class Actor(first: Gesture = Gesture.IDLE, private val floats: Boolean 
     private var pending = 0.0
     private var now = playing.read()
 
+    /** De combien l'eau berce un bateau, de 0 à 1. */
+    private var swell = 0.0
+
     private val trailerTurn = Spring(1.55, 0.26)
     private val trailerLean = Spring(1.9, 0.30)
     private val hitch = Spring(3.2, 0.30)
@@ -58,7 +61,7 @@ internal class Actor(first: Gesture = Gesture.IDLE, private val floats: Boolean 
     private var coupling: Tremor? = null
 
     val gesture: Gesture get() = playing.gesture
-    val isOver: Boolean get() = !gesture.loops && playing.elapsed >= gesture.duration
+    val isOver: Boolean get() = gesture != Gesture.REST && playing.elapsed >= gesture.duration
 
     init {
         mastPitch.position = now.mastPitch
@@ -112,9 +115,11 @@ internal class Actor(first: Gesture = Gesture.IDLE, private val floats: Boolean 
         }
         now = read()
         if (floats) {
-            now.lean += 1.5 * wave(time, 0.31) + 0.5 * wave(time, 0.53, 0.3)
-            now.pitch += 0.9 * wave(time, 0.23, 0.2)
-            now.z += 0.014 * wave(time, 0.27, 0.4) - 0.006
+            swell = (swell + (if (gesture == Gesture.REST) -STEP else STEP) / 1.5).coerceIn(0.0, 1.0)
+            val height = smooth(swell)
+            now.lean += height * (1.5 * wave(time, 0.31) + 0.5 * wave(time, 0.53, 0.3))
+            now.pitch += height * 0.9 * wave(time, 0.23, 0.2)
+            now.z += height * (0.014 * wave(time, 0.27, 0.4) - 0.006)
         }
         shake(now)
     }

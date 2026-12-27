@@ -5,20 +5,13 @@ import com.alertetcl.shared.design.MiniatureView
 
 /**
  * Le véhicule qu'on suit sur la carte, en 3D ([MapMiniature]) : il tourne et s'incline avec elle, salue quand on le choisit et réagit
- * quand on le touche. Le reste du temps il ne fait que cligner des yeux, et son image n'est repeinte que si elle change ([frame]).
+ * quand on le touche.
  *
  * @param line le numéro écrit sur sa girouette.
  * @param isStill « Réduire les animations » : il ne fait que suivre la carte.
  */
-class LiveMiniature(model: Model3D, line: String, private val isStill: Boolean) : Performer {
-    private val vehicle = Vehicle3D(model).apply { display = LedSign(line, destination = null).still(displayColumns) }
+class LiveMiniature(model: Model3D, line: String, isStill: Boolean) : Performer(model, isStill, isClose = false) {
     private val middle = model.vehicle.middle
-    private val actor = Actor(Gesture.REST)
-    private var touches = 0
-
-    /** Depuis combien de temps son image n'a pas changé, en secondes. */
-    private var quiet = 0.0
-    private var last: Double? = null
 
     /** La vue d'où il vient, celle où il va, et quand il l'a quittée. */
     private var start: Sight? = null
@@ -28,15 +21,8 @@ class LiveMiniature(model: Model3D, line: String, private val isStill: Boolean) 
     private var light = StageLight.DAY
     private var pixels = 0
 
-    /** La vue de la dernière image calculée ; les données de la dernière image peinte, et la version de sa bouche. */
-    private var seen: Sight? = null
-    private var painted: FloatArray? = null
-    private var mouth = 0
-
-    override val mouthIndices: ByteArray get() = vehicle.mouthIndices
-
     init {
-        if (!isStill) actor.play(Gesture.GREET, fade = 0.35)
+        vehicle.display = LedSign(line, destination = null).still(vehicle.displayColumns)
     }
 
     /**
@@ -54,56 +40,17 @@ class LiveMiniature(model: Model3D, line: String, private val isStill: Boolean) 
         this.pixels = pixels
     }
 
-    /** On le touche : il réagit, chaque fois autrement. */
-    fun touch() {
-        if (isStill) return
-        actor.play(Gesture.REACTIONS[touches++ % Gesture.REACTIONS.size], fade = 0.2)
-        quiet = 0.0
-    }
-
-    /** Son image a pu se perdre, l'application étant en arrière-plan : la prochaine sera peinte quoi qu'il arrive. */
-    fun refresh() {
-        painted = null
-    }
-
     /** L'image de l'instant [now], en secondes ; `null` si on ne verrait pas la différence avec la dernière. */
     fun frame(now: Double): Frame? {
         val sight = sight(now) ?: return null
-        val elapsed = minOf(now - (last ?: now), LONGEST_STEP)
-        last = now
-        quiet += elapsed
-        if (painted != null && sight == seen && isSettled) return null
-        seen = sight
-        if (!isStill) advance(elapsed)
-        val frame = vehicle.frame(actor.pose(), sight.camera(pixels, middle), if (light == StageLight.DAY) BY_DAY else AT_NIGHT, pixels, pixels)
-        if (frame.looksLike(painted) && frame.mouthVersion == mouth) return null
-        quiet = 0.0
-        painted = frame.uniforms.copyOf(frame.uniformCount)
-        mouth = frame.mouthVersion
-        return frame
+        return next(step(now), sight) { pose ->
+            vehicle.frame(pose, sight.camera(pixels, middle), if (light == StageLight.DAY) BY_DAY else AT_NIGHT, pixels, pixels)
+        }
     }
-
-    /** Plus rien ne bouge : son image serait la même. */
-    private val isSettled: Boolean get() = isStill || actor.gesture == Gesture.REST && quiet in SETTLED_AFTER..BLINK_AFTER
 
     private fun sight(now: Double): Sight? = goal?.let { start?.toward(it, (now - leftAt) / glide) ?: it }
 
-    private fun advance(dt: Double) {
-        if (quiet > BLINK_AFTER) {
-            actor.react(Gesture.BLINK, Side.RIGHT)
-            quiet = 0.0
-        }
-        if (actor.isOver) actor.play(Gesture.REST, fade = 0.22)
-        actor.advance(dt)
-    }
-
     private companion object {
-        const val LONGEST_STEP = 0.1
-
-        /** Au repos, sans que son image change : au bout de ces temps, en secondes, il ne bouge plus du tout, puis il cligne des yeux. */
-        const val SETTLED_AFTER = 0.5
-        const val BLINK_AFTER = 4.0
-
         /** La lumière des rues. */
         val BY_DAY = Lighting(night = 0.0, shadow = 0.8, edge = 0.30, ground = Vec3(0.10, 0.105, 0.115))
         val AT_NIGHT = Lighting(night = 0.62, shadow = 0.8, edge = 0.0, ground = Vec3.ZERO)

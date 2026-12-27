@@ -44,8 +44,10 @@ fun LiveVehicleView(model: VehicleModel, line: String, destination: String?, mod
         StageSurface { canvas ->
             val pace = Pace()
             VehicleStage(canvas, model.key, imagesPerSecond = 60, { LiveVehicle(it, line, destination, isStill) }) { vehicle, renderer, window, now ->
-                renderer.draw(vehicle.frame(now, light, window.width, window.height))
-                window.show()
+                vehicle.frame(now, light, window.width, window.height)?.let {
+                    renderer.draw(it)
+                    window.show()
+                }
                 if (pace.isTooSlow(now)) canvas.setDefaultBufferSize(window.width * 7 / 10, window.height * 7 / 10)
             }
         }

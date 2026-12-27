@@ -5,6 +5,9 @@ import com.alertetcl.shared.vehicle3d.ShaderLayout as At
 /**
  * Le programme qui peint les véhicules, écrit une seule fois pour les deux téléphones : le même texte se lit en GLSL ES
  * 3.00 (Android) et en Metal (iPhone), où il est enveloppé dans une structure qui porte ses données.
+ *
+ * Les paupières ont le leur, qui renonce à peindre ce qui dépasse de leur phare ([DrawState.isCut]). Ne jamais écrire de `discard`
+ * dans celui du véhicule : la carte graphique devrait alors calculer aussi tout ce qui est caché, et une image coûtait six fois plus.
  */
 object VehicleShader {
     /** Les données d'un sommet, dans l'ordre de leurs numéros ; toutes arrivent entre 0 et 1, ou entre -1 et 1. */
@@ -38,11 +41,14 @@ object VehicleShader {
             centered.joinToString("") { (name, size) -> "centroid out vec$size $name;\n" } +
             VERTEX + "void main(){ gl_Position = placed(); }\n"
 
-    val glslFragment: String
-        get() = GLSL_START + frameBlocks + names + textures.joinToString("") { "uniform sampler2D $it;\n" } +
-            smoothed.joinToString("") { (name, size) -> "in vec$size $name;\n" } +
-            centered.joinToString("") { (name, size) -> "centroid in vec$size $name;\n" } +
-            GLSL_PIXEL + STUDIO + ATLASES + FRAGMENT + "void main(){ color = shaded(gl_FrontFacing); }\n"
+    val glslFragment: String get() = glslPixel("color = shaded(gl_FrontFacing, uLook);")
+
+    val glslLidFragment: String get() = glslPixel("color = shaded(gl_FrontFacing, LID); if(isCut()) discard;")
+
+    private fun glslPixel(main: String) = GLSL_START + frameBlocks + names + textures.joinToString("") { "uniform sampler2D $it;\n" } +
+        smoothed.joinToString("") { (name, size) -> "in vec$size $name;\n" } +
+        centered.joinToString("") { (name, size) -> "centroid in vec$size $name;\n" } +
+        GLSL_PIXEL + STUDIO + ATLASES + FRAGMENT + "void main(){ $main }\n"
 
     val glslShadowVertex: String
         get() = GLSL_START + frameBlocks + names + "layout(location=0) in vec2 aCorner;\nout vec2 vGround;\n" + SHADOW_VERTEX +
@@ -59,7 +65,10 @@ object VehicleShader {
         get() = GLSL_START + "uniform sampler2D uImage;\n" + GLSL_PIXEL + FINISH +
             "void main(){ color = finished(texelFetch(uImage, ivec2(pixel), 0)); }\n"
 
-    /** Les trois programmes pour Metal : `vehicleVertex` et `vehicleFragment`, `shadowVertex` et `shadowFragment`, `finishVertex` et `finishFragment`. */
+    /**
+     * Les programmes pour Metal : `vehicleVertex` avec `vehicleFragment` ou `lidFragment`, `shadowVertex` et `shadowFragment`,
+     * `finishVertex` et `finishFragment`.
+     */
     val metal: String
         get() = METAL_START + names +
             "struct VertexIn {\n" + attributes.mapIndexed { i, a -> "  float${a.size} ${a.name} [[attribute($i)]];\n" }.joinToString("") + "};\n" +
@@ -75,12 +84,16 @@ object VehicleShader {
             (smoothed + centered).joinToString("") { (name, _) -> "  out.$name = s.$name;\n" } + "  return out;\n}\n" +
             "struct FragmentStage {\n  constant float4* frame; constant float4* draw; float2 pixel;\n" +
             textures.joinToString("") { "  texture2d<float> $it;\n" } + members + STUDIO + ATLASES + FRAGMENT + "};\n" +
-            "fragment float4 vehicleFragment(Varyings in [[stage_in]], bool isFront [[front_facing]], constant float4* frame [[buffer(1)]], constant float4* draw [[buffer(2)]]" +
-            textures.mapIndexed { i, name -> ", texture2d<float> $name [[texture($i)]]" }.joinToString("") + ") {\n" +
+            metalPixel("vehicleFragment", "return s.shaded(isFront, uLook);") +
+            metalPixel("lidFragment", "float4 color = s.shaded(isFront, LID); if(s.isCut()) discard_fragment(); return color;") +
+            METAL_SHADOW + METAL_FINISH
+
+    private fun metalPixel(name: String, main: String) =
+        "fragment float4 $name(Varyings in [[stage_in]], bool isFront [[front_facing]], constant float4* frame [[buffer(1)]], constant float4* draw [[buffer(2)]]" +
+            textures.mapIndexed { i, image -> ", texture2d<float> $image [[texture($i)]]" }.joinToString("") + ") {\n" +
             "  FragmentStage s; s.frame = frame; s.draw = draw; s.pixel = in.clip.xy;\n" +
             textures.joinToString("") { "  s.$it = $it;\n" } +
-            (smoothed + centered).joinToString("") { (name, _) -> "  s.$name = in.$name;\n" } + "  return s.shaded(isFront);\n}\n" +
-            METAL_SHADOW + METAL_FINISH
+            (smoothed + centered).joinToString("") { (value, _) -> "  s.$value = in.$value;\n" } + "  $main\n}\n"
 
     private val members = (smoothed + centered).joinToString("") { (name, size) -> "  float$size $name;\n" }
 
@@ -106,7 +119,6 @@ object VehicleShader {
 precision highp float; precision highp int;
 #define SAMPLE(image, uv) texture(image, uv)
 #define SAMPLE_GRAD(image, uv, dx, dy) textureGrad(image, uv, dx, dy)
-#define DISCARD discard
 """
 
     private const val GLSL_PIXEL = "#define pixel gl_FragCoord.xy\nout vec4 color;\n"
@@ -123,7 +135,6 @@ constexpr sampler blended(filter::linear, mip_filter::linear, address::clamp_to_
 #define atan(y, x) atan2(y, x)
 #define SAMPLE(image, uv) image.sample(blended, uv)
 #define SAMPLE_GRAD(image, uv, dx, dy) image.sample(blended, uv, gradient2d(dx, dy))
-#define DISCARD discard_fragment()
 """
 
     private val frameBlocks =
@@ -234,6 +245,7 @@ float slope(float x){ return ramp(0., 1., x); }
 vec3 panel(vec3 under, vec3 d, vec3 toward, vec3 across, vec3 up, vec4 shape, float blur){
   float c = dot(d, toward); if(c < .05) return under;
   float x = dot(d, across)/c, y = dot(d, up)/c, f = shape.w + blur;
+  if(abs(x) > shape.x + .5*f || abs(y) > shape.y + .5*f) return under;
   float mx = slope((shape.x - abs(x))/f + .5) - slope((-shape.x - abs(x))/f + .5), my = slope((shape.y - abs(y))/f + .5) - slope((-shape.y - abs(y))/f + .5);
   mx = max(mx - max(0., 1. - slope((shape.x + abs(x))/f + .5)), 0.); my = max(my - max(0., 1. - slope((shape.y + abs(y))/f + .5)), 0.);
   return mix(under, vec3(shape.z), mx*my);
@@ -288,7 +300,7 @@ vec3 painted(int car, vec3 p, vec3 n){
     private val AMBIENT = listOf("", "*n.x", "*n.y", "*n.z", "*(n.x*n.y)", "*(n.y*n.z)", "*(3.*n.z*n.z - 1.)", "*(n.x*n.z)", "*(n.x*n.x - n.y*n.y)")
         .withIndex().joinToString(" + ") { (i, term) -> "frame[${At.HARMONICS + i}].xyz$term" }
 
-    /** Le pixel. */
+    /** Le pixel d'une pièce peinte à la façon de [Look]. */
     private val FRAGMENT = """
 vec3 toLinear(vec3 c){ return mix(c/12.92, pow((c + .055)/1.055, vec3(2.4)), step(vec3(.04045), c)); }
 vec3 ambient(vec3 n){ return max($AMBIENT, vec3(.02)); }
@@ -303,9 +315,9 @@ float litDot(vec2 uv){
   int isLit = (dots >> ((column - three*3)*7 + int(c.y))) & 1;
   return float(isLit)*mix(clamp((.43 - length(p - c - .5))/w + .5, 0., 1.), .58, ramp(.5, 1.2, w));
 }
-vec4 shaded(bool isFront){
-  int look = uLook, car = uCar;
-  if(look == LID && dot(uLidPlane.xyz, vPosition) > uLidPlane.w){ DISCARD; return vec4(0.); }
+bool isCut(){ return dot(uLidPlane.xyz, vPosition) > uLidPlane.w; }
+vec4 shaded(bool isFront, int look){
+  int car = uCar;
   vec3 N = normalize(vNormal), Nr = normalize(vRestNormal), V = normalize(uEye - vPosition);
   if(look == WHEEL && !isFront){ N = -N; Nr = -Nr; }
   float rough = uRough, facing = .0674*uFacing, coat = uCoat, coatRough = uCoatRough, metal = uMetal, emission = uEmission, soft = look == BODY || look == LID ? .30 : 0.;
