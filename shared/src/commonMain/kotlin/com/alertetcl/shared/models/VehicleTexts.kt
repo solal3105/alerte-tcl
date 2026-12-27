@@ -28,7 +28,7 @@ object VehicleTexts {
     const val NEXT_STOP = "Prochain arrêt"
 
     /** Dans sa fiche, quand il a quitté la carte faute de position récente. */
-    const val STALE = "TCL n'a rien envoyé de plus récent pour ce véhicule, sa position réelle a probablement changé."
+    const val STALE = "TCL n'envoie plus sa position : il n'est plus sur la carte."
 
     /** Le bas de sa fiche : son modèle, son numéro, ses photos et d'où ils viennent. */
     const val ABOUT = "Le véhicule"

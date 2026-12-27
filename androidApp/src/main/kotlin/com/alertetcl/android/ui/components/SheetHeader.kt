@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,10 +53,11 @@ fun SheetHeader(
     }
 }
 
-/** Le bouton « Fermer » d'une feuille, le même partout. */
+/** Le bouton « Fermer » d'une feuille ou d'un bandeau, le même partout : discret, sans l'accent. */
 @Composable
 fun SheetCloseButton(onClose: () -> Unit, modifier: Modifier = Modifier) {
-    FilledTonalIconButton(onClick = onClose, modifier = modifier.size(32.dp)) {
+    val colors = MaterialTheme.colorScheme.run { IconButtonDefaults.filledTonalIconButtonColors(surfaceContainerHighest, onSurfaceVariant) }
+    FilledTonalIconButton(onClick = onClose, modifier = modifier.size(32.dp), colors = colors) {
         Icon(Icons.Filled.Close, contentDescription = "Fermer", modifier = Modifier.size(18.dp))
     }
 }
