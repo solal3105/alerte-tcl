@@ -424,11 +424,11 @@ struct LiveMapView: View {
                 
                 // Boutons en bas à droite, tous dans les deux mêmes couleurs
                 VStack(spacing: 10) {
-                    MapGlassButton(systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
+                    MapGlassButton(name: "Filtres", systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
                         showFilters = true
                     }
                     
-                    MapGlassButton(systemImage: "location.fill") {
+                    MapGlassButton(name: "Ma position", systemImage: "location.fill") {
                         LocationService.shared.locate { show($0) }
                     }
                 }

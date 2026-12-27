@@ -44,8 +44,7 @@ struct IntroView: View {
                     .offset(y: isOpen && !progress.isOver ? 0 : cardHeight + 40)
                     .animation(.settling, value: isOpen && !progress.isOver)
                 if progress.canGoBack {
-                    MapGlassButton(systemImage: "chevron.left") { progress = progress.back() }
-                        .accessibilityLabel("Retour")
+                    MapGlassButton(name: "Retour", systemImage: "chevron.left") { progress = progress.back() }
                         .padding(.leading, 16)
                         .padding(.top, insets.top + 4)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

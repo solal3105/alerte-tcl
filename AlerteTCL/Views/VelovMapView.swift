@@ -224,7 +224,7 @@ struct VelovMapView: View {
     /// Le bouton de position, puis la fiche du trajet, la fiche compacte d'une station ou la barre d'heure.
     private var bottom: some View {
         VStack(alignment: .trailing, spacing: 12) {
-            MapGlassButton(systemImage: "location.fill") {
+            MapGlassButton(name: "Ma position", systemImage: "location.fill") {
                 LocationService.shared.locate { move = .to($0, span: 0.01) }
             }
             .padding(.trailing, 4)

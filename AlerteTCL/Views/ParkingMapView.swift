@@ -136,19 +136,19 @@ struct ParkingMapView: View {
                 
                 // Boutons à droite
                 VStack(spacing: 10) {
-                    MapGlassButton(systemImage: "globe.europe.africa", active: isSatellite) {
+                    MapGlassButton(name: "Vue satellite", systemImage: "globe.europe.africa", active: isSatellite) {
                         withAnimation { isSatellite.toggle() }
                     }
 
                     // Filtres : voitures seulement
                     if parkingType == .car {
                         let hasActiveFilters = !viewModel.showRealtimeParkings || !viewModel.showParcRelais
-                        MapGlassButton(systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
+                        MapGlassButton(name: "Filtres", systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
                             showFilters = true
                         }
                     }
 
-                    MapGlassButton(systemImage: "location.fill") {
+                    MapGlassButton(name: "Ma position", systemImage: "location.fill") {
                         LocationService.shared.locate { move = .to($0, span: 0.01) }
                     }
                 }

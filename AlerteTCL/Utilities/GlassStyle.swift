@@ -38,6 +38,8 @@ extension View {
 /// Sur iOS 26, c'est le style de bouton en verre plein du système, teinté du dépoli au repos, qui
 /// répond au toucher sans délai.
 struct MapGlassButton: View {
+    /// Ce que VoiceOver en dit.
+    let name: String
     let systemImage: String
     var active: Bool = false
     let action: () -> Void
@@ -65,6 +67,8 @@ struct MapGlassButton: View {
         Image(systemName: systemImage)
             .font(.system(size: 22, weight: .medium))
             .frame(width: size, height: size)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 

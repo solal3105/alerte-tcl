@@ -98,15 +98,15 @@ struct TravauxMapView: View {
                 
                 // Boutons à droite
                 VStack(spacing: 10) {
-                    MapGlassButton(systemImage: "globe.europe.africa", active: isSatellite) {
+                    MapGlassButton(name: "Vue satellite", systemImage: "globe.europe.africa", active: isSatellite) {
                         withAnimation { isSatellite.toggle() }
                     }
 
-                    MapGlassButton(systemImage: "line.3.horizontal.decrease", active: viewModel.hasActiveFilters) {
+                    MapGlassButton(name: "Filtres", systemImage: "line.3.horizontal.decrease", active: viewModel.hasActiveFilters) {
                         showFilters = true
                     }
 
-                    MapGlassButton(systemImage: "location.fill") {
+                    MapGlassButton(name: "Ma position", systemImage: "location.fill") {
                         LocationService.shared.locate { move = .to($0, span: 0.01) }
                     }
                 }
