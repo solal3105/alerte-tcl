@@ -20,6 +20,21 @@ class DataOutageTest {
         for (hour in listOf(12, 23)) for (text in texts) assertEquals(DataOutage.OFFLINE, DataOutage.of(checkNotNull(text), hour))
     }
 
+    /** Quand Grand Lyon refuse l'accès, l'incident vient de chez eux, de jour comme de nuit. */
+    @Test
+    fun aRefusedAccessIsNeitherANightNorASlowServer() {
+        for (hour in listOf(12, 23)) assertEquals(DataOutage.REFUSED, DataOutage.of(checkNotNull(ApiError.Unauthorized.message), hour))
+    }
+
+    @Test
+    fun theTransportMapSaysThatThePhoneHasNoNetwork() {
+        val offline = checkNotNull(ApiError.Offline.message)
+        assertEquals("Pas de connexion internet", DataOutage.badge(listOf(offline)))
+        assertEquals("Pas de connexion internet", DataOutage.badge(listOf("Erreur HTTP (504)", offline)))
+        assertEquals("1 source en erreur", DataOutage.badge(listOf("Erreur HTTP (504)")))
+        assertEquals("2 sources en erreur", DataOutage.badge(listOf("Erreur HTTP (504)", "Erreur HTTP (504)")))
+    }
+
     @Test
     fun byDayTheMessageSaysWhatIsWrong() {
         val silences = listOf(ApiError.NetworkError(Exception()).message, "La requête a expiré.", "Impossible de se connecter au serveur.", "The request timed out.")

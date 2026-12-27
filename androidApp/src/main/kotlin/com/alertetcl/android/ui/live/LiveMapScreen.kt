@@ -141,6 +141,7 @@ import com.alertetcl.android.ui.map.openOnUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.android.ui.map.showUserDot
+import com.alertetcl.shared.models.DataOutage
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.MergedStop
@@ -300,6 +301,8 @@ fun LiveMapScreen(
 
     val trafficNews by alertsVm.news.collectAsState()
     val alertsError by alertsVm.errorMessage.collectAsState()
+    // Ce qui empêche les positions ou les alertes d'arriver
+    val errors = listOfNotNull(vehiclesError, alertsError)
     val networkCuts by alertsVm.networkCuts.collectAsState()
     // Instant de lecture des coupures (secondes), avancé chaque minute : une ligne coupée ce soir passe
     // en pointillés à l'heure dite sans attendre une nouvelle lecture.
@@ -410,6 +413,8 @@ fun LiveMapScreen(
     // Bottom sheet flags
     var showFilterSheet by remember { mutableStateOf(false) }
     var showErrorsSheet by remember { mutableStateOf(false) }
+    // Tout est revenu : cette feuille n'a plus rien à dire
+    LaunchedEffect(errors.isEmpty()) { if (errors.isEmpty()) showErrorsSheet = false }
     var timetableStart by remember { mutableStateOf<TimetableStart?>(null) }
 
     // Mode démo : ouvrir automatiquement la fiche du cas demandé (parité iOS).
@@ -618,7 +623,7 @@ fun LiveMapScreen(
             if (isLive && frozenSec > 60) {
                 StatusCapsule("Dernières données reçues il y a ${Vehicle.formattedAge(frozenSec)}")
             }
-            if (vehiclesError != null || alertsError != null) {
+            if (errors.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -631,8 +636,7 @@ fun LiveMapScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(14.dp))
-                        val n = (if (vehiclesError != null) 1 else 0) + (if (alertsError != null) 1 else 0)
-                        Text("$n source${if (n > 1) "s" else ""} en erreur", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(DataOutage.badge(errors), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                     }
                 }
             }

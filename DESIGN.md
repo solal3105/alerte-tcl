@@ -572,8 +572,9 @@ Dans « Autour de moi », les scènes passent l'une après l'autre : une seule b
 avec « Réduire les animations ». Le texte dit toujours tout ce qu'il faut savoir ; avec un très grand texte, la scène passe
 au-dessus et lui laisse la largeur (`PictureAndText`), et une carte en panne s'en passe. Jamais à côté d'une heure, d'un nombre
 de vélos ou d'une perturbation, jamais dans une liste. Vues : `FilmView` et `NothingFound` sur les deux plateformes ; ce
-qu'écrit une carte en panne vient de `DataOutage` (module partagé, testé). Un téléphone sans réseau le dit, même la nuit : ce
-ne sont pas les serveurs qui se reposent.
+qu'écrit une carte en panne vient de `DataOutage` (module partagé, testé), comme la pastille de la carte Transport et la feuille
+qu'elle ouvre. Un téléphone sans réseau le dit, même la nuit : ce ne sont pas les serveurs qui se reposent. Cette feuille se
+ferme d'elle-même quand tout est revenu.
 
 ## Badge de ligne
 

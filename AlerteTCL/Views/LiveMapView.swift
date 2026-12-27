@@ -391,7 +391,7 @@ struct LiveMapView: View {
             }
 
             // Warning indicator si erreurs de données
-            if hasDataSourceErrors {
+            if !errors.isEmpty {
                 Button {
                     showDataSourceErrors = true
                 } label: {
@@ -400,7 +400,7 @@ struct LiveMapView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color.appWarning)
                         
-                        Text("\(totalDataSourceErrors) source\(totalDataSourceErrors > 1 ? "s" : "") en erreur")
+                        Text(DataOutage.companion.badge(errors: errors))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.primary)
                     }
@@ -440,15 +440,9 @@ struct LiveMapView: View {
         .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 2)
     }
 
-    private var hasDataSourceErrors: Bool {
-        viewModel.error != nil || alertViewModel.error != nil
-    }
-    
-    private var totalDataSourceErrors: Int {
-        var count = 0
-        if viewModel.error != nil { count += 1 }
-        if alertViewModel.error != nil { count += 1 }
-        return count
+    /// Ce qui empêche les positions ou les alertes d'arriver.
+    private var errors: [String] {
+        [viewModel.error, alertViewModel.error].compactMap { $0 }
     }
     
     private var hasActiveFilters: Bool {
