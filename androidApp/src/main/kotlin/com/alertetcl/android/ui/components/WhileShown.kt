@@ -18,14 +18,15 @@ internal fun WhileShown(vararg keys: Any?, work: suspend CoroutineScope.() -> Un
     LaunchedEffect(lifecycleOwner, *keys) { lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED, work) }
 }
 
-/** L'heure en millisecondes, relue toutes les [everyMs] tant que l'écran se voit. */
+/** L'heure en millisecondes, relue toutes les [everyMs] tant que l'écran se voit, et au même instant par tous : ils se redessinent en une image. */
 @Composable
 internal fun rememberNow(everyMs: Long): LongState {
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
     WhileShown {
         while (true) {
-            now.longValue = System.currentTimeMillis()
-            delay(everyMs)
+            val read = System.currentTimeMillis()
+            now.longValue = read
+            delay(everyMs - read % everyMs)
         }
     }
     return now
