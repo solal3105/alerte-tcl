@@ -12,7 +12,9 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Ce que l'application lit des positions de TCL. */
 class LivePositionsTest {
@@ -28,14 +30,19 @@ class LivePositionsTest {
     )
     private val service = SiriLiteService(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }))
 
-    /** @param bearing son cap, que TCL ne donne pas pour toutes ses lignes. */
-    private fun vehicle(line: String, stop: Int, destination: Int, bearing: Int? = null, latitude: Double = 45.76, longitude: Double = 4.83): Vehicle {
+    /**
+     * @param bearing son cap, que TCL ne donne pas pour toutes ses lignes.
+     * @param order le rang de [stop] dans sa course.
+     */
+    private fun vehicle(
+        line: String, stop: Int, destination: Int, bearing: Int? = null, latitude: Double = 45.76, longitude: Double = 4.83, order: Int = 6
+    ): Vehicle {
         val answer = """{"Siri":{"ServiceDelivery":{"VehicleMonitoringDelivery":[{"VehicleActivity":[{
             "RecordedAtTime":"2026-12-27T09:48:20.4867579Z","MonitoredVehicleJourney":{
             "LineRef":{"value":"ActIV:Line::$line:SYTRAL"},"DirectionRef":{"value":"inbound"},
             "DestinationRef":{"value":"ActIV:StopArea:SP:$destination:SYTRAL"},"VehicleRef":{"value":"ActIV:Vehicle:Bus:113:LOC"},
             "VehicleLocation":{"Longitude":$longitude,"Latitude":$latitude},${bearing?.let { "\"Bearing\":$it," }.orEmpty()}"Delay":"PT2M",
-            "MonitoredCall":{"StopPointRef":{"value":"ActIV:StopArea:SP:$stop:SYTRAL"},"AimedDepartureTime":"2026-12-27T10:00:00Z"}}}]}]}}}"""
+            "MonitoredCall":{"StopPointRef":{"value":"ActIV:StopArea:SP:$stop:SYTRAL"},"Order":$order,"AimedDepartureTime":"2026-12-27T10:00:00Z"}}}]}]}}}"""
         return service.parseVehicles(Json.decodeFromString<SIRIResponse>(answer), mapOf("7601" to "N1", "3084" to "165"), stops).single()
     }
 
@@ -63,6 +70,12 @@ class LivePositionsTest {
         assertEquals("Prochain arrêt : Perrache", vehicle("3084", stop = 50455, destination = 50455).knownStop?.line)
         // Un cap de 0 est écrit : ce bus-là donne son dernier arrêt
         assertEquals("Dernier arrêt atteint : Perrache", vehicle("C21", stop = 50455, destination = 11518, bearing = 0).knownStop?.line)
+    }
+
+    @Test
+    fun theFirstStopOfItsRunIsKnownByItsRank() {
+        assertTrue(vehicle("C21", stop = 11518, destination = 50455, bearing = 200, order = 1).knownStop!!.isStart)
+        assertFalse(vehicle("C21", stop = 11518, destination = 50455, bearing = 200, order = 2).knownStop!!.isStart)
     }
 
     @Test

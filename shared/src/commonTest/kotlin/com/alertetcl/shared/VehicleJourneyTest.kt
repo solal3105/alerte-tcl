@@ -42,7 +42,7 @@ class VehicleJourneyTest {
     private fun vehicle(stop: Int, aimed: Int, delay: Int = 0, isAhead: Boolean = false, destination: String? = "Arrêt J") = Vehicle(
         id = "ActIV:Vehicle:Bus:1503:LOC", latitude = 45.75, longitude = 4.83, bearing = 0.0, lineRef = "", lineName = "49", vehicleType = VehicleType.BUS,
         destination = destination, direction = "A", delay = delay, recordedAtEpoch = nowSec - 40,
-        knownStop = StopInfo("ActIV:StopArea:SP:$stop:SYTRAL", "Arrêt ${'A' + stop - 1}", aimedTimeEpoch = nowSec + aimed * 60, isAhead = isAhead)
+        knownStop = StopInfo("ActIV:StopArea:SP:$stop:SYTRAL", "Arrêt ${'A' + stop - 1}", nowSec + aimed * 60, isAhead, isStart = stop == 1)
     )
 
     private fun journey(vehicle: Vehicle, at: Long = nowMs) = VehicleJourney.of(vehicle, timetable, at)
@@ -87,7 +87,10 @@ class VehicleJourneyTest {
     @Test
     fun beforeLeavingItSaysWhenItWill() {
         // Garé au départ, quatre minutes « en avance » : il part à l'heure de sa fiche
-        val journey = journey(vehicle(stop = 1, aimed = 5, delay = -240))
+        val bus = vehicle(stop = 1, aimed = 5, delay = -240)
+        assertEquals("À l'heure", bus.delayText)
+        assertEquals("4 min d'avance", vehicle(stop = 2, aimed = 7, delay = -240).delayText)
+        val journey = journey(bus)
         assertEquals("Arrêt A", journey.last)
         assertEquals("Départ prévu à 14:05", journey.lastTitle(nowMs))
         assertFalse(journey.hasLeft(nowMs))

@@ -101,7 +101,7 @@ class SiriLiteService(private val client: HttpClient = HttpClientProvider.client
                 direction = direction,
                 delay = delay,
                 recordedAtEpoch = parseIsoEpoch(activity.RecordedAtTime),
-                knownStop = stopRef?.let { stops.stop(it, journey.MonitoredCall?.aimedTimeEpoch, journey.Bearing) }
+                knownStop = stopRef?.let { stops.stop(it, journey.MonitoredCall?.aimedTimeEpoch, journey.Bearing, journey.MonitoredCall?.Order) }
             )
         }
     }
