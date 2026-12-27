@@ -20,8 +20,13 @@ class VehicleJourney private constructor(
     following: List<JourneyStop> = emptyList(),
     /** Le départ de sa course, s'il y est encore. */
     private val start: JourneyStop? = null,
-    private val isLastLeg: Boolean = false
+    /** [next] est le bout de la course. */
+    internal val isLastLeg: Boolean = false
 ) {
+    /** Il n'y a rien avant [last] : c'est le départ de sa course. */
+    internal val isLeaving: Boolean get() = start != null
+
+
     /** Le bout de la course ; null quand c'est déjà [next]. */
     val terminus: JourneyStop? = following.lastOrNull()
 
@@ -38,6 +43,9 @@ class VehicleJourney private constructor(
 
     /** « 12 autres arrêts ». */
     val foldedTitle: String get() = "${folded.size} autres arrêts"
+
+    /** Vrai quand il vient de passer l'arrêt où il allait dans [before]. */
+    fun follows(before: VehicleJourney): Boolean = last != null && last == before.next?.name
 
     /** Ce qui s'écrit au-dessus de [last]. */
     fun lastTitle(nowEpochMs: Long): String = start?.time(nowEpochMs)?.let { "Départ prévu à $it" } ?: VehicleTexts.LAST_STOP

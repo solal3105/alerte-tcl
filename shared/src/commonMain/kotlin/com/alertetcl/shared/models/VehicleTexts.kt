@@ -26,4 +26,13 @@ object VehicleTexts {
     /** Titre du seul arrêt que TCL donne pour un véhicule : le dernier qu'il a atteint, ou le prochain pour le Navigône. */
     const val LAST_STOP = "Dernier arrêt atteint"
     const val NEXT_STOP = "Prochain arrêt"
+
+    /** Dans sa fiche, quand il a quitté la carte faute de position récente. */
+    const val STALE = "TCL n'a rien envoyé de plus récent pour ce véhicule, sa position réelle a probablement changé."
+
+    /** Le bas de sa fiche : son modèle, son numéro, ses photos et d'où ils viennent. */
+    const val ABOUT = "Le véhicule"
+    const val PHOTOS = "Photos de ce véhicule"
+    fun fleetNumber(number: String): String = "Numéro de parc $number"
+    fun sources(hasPhotos: Boolean): String = "Modèle : bus-tracker.fr" + if (hasPhotos) ". Photos : Wikimedia Commons (CC-BY-SA)" else ""
 }

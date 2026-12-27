@@ -1,5 +1,7 @@
 package com.alertetcl.shared
 
+import com.alertetcl.shared.design.JourneyTrack
+import com.alertetcl.shared.design.TrackStop
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.StopApproach
 import com.alertetcl.shared.models.StopInfo
@@ -12,7 +14,9 @@ import com.alertetcl.shared.models.VehicleJourney
 import com.alertetcl.shared.models.VehicleType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class VehicleJourneyTest {
     // Mardi 15 septembre 2026, 14:00:00 à Paris (12:00 UTC).
@@ -119,6 +123,38 @@ class VehicleJourneyTest {
         assertEquals("Arrêt D", journey(vehicle(stop = 2, aimed = 8, destination = "Arrêt D")).terminus?.name)
         assertEquals("Arrêt J", journey(vehicle(stop = 2, aimed = 8)).terminus?.name)
         assertEquals("Arrêt D", journey(vehicle(stop = 2, aimed = 8, destination = null)).terminus?.name)
+    }
+
+    @Test
+    fun theLineMovesUnderTheVehicleWhenItPassesAStop() {
+        val before = journey(vehicle(stop = 4, aimed = 11))
+        val after = journey(vehicle(stop = 5, aimed = 13))
+        assertTrue(after.follows(before))
+        assertFalse(after.follows(after))
+        assertFalse(journey(vehicle(stop = 6, aimed = 15)).follows(before))
+        fun rings(slide: Double) = JourneyTrack(width = 400.0, after, slide).rings.map { it.x }
+        // Au début, les arrêts sont là où on les voyait : le nouveau attend au-delà du bord. À la fin, celui d'avant est sorti
+        assertEquals(rings(0.0), rings(1.0).take(2))
+        assertTrue(rings(1.0).last() > 400)
+        assertEquals(2, rings(0.0).size)
+        val (behind, ahead) = JourneyTrack(width = 400.0, after, slide = 0.0).rings
+        assertEquals(listOf(TrackStop.BEHIND.size, TrackStop.AHEAD.size), listOf(behind.size, ahead.size))
+        assertEquals(1.0, ahead.opacity)
+    }
+
+    @Test
+    fun theLineStopsWhereTheRunDoes() {
+        fun track(journey: VehicleJourney) = JourneyTrack(width = 400.0, journey, slide = 0.0)
+        val onItsWay = track(journey(vehicle(stop = 4, aimed = 11)))
+        assertEquals(listOf(0.0, 400.0), listOf(onItsWay.start, onItsWay.end))
+        val leaving = track(journey(vehicle(stop = 1, aimed = 5)))
+        assertEquals(leaving.rings.first().x, leaving.start)
+        val lastLeg = track(journey(vehicle(stop = 9, aimed = 21)))
+        assertEquals(lastLeg.rings.last().x, lastLeg.end)
+        // On ne sait pas où il va
+        val unknown = track(VehicleJourney.of(vehicle(stop = 4, aimed = 11), null, nowMs))
+        assertTrue(unknown.fadesAhead)
+        assertEquals(1, unknown.rings.size)
     }
 
     @Test

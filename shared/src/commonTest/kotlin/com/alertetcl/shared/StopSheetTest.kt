@@ -1,6 +1,9 @@
 package com.alertetcl.shared
 
+import com.alertetcl.shared.models.CutWindow
 import com.alertetcl.shared.models.LineTimetable
+import com.alertetcl.shared.models.NetworkCut
+import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.Passage
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopInfo
@@ -52,6 +55,33 @@ class StopSheetTest {
         // Les bouts de ligne ajoutent le sens où rien n'est encore annoncé
         answers.terminiAnswered(termini)
         assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+    }
+
+    @Test
+    fun eachLineHasOneCardAndThoseYouFollowComeFirst() {
+        val answers = StopSheetAnswers("Guillotière", mapOf(13 to "C12:A,35:A", 23 to "C12:R", 31 to "D:A"))
+        answers.terminiAnswered(termini + mapOf("35|A" to "Ailleurs", "D|A" to "Vénissieux"))
+        listOf(13, 23, 31).forEach { answers.quayAnswered(it, emptyList()) }
+        listOf("C12|A" to toSaxe, "C12|R" to toPerrache, "35|A" to null, "D|A" to null).forEach { (key, timetable) -> answers.timetableAnswered(key, timetable) }
+        fun lines(vararg followed: String) = answers.sheet().lines(followed.toList()).map { it.line }
+        assertEquals(listOf("D", "C12", "35"), lines())
+        assertEquals(listOf("35", "D", "C12"), lines("35", "T1"))
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().lines(emptyList())[1].rows.map { it.group.terminus })
+    }
+
+    @Test
+    fun aCutOfBothDirectionsIsSaidOnce() {
+        val answers = guillotiere().atNight(13, 23)
+        listOf("C12|A" to toSaxe, "C12|R" to toPerrache).forEach { (key, timetable) -> answers.timetableAnswered(key, timetable) }
+        val line = answers.sheet().lines(emptyList()).single()
+        val cut = NetworkCut(id = "cut", ligne = "C12")
+        val timing = NetworkCuts.Timing(NetworkCuts.Phase.NOW, CutWindow(nowMs / 1000 - 60, null))
+        val both = listOf(NetworkCuts.StopCut(cut, "C12", direction = null, timing))
+        assertEquals("cut", line.cut(both)?.cut?.id)
+        assertEquals(listOf(null, null), line.rows.map { line.cut(it, both) })
+        val outward = listOf(NetworkCuts.StopCut(cut, "C12", direction = "A", timing))
+        assertNull(line.cut(outward))
+        assertEquals(listOf("cut", null), line.rows.map { line.cut(it, outward)?.cut?.id })
     }
 
     @Test

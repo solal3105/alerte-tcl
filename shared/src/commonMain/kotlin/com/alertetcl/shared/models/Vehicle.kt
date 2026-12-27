@@ -95,14 +95,11 @@ data class Vehicle(
         }
     }
 
-    /**
-     * L'âge de la position, seulement quand elle n'est plus fraîche (« position d'il y a 1 min 10 ») :
-     * une position récente ne mérite pas d'être rappelée. Null sinon.
-     */
-    fun stalenessLine(nowEpochMs: Long): String? {
-        if (positionFreshness(nowEpochMs) == PositionFreshness.FRESH) return null
-        return positionAgeSeconds(nowEpochMs)?.let { "position d'il y a ${formattedAge(it)}" }
-    }
+    /** L'âge de la position : « position d'il y a 1 min 10 ». Null quand TCL ne le donne pas. */
+    fun ageLine(nowEpochMs: Long): String? = positionAgeSeconds(nowEpochMs)?.let { "position d'il y a ${formattedAge(it)}" }
+
+    /** Le même, seulement quand elle n'est plus fraîche : ailleurs que dans la fiche du véhicule, une position récente ne mérite pas d'être rappelée. */
+    fun stalenessLine(nowEpochMs: Long): String? = ageLine(nowEpochMs)?.takeIf { positionFreshness(nowEpochMs) != PositionFreshness.FRESH }
 
     /** False dès que la position est obsolète : le véhicule n'est plus dessiné sur la carte. */
     fun isShownOnMap(nowEpochMs: Long): Boolean = positionFreshness(nowEpochMs) != PositionFreshness.STALE

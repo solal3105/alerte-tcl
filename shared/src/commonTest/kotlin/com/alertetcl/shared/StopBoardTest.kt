@@ -62,9 +62,10 @@ class StopBoardTest {
         assertEquals(PassagePhase.APPROACHING, first.phase)
         assertEquals("À l'approche", first.headline(now))
         assertEquals("14:14", first.caption(now))
-        assertEquals("Dernier arrêt atteint : Bellecour, le vôtre est le suivant", first.location)
-        assertEquals("14:14", PassageTexts.headlineDetail(board, now))
-        assertEquals("14:14\u00A0· Dernier arrêt atteint : Bellecour, le vôtre est le suivant", PassageTexts.rowDetail(first, now))
+        assertEquals("Dernier arrêt atteint : Bellecour, votre arrêt est le suivant", first.location)
+        assertEquals("Votre arrêt est le suivant", first.approach?.remaining)
+        assertNull(first.destinationNote)
+        assertEquals("14:14\u00A0· Dernier arrêt atteint : Bellecour, votre arrêt est le suivant", PassageTexts.rowDetail(first, now))
         assertEquals("Dernier arrêt atteint : Bellecour", first.approach?.vehicle?.knownStop?.line)
         assertNull(first.approach?.vehicle?.stalenessLine(now))
         // Le bus reconnu a pris l'annonce de 14:17 : il n'est compté qu'une fois.
@@ -91,7 +92,7 @@ class StopBoardTest {
         val approach = approaching(bus(11, t0Sec + 10 * 60, recordedAtSec = now / 1000 - 10), now)
         val first = StopBoard.upcoming(listOf(passage("14:44:00")), approach, timetable, guillotiere, now).first()
         assertEquals(PassagePhase.APPROACHING, first.phase)
-        assertEquals("Dernier arrêt atteint : Bellecour, le vôtre est le suivant", first.location)
+        assertEquals("Dernier arrêt atteint : Bellecour, votre arrêt est le suivant", first.location)
     }
 
     @Test
@@ -114,7 +115,7 @@ class StopBoardTest {
         val first = StopBoard.upcoming(listOf(passage("14:44:00")), approach, timetable, guillotiere, now).first()
         assertEquals(PassagePhase.LIVE, first.phase)
         assertEquals("14 min", first.headline(now))
-        assertEquals("Dernier arrêt atteint : Bellecour, le vôtre est le suivant", first.location)
+        assertEquals("Dernier arrêt atteint : Bellecour, votre arrêt est le suivant", first.location)
         // Sans annonce TCL, il n'a pas de délai à lui : la fiche horaire donne le passage.
         val alone = StopBoard.upcoming(emptyList(), approach, timetable, guillotiere, now).first()
         assertEquals(PassagePhase.SCHEDULED, alone.phase)
@@ -153,7 +154,8 @@ class StopBoardTest {
         )
         assertEquals("Limonest Cimetière", trunk.terminus)
         assertEquals("St Germain Gare", trunk.first?.shortDestination)
-        assertEquals("14:15\u00A0· vers St Germain Gare", PassageTexts.headlineDetail(trunk, now))
+        assertEquals("vers St Germain Gare", trunk.first?.destinationNote)
+        assertEquals("dernier à 14:35", PassageTexts.afterwards(trunk))
         val branch = StopBoard.board(
             PassageGroup("121", "A", "Limonest Cimetière", 4, listOf(p(4, "St Germain Gare", "14:25:00"))),
             emptyList(), branches, listOf(3), now
@@ -184,7 +186,7 @@ class StopBoardTest {
         val approach = approaching(bus(11, t0Sec + 10 * 60, recordedAtSec = now / 1000 - 70, delay = -240), now)
         val first = StopBoard.upcoming(listOf(passage("14:10:00")), approach, timetable, guillotiere, now).first()
         assertEquals("~10 min", first.headline(now))
-        assertEquals("Dernier arrêt atteint : Bellecour, le vôtre est le suivant", first.location)
+        assertEquals("Dernier arrêt atteint : Bellecour, votre arrêt est le suivant", first.location)
         assertEquals("position d'il y a 1 min 10", first.approach?.vehicle?.stalenessLine(now))
     }
 
@@ -219,20 +221,25 @@ class StopBoardTest {
         val board = StopBoard.board(group(listOf(passage("14:15:00"))), emptyList(), timetable, guillotiere, now)
         assertEquals("15 min", board.first?.headline(now))
         assertTrue(board.following.isEmpty())
-        assertEquals("Dernier 14:44", PassageTexts.thenLine(board))
+        assertEquals("dernier à 14:44", PassageTexts.afterwards(board))
 
         val late = at(40.0)
         val lastBoard = StopBoard.board(group(emptyList()), emptyList(), timetable, guillotiere, late)
         assertTrue(lastBoard.firstIsLast)
-        assertEquals("prévu 14:44\u00A0· Dernier passage", PassageTexts.headlineDetail(lastBoard, late))
-        assertEquals("Ensuite demain 14:14 · demain 14:44", PassageTexts.thenLine(lastBoard))
+        assertEquals("prévu 14:44", lastBoard.first?.caption(late))
+        assertEquals("dernier passage, puis demain 14:14 et 14:44", PassageTexts.afterwards(lastBoard))
+
+        // La nuit, tout est du lendemain : la petite ligne du premier passage le dit déjà.
+        val night = StopBoard.board(group(emptyList()), emptyList(), timetable, guillotiere, at(60.0))
+        assertEquals("demain", night.first?.caption(at(60.0)))
+        assertEquals("puis 14:44", PassageTexts.afterwards(night))
     }
 
     @Test
     fun withoutAnythingTheCardSaysWhy() {
         val empty = StopBoard.board(group(emptyList()), emptyList(), null, emptyList(), at(0.0))
         assertNull(empty.first)
-        assertNull(PassageTexts.headlineDetail(empty, at(0.0)))
+        assertNull(PassageTexts.afterwards(empty))
     }
 
     @Test
