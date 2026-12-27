@@ -5,6 +5,7 @@ import com.alertetcl.shared.models.LineRegistry
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableKeys
+import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
@@ -79,6 +80,13 @@ class TimetableService {
         val summary = fetchIndex().line(line) ?: return null
         summary.directionOf(direction, destination)?.let { return fetchLine(summary.line, it) }
         return LineTimetable.goingTo(destination, summary.directions.map { fetchLine(summary.line, it.dir) }, stopIds, stopName)
+    }
+
+    /** Fiche de la ligne d'un véhicule, dans son sens. Null si elle n'en a pas, ou que TCL ne dit pas ce sens. */
+    @Throws(Exception::class)
+    suspend fun findForVehicle(vehicle: Vehicle): LineTimetable? {
+        val summary = fetchIndex().line(vehicle.lineName) ?: return null
+        return summary.directions.firstOrNull { it.dir == vehicle.direction }?.let { fetchLine(summary.line, it.dir) }
     }
 
     private suspend inline fun <reified T> fetchJson(url: String): T {
