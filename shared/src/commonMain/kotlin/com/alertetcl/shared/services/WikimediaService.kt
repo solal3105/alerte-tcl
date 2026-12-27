@@ -9,6 +9,7 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -96,5 +97,10 @@ class WikimediaService {
         throw e
     } catch (_: Throwable) { null }
 
-    companion object { val shared = WikimediaService() }
+    companion object {
+        val shared = WikimediaService()
+
+        /** Quand Commons n'a aucune photo d'un modèle : où en chercher. */
+        fun otherPhotosUrl(model: String): String = "https://www.google.com/search?tbm=isch&q=${"$model TCL SYTRAL".encodeURLParameter()}"
+    }
 }

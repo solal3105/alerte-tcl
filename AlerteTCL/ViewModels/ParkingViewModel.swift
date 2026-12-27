@@ -170,7 +170,7 @@ final class ParkingViewModel: ObservableObject {
             // Le tableau est gardé tel que le module partagé l'a rendu : c'est lui que la prévision reçoit.
             velovStations = stations
             let now = Date()
-            velovOriginEpochMs = Int64(now.timeIntervalSince1970 * 1000)
+            velovOriginEpochMs = now.epochMs
             lastUpdate = now
             await refreshVelovForecast()
         } catch {

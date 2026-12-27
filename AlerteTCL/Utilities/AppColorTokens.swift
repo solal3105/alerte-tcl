@@ -82,16 +82,6 @@ extension Vehicle {
     var model: VehicleModel { VehicleModel.companion.of(vehicle: shared) }
 }
 
-extension Vehicle.PositionFreshness {
-    var color: Color {
-        switch self {
-        case .fresh: .appSuccess
-        case .aging: .appWarning
-        case .stale: .appError
-        }
-    }
-}
-
 extension AlertSeverity {
     var shared: Shared.AlertSeverity {
         switch self {

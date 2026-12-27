@@ -286,7 +286,7 @@ struct VelovTripCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            VelovCloseButton(label: texts.CLOSE) { trip.close() }
+            CloseButton(label: texts.CLOSE) { trip.close() }
         }
     }
 

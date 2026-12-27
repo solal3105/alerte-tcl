@@ -1,7 +1,6 @@
 package com.alertetcl.shared.models
 
 import kotlinx.datetime.LocalDate
-import kotlin.math.abs
 
 /** Un véhicule qui n'a pas encore atteint l'arrêt demandé, avec ce qu'on sait de son arrivée. */
 data class ApproachingVehicle(
@@ -22,7 +21,14 @@ data class ApproachingVehicle(
      * encore à quelle heure il passera. [StopBoard] ne le rattache à aucun passage.
      */
     val waitingAtStart: Boolean = false
-)
+) {
+    /** Ce qu'il lui reste avant l'arrêt de l'usager : « Votre arrêt est le suivant », « Encore 2 arrêts avant le vôtre ». */
+    val remaining: String get() = when (stopsBefore) {
+        0 -> "Votre arrêt est le suivant"
+        1 -> "Encore 1 arrêt avant le vôtre"
+        else -> "Encore $stopsBefore arrêts avant le vôtre"
+    }
+}
 
 /**
  * Où est mon bus : croise les positions SIRI (un arrêt, son horaire prévu, le retard) avec la fiche horaire
@@ -64,10 +70,9 @@ object StopApproach {
             if (vehicle.direction.isNotEmpty() && vehicle.direction != timetable.dir) continue
             if ((vehicle.knownStopTimeEpoch ?: nowSec) - nowSec > KNOWN_STOP_HORIZON_SECONDS) continue
             val known = vehicle.knownStop ?: continue
-            val knownId = known.numericId ?: continue
-            val knownIndexes = timetable.stops.indices.filter { timetable.stops[it].id == knownId }
+            val knownIndexes = timetable.indexesOf(known)
             if (knownIndexes.isEmpty()) continue
-            val approach = fromIdentifiedTrip(vehicle, known, knownIndexes, targets, timetable, serviceDate)
+            val approach = fromIdentifiedTrip(vehicle, known, targets, timetable, serviceDate)
                 ?: fromStopOrder(vehicle, known, knownIndexes, targets, timetable)
                 ?: continue
             result.add(approach)
@@ -76,28 +81,19 @@ object StopApproach {
         return result.take(limit)
     }
 
-    /** Le rang du premier arrêt où le véhicule peut encore prendre quelqu'un, quand celui que donne TCL est au rang [known]. */
-    private fun StopInfo.nextFrom(known: Int): Int = if (isAhead) known else known + 1
-
     /** Course reconnue par l'heure prévue à l'arrêt donné : nombre d'arrêts et estimation d'arrivée. */
     private fun fromIdentifiedTrip(
         vehicle: Vehicle,
         known: StopInfo,
-        knownIndexes: List<Int>,
         targets: Set<Int>,
         timetable: LineTimetable,
         serviceDate: LocalDate
     ): ApproachingVehicle? {
-        val aimedEpoch = known.aimedTimeEpoch ?: return null
-        val aimedMinutes = TimetableTime.serviceMinutes(aimedEpoch * 1000)
-        val candidates = timetable.departures(knownIndexes, serviceDate).filter { abs(it.minutes - aimedMinutes) <= 1 }
-        for (departure in candidates) {
-            val calls = timetable.calls(departure.tripIndex, departure.shiftMinutes)
-            val call = calls.firstOrNull { it.stopIndex == departure.stopIndex && it.minutes == departure.minutes } ?: continue
-            val next = known.nextFrom(call.position)
-            val target = calls.drop(next).dropLast(1).firstOrNull { it.stopIndex in targets } ?: continue
-            val eta = aimedEpoch + (target.minutes - call.minutes) * 60L + vehicle.delay
-            return ApproachingVehicle(vehicle, target.position - next, calls.getOrNull(next - 1)?.stop?.name, target.minutes, eta, waitingAtStart = call.position == 0)
+        for (run in VehicleRun.candidates(vehicle, known, timetable, serviceDate)) {
+            val target = run.calls.drop(run.next).dropLast(1).firstOrNull { it.stopIndex in targets } ?: continue
+            return ApproachingVehicle(
+                vehicle, target.position - run.next, run.calls.getOrNull(run.next - 1)?.stop?.name, target.minutes, run.arrivalAt(target), waitingAtStart = run.isAtStart
+            )
         }
         return null
     }

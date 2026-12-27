@@ -48,5 +48,5 @@ final class NewBadgesViewModel: ObservableObject {
         if shows != showsVelovForecast { showsVelovForecast = shows }
     }
 
-    private static var nowEpochMs: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+    private static var nowEpochMs: Int64 { Date().epochMs }
 }

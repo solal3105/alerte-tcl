@@ -101,32 +101,32 @@ d'état « À l'arrêt » : un bus vu à l'arrêt en est le plus souvent déjà 
 annonce dépassée depuis moins de deux minutes reste « À l'approche » ; un bus à l'approche que TCL
 n'annonce plus reste affiché.
 
-L'en-tête tient sur une ligne (nom, commune, pictogramme PMR, rafraîchir) pour que le premier passage
-soit visible sans défiler. Puis une carte par ligne et sens (`StopPassages.group`, terminus du sens en
-titre, ou celui de la branche quand toutes les courses de l'arrêt y vont, liens carte et horaires en icônes) :
+En haut, le nom de l'arrêt en grand, sa commune, le pictogramme PMR et la croix qui ferme. À partir de quatre lignes, une rangée de
+badges les rappelle : toucher le sien mène à sa carte. Puis une carte par ligne, celles qu'on suit d'abord (`StopSheet.lines`) : son
+badge une seule fois, à gauche, et ses sens l'un sous l'autre. Chaque sens se lit de haut en bas (`StopPassages.group`) :
 
-- le gros texte est un délai (« 4 min »), un mot (« À l'approche ») ou, au-delà d'une
-  heure, l'heure ; jamais une heure passée. L'heure exacte suit en petit, « jusqu'à Debourg » pour une
-  course qui s'arrête avant, « vers St Germain Gare » pour une course de l'autre branche (121),
-  annoncée ou seulement prévue, « Dernier passage » le cas échéant, sur deux lignes s'il le faut : où
-  s'arrête une course se lit toujours en entier. Un bus encore garé au départ de sa course n'est rattaché
-  à aucun passage (il n'est pas parti : l'annonce TCL fait foi) ;
-- devant, la source : point vert qui pulse pour le direct (à une quinzaine d'images par seconde : il bat tant que la fiche reste ouverte),
-  horloge grise pour l'horaire prévu ;
-- quand le véhicule est reconnu, une mini-ligne (les derniers arrêts avant le vôtre, le dessin de
-  profil du véhicule dessus) et une phrase : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant · À l'heure », « Dernier
-  arrêt atteint : Choulans, encore 2 arrêts avant le vôtre ». L'âge de la position ne
-  s'affiche que lorsqu'elle date (plus de 45 s), en gris, et le délai prend alors un « ~ ». Toucher
-  cette zone cadre la carte sur le véhicule et l'arrêt ;
-- enfin « Ensuite 23:35 · dernier 00:12 » : que se passe-t-il si je le rate. Le dernier départ de la
-  journée est rappelé quand il part dans moins de deux heures ; la nuit, la fiche horaire prend le
-  relais jusqu'aux départs du lendemain (« demain 05:12 »).
+- où il va (le bout de la ligne, ou celui de la branche quand toutes les courses de l'arrêt y vont) et, en gros à droite, dans combien de
+  temps : un délai (« 4 min »), un mot (« À l'approche ») ou, au-delà d'une heure, l'heure ; jamais une heure passée. Un point vert qui bat
+  (à une quinzaine d'images par seconde : il bat tant que la fiche reste ouverte) dit que le véhicule est suivi en direct ; un horaire
+  seulement prévu est en gris, sans point ;
+- « jusqu'à Debourg » pour une course qui s'arrête avant, « vers St Germain Gare » pour une course de l'autre branche (121) : où
+  s'arrête une course se lit toujours en entier. Un bus encore garé au départ de sa course n'est rattaché à aucun passage (il n'est pas
+  parti : l'annonce TCL fait foi) ;
+- ce qui vient après, en une phrase (`PassageTexts.afterwards`) : « puis 23:20 et 23:35 », « puis 23:35, dernier à 00:12 »,
+  « dernier passage, puis demain 05:12 et 05:30 ». Que se passe-t-il si je le rate ? Le dernier départ de la journée est rappelé quand il
+  part dans moins de deux heures ; la nuit, la fiche horaire prend le relais. À droite, l'heure exacte du premier, sous son délai ;
+- quand le véhicule est reconnu, la voie qui mène à l'arrêt, toujours à la même échelle (`ApproachTrack`, module partagé, testé) : votre
+  arrêt est le gros anneau à droite, les quatre d'avant sont plus petits, le véhicule est de profil là où il en est. Derrière lui la voie est
+  pâle ; s'il est plus loin que ces quatre arrêts, elle est en pointillés devant lui. Il glisse d'un arrêt au suivant. Dessous,
+  « Encore 2 arrêts avant le vôtre » ou « Votre arrêt est le suivant », puis sa ponctualité. L'âge de la position ne s'affiche que
+  lorsqu'elle date (plus de 45 s), en gris, et le délai prend alors un « ~ ».
 
-Sur iOS, « Ajouter au widget » suit les cartes.
+Toucher le haut d'un sens ouvre tous ses horaires, toucher le véhicule cadre la carte sur lui et sur l'arrêt. Une coupure se dit sous le sens
+qu'elle touche, ou une seule fois au bas de la carte quand elle les touche tous. Sur iOS, « Ajouter au widget » suit les cartes.
 
-Chaque couleur a un seul sens : la palette de la ligne pour son badge et sa mini-ligne, le vert pour le
-direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire. La ponctualité « À l'heure »
-est grise. Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
+Chaque couleur a un seul sens : la palette de la ligne pour son badge et sa voie, le vert pour le
+direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire (« À l'heure » n'a pas de couleur).
+Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
 
 Les quais d'un arrêt, les bouts de ligne et la fiche horaire de chaque sens répondent chacun de leur côté. `StopSheetAnswers` (module
 partagé, testé) reçoit leurs réponses et dit quoi montrer ; les deux plateformes demandent et dessinent. Rien ne s'écrit avant d'être
@@ -136,7 +136,8 @@ su, et ce qui est affiché ne s'en va pas :
   prévus (la nuit, un quai qui tarde ne les retient pas) ;
 - un quai qui répond ne change que ses propres passages, et un quai que le réseau lâche garde les derniers ;
 - un sens sans passage dit « Chargement des horaires… » tant que son quai ou sa fiche horaire n'a pas répondu, puis « Aucun passage
-  prévu aujourd'hui ni demain. », ou « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas ;
+  prévu aujourd'hui ni demain. », « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas, ou « Impossible de charger les
+  passages. » si le réseau ne l'a pas donnée ;
 - un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché, ni une course qui y finit au milieu d'autres qui en
   repartent : TCL annonce les arrivées comme les départs, mais personne n'y monte (`leavesFor`). Tant que la fiche horaire n'est pas lue,
   leur destination, au nom de l'arrêt, les laisse deviner : une carte ou un passage peut venir un instant plus tard, jamais s'en aller ;
@@ -153,15 +154,33 @@ repère à côté de chaque minute. Titre, heures, minutes et repères de la lé
 seconde, mais une rangée ne se redessine que quand l'un de ses départs passe. La grille s'ouvre sur
 l'heure du prochain départ, puis reste où on l'a laissée.
 
-Le bandeau d'un véhicule touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », ou « Prochain arrêt :
-Saint-Vincent · À l'heure » quand c'est lui que TCL donne, et sa fiche reprend ce titre avec le nom seul : ni heure ni
-« dans N min », l'horaire prévu de cet arrêt ne dit pas quand le véhicule y est passé (remarque de Solal du
-4 octobre 2026). Un arrêt ou un terminus dont on n'a pas le nom ne s'écrit pas. Le bandeau se retire
-tant qu'une fiche d'arrêt est ouverte.
+La présentation est la même sur iOS (`StopSheet.swift`, `LineBoardCard.swift`, `TimetableViews.swift`) et Android (`StopSheet.kt`,
+`LineBoardCard.kt`, `TimetableScreens.kt`). Le suivi d'un bus en arrière-plan (activité en direct) a été essayé puis retiré le
+16 septembre 2026.
 
-La présentation est la même sur iOS (`TransitStopViews.swift`, `TimetableViews.swift`) et Android
-(`LineBoardCard.kt`, `TimetableScreens.kt`). Le suivi d'un bus en arrière-plan (activité en direct) a
-été essayé puis retiré le 16 septembre 2026.
+## Fiche d'un véhicule
+
+Le bandeau d'un véhicule touché sur la carte dit « Dernier arrêt atteint : Génovéfains », ou « Prochain arrêt : Saint-Vincent » quand
+c'est lui que TCL donne, et dessous « À l'heure ». Le bandeau se retire tant qu'une fiche d'arrêt est ouverte.
+
+« Voir plus » ouvre sa fiche, qui dit où il va et où il en est (refonte du 27 décembre 2026 : Solal trouvait que le dessin en 3D et le
+pictogramme du bus juste en dessous faisaient double emploi). De haut en bas :
+
+- le badge de sa ligne et sa destination en grand, puis « 2 min de retard · position d'il y a 32 s », relue chaque seconde. Le retard et
+  l'avance sont en orange. TCL dit en avance un véhicule garé au départ de sa course : il part à l'heure, et c'est ce qui s'écrit
+  (`Vehicle.lateness`). Quand il a quitté la carte faute de position récente, une phrase le dit ;
+- le véhicule en 3D, posé sur sa ligne (`JourneyTrack`, module partagé, testé) : un trait à sa couleur, d'un bord à l'autre de l'écran,
+  pâle derrière lui, plein devant. À gauche l'arrêt qu'il a derrière lui, à droite le prochain, chacun sous son anneau. Quand il en passe un,
+  la ligne avance sous lui. Elle commence au départ de sa course et finit à son terminus ;
+- « Ensuite » : ses prochains arrêts jusqu'au bout de sa course, et l'heure estimée à chacun, celle que donnerait la fiche de cet arrêt. S'il en
+  reste beaucoup, les trois premiers et le terminus se lisent d'emblée, les autres sont repliés (« 12 autres arrêts ») ;
+- « Le véhicule » : son modèle, son numéro de parc et ses photos, d'où ils viennent.
+
+Ce trajet vient de `VehicleJourney` (module partagé, testé) : TCL ne donne qu'un arrêt par véhicule, et sa course se reconnaît dans la
+fiche horaire (97 véhicules sur 100, mesuré le 27 décembre 2026 sur 12 715 positions de tout le réseau). Pour les autres, la fiche ne montre
+que cet arrêt et la ligne s'efface devant le véhicule. Le dernier arrêt atteint n'a jamais d'heure : l'horaire prévu ne dit pas quand le véhicule
+y est passé (remarque de Solal du 4 octobre 2026) ; un véhicule qui attend au départ dit « Départ prévu à 10:31 ». Un arrêt ou un
+terminus dont on n'a pas le nom ne s'écrit pas. iOS : `VehicleSheet.swift` ; Android : `VehicleSheet.kt`.
 
 ## Autour de moi
 
@@ -529,8 +548,8 @@ L'ombre et les perches débordent de cette place : la carte qui accueille le des
 | Endroit | Dessin |
 |---|---|
 | Bandeau du véhicule touché | petit, à gauche, le badge de la ligne en dessous |
-| Fiche du véhicule | grand, en haut de la première carte, avec le nom du modèle |
-| Prochains passages d'un arrêt | de profil, sur la mini-ligne |
+| Fiche du véhicule | grand, posé sur sa ligne, entre l'arrêt derrière lui et le prochain |
+| Prochains passages d'un arrêt | de profil, sur la voie qui mène à l'arrêt |
 | Filtres de la carte | petit, un par type présent |
 | « Toutes les lignes » | petit, devant le titre de chaque famille |
 | Page d'une ligne | grand, à côté de ce qui s'y passe : content quand elle circule, l'air embêté quand elle est perturbée ou coupée |
@@ -544,7 +563,7 @@ noms (`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable
 ### En 3D
 
 Un véhicule ne bouge en 3D qu'à deux endroits : sa fiche et, quand on le suit, la carte Transport (« Sur la carte »). Sur sa
-fiche, le dessin paraît d'abord, puis le même véhicule en 3D prend exactement sa place. Il salue, respire un moment, puis se
+fiche (« Fiche d'un véhicule »), le dessin paraît d'abord, puis le même véhicule en 3D prend exactement sa place. Il salue, respire un moment, puis se
 repose : il ne fait plus alors que cligner des yeux, et le téléphone ne repeint rien entre deux. Il tourne sous le doigt qui
 glisse sur le côté, continue un peu sur son élan et réagit quand on le touche. Une destination trop longue pour sa girouette y
 défile une fois, puis laisse le numéro seul ; elle repasse quand on le touche. Le doigt qui part vers le haut ou vers le bas
@@ -622,8 +641,10 @@ le texte voisin, qui se raccourcit le premier. iOS : `LineSquareBadge` et la cap
 Toute feuille commence par le même en-tête : un titre, un sous-titre facultatif, éventuellement un
 badge ou une icône à gauche, et un bouton « Fermer » à droite. Android : `SheetHeader`
 (`ui/components/SheetHeader.kt`) ; iOS : barre de navigation avec le titre et un bouton « Fermer »
-ou « Annuler ». Sur Android, toute feuille est une `BottomSheet` (`ui/components/BottomSheet.kt`), qui
-s'arrête sous la barre d'état et se déploie quand le clavier s'ouvre. Les feuilles à choix (options de
+ou « Annuler », sauf les fiches d'un véhicule et d'un arrêt, dont le titre est plus grand et tient sur deux lignes au besoin, avec la croix ronde
+(`CloseButton`) qui ferme aussi ce qui est posé sur une carte. Sur Android, toute feuille est une `BottomSheet` (`ui/components/BottomSheet.kt`), qui
+s'arrête sous la barre d'état et se déploie quand le clavier s'ouvre ; son titre commence juste sous la poignée. Sur les deux plateformes, la
+croix est grise, jamais à l'accent. Les feuilles à choix (options de
 notification, filtres) s'ouvrent à leur pleine hauteur ; les fiches (véhicule, arrêt, parking, chantier)
 s'ouvrent à mi-hauteur et se déploient, sauf la fiche d'une station Vélo'v qui a une prévision
 (« Prévision Vélo'v »).

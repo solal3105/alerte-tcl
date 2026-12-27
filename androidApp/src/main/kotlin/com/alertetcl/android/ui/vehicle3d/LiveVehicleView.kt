@@ -43,6 +43,7 @@ private var isTooSlow by mutableStateOf(false)
 @Composable
 fun LiveVehicleView(model: VehicleModel, line: String, destination: String?, modifier: Modifier = Modifier) {
     val place = VehicleDrawing.Place.SHEET
+    val scale = place.scale(model)
     val light by rememberUpdatedState(if (isSystemInDarkTheme()) StageLight.NIGHT else StageLight.DAY)
     val isStill = rememberReducedMotion()
     val screenWidth = LocalWindowInfo.current.containerSize.width.toDouble()
@@ -67,7 +68,7 @@ fun LiveVehicleView(model: VehicleModel, line: String, destination: String?, mod
     Box(
         modifier
             .fillMaxWidth()
-            .height(place.height.dp)
+            .height(place.height(model).dp)
             .draggable(
                 rememberDraggableState { step -> surface.stage?.act { it.drag(step / screenWidth) } }, Orientation.Horizontal,
                 onDragStopped = { speed -> surface.stage?.act { it.letGo(speed / screenWidth) } }
@@ -81,9 +82,9 @@ fun LiveVehicleView(model: VehicleModel, line: String, destination: String?, mod
             StageSurfaceView(
                 surface,
                 Modifier
-                    .offset(y = (VehicleDrawing.GROUND * place.scale).dp)
+                    .offset(y = (VehicleDrawing.GROUND * scale).dp)
                     .wrapContentHeight(Alignment.Bottom, unbounded = true)
-                    .height((VehicleDrawing.LIVE_HEIGHT * place.scale).dp)
+                    .height((VehicleDrawing.LIVE_HEIGHT * scale).dp)
                     .fillMaxWidth()
             )
         }

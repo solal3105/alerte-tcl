@@ -482,17 +482,9 @@ struct VelovTimeBar: View {
                 }
 
             // La croix garde sa place quand elle s'efface : la piste ne change pas de longueur.
-            Button { select(0) } label: {
-                Image(systemName: "xmark")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 30, height: 30)
-                    .background(Color.appNeutralFill, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(VelovTexts.shared.BACK_TO_NOW)
-            .opacity(panel.canReset ? 1 : 0)
-            .disabled(!panel.canReset)
+            CloseButton(label: VelovTexts.shared.BACK_TO_NOW) { select(0) }
+                .opacity(panel.canReset ? 1 : 0)
+                .disabled(!panel.canReset)
         }
         .padding(.leading, 18)
         .padding(.trailing, 10)

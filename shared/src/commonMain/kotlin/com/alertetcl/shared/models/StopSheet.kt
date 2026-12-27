@@ -1,7 +1,27 @@
 package com.alertetcl.shared.models
 
-/** Ce que montre la fiche d'un arrêt : une carte par sens d'une ligne, ou la raison pour laquelle elle n'en montre aucune. */
-class StopSheet internal constructor(val rows: List<StopRow>, val notice: StopNotice?)
+/** Ce que montre la fiche d'un arrêt : les sens de ses lignes, ou la raison pour laquelle elle n'en montre aucun. */
+class StopSheet internal constructor(val rows: List<StopRow>, val notice: StopNotice?) {
+    /** Une carte par ligne : celles que l'usager suit d'abord, puis les autres, dans l'ordre des modes. */
+    fun lines(followed: List<String>): List<StopLine> =
+        rows.groupBy { it.group.line }.map { (line, rows) -> StopLine(line, rows) }.sortedBy { it.line !in followed }
+
+    companion object {
+        /** À partir de ce nombre de lignes, la fiche les rappelle en haut : on y trouve la sienne sans tout parcourir. */
+        const val LINES_WITH_SHORTCUTS = 4
+    }
+}
+
+/** Une ligne à un arrêt, avec tous ses sens. */
+class StopLine internal constructor(val line: String, val rows: List<StopRow>) {
+    /** La coupure qui touche tous ses sens : elle ne se dit qu'une fois, au bas de la carte. */
+    fun cut(cuts: List<NetworkCuts.StopCut>): NetworkCuts.StopCut? = rows.map { it.notice(cuts) }.distinct().singleOrNull()
+
+    /** Celle qui n'en touche qu'un, à dire sous ce sens. */
+    fun cut(row: StopRow, cuts: List<NetworkCuts.StopCut>): NetworkCuts.StopCut? = row.notice(cuts).takeIf { cut(cuts) == null }
+
+    private fun StopRow.notice(cuts: List<NetworkCuts.StopCut>) = NetworkCuts.noticeFor(cuts, line, group.directionCode)
+}
 
 /** Ce que la fiche d'un arrêt écrit quand elle n'a aucun sens à montrer. */
 enum class StopNotice(val title: String, val detail: String? = null) {
@@ -14,7 +34,7 @@ enum class StopNotice(val title: String, val detail: String? = null) {
 /** Un sens d'une ligne à un arrêt, tel que sa fiche le montre. */
 class StopRow internal constructor(
     val group: PassageGroup,
-    /** Ce qu'écrit sa carte quand il n'a aucun passage à montrer. */
+    /** Ce qui s'écrit quand il n'a aucun passage à montrer. */
     val noPassage: String,
     private val direction: StopDirection?,
     private val vehicles: List<Vehicle>
@@ -33,8 +53,10 @@ class StopRow internal constructor(
     )
 }
 
-/** Un sens dont la fiche horaire a répondu. [timetable] manque quand la ligne n'en a pas, ou que le réseau ne l'a pas donnée. */
-internal class StopDirection(val timetable: LineTimetable?, private val stopIds: List<Int>, private val stopName: String) {
+/** Un sens dont la fiche horaire a répondu. [timetable] manque quand la ligne n'en a pas, ou que le réseau ne l'a pas donnée ([hasFailed]). */
+internal class StopDirection(
+    val timetable: LineTimetable?, private val stopIds: List<Int>, private val stopName: String, val hasFailed: Boolean = false
+) {
     /** La place de l'arrêt dans cette fiche. */
     val stopIndexes: List<Int> = timetable?.stopIndexes(stopIds.toSet(), stopName).orEmpty()
 
@@ -90,7 +112,7 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
     fun retry() {
         silent.clear()
         termini = termini?.ifEmpty { null }
-        directions -= failed
+        directions.values.removeAll { it.hasFailed }
         startRefresh()
     }
 
@@ -138,7 +160,7 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
 
     fun timetableFailed(key: String) {
         failed += key
-        timetableAnswered(key, null)
+        directions[key] = StopDirection(null, stopIds, stopName, hasFailed = true)
     }
 
     /** De nouvelles positions : elles disent où est le véhicule de chaque passage. */
@@ -160,7 +182,7 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
             termini == null || pending.isNotEmpty() || groups.any { it.key !in directions } -> StopNotice.LOADING
             // Sans les bouts de ligne, rien ne dit quels sens passent ici
             silent.isNotEmpty() || termini?.isEmpty() == true -> StopNotice.FAILED
-            shown.isNotEmpty() -> null
+            shown.isNotEmpty() -> if (shown.all { directions[it.key]?.hasFailed == true }) StopNotice.FAILED else null
             groups.isNotEmpty() -> StopNotice.ARRIVAL_ONLY
             else -> StopNotice.NONE_ANNOUNCED
         }
@@ -176,7 +198,7 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
             noPassage = when {
                 direction == null || group.stopId in pending -> PassageTexts.READING_TIMETABLE
                 direction.timetable != null -> PassageTexts.NONE_PLANNED
-                group.stopId in silent -> StopNotice.FAILED.title
+                group.stopId in silent || direction.hasFailed -> StopNotice.FAILED.title
                 else -> PassageTexts.NONE_ANNOUNCED
             },
             direction = direction,

@@ -257,7 +257,7 @@ struct VelovStationCardView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 VelovStationTitle(station: current)
-                VelovCloseButton(label: VelovStationCard.shared.CLOSE, action: onClose)
+                CloseButton(label: VelovStationCard.shared.CLOSE, action: onClose)
             }
             if step > 0, let readout = forecast?.readout(filter: filter, step: step) {
                 VelovForecastReading(readout: readout)
@@ -315,24 +315,6 @@ struct VelovStationCardView: View {
             guard !Task.isCancelled else { return }
             forecast = sheet
         }
-    }
-}
-
-/// La croix ronde qui ferme une fiche posée sur la carte.
-struct VelovCloseButton: View {
-    let label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.secondary)
-                .frame(width: 32, height: 32)
-                .background(Color.appNeutralFill, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 }
 

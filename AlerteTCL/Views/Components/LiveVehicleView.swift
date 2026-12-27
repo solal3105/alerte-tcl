@@ -18,17 +18,17 @@ struct LiveVehicleView: View {
 
     var body: some View {
         let place = VehicleDrawing.Place.sheet
-        let scale = CGFloat(place.scale)
+        let scale = CGFloat(place.scale(model: model)), height = CGFloat(place.height(model: model))
         let ground = CGFloat(VehicleDrawing.shared.GROUND) * scale
         Color.clear
-            .frame(height: CGFloat(place.height))
+            .frame(height: height)
             .overlay(alignment: .bottom) {
                 VehicleIllustration(model: model, place: place)
                     .opacity(canvas.isShown ? 0 : 1)
             }
             .overlay(alignment: .bottom) {
                 // La toile prend toute la largeur et dépasse vers le haut, pour qu'il puisse sauter
-                VehicleCanvas(state: canvas, touchableHeight: ground + CGFloat(place.height))
+                VehicleCanvas(state: canvas, touchableHeight: ground + height)
                     .frame(height: CGFloat(VehicleDrawing.shared.LIVE_HEIGHT) * scale)
                     .offset(y: ground)
                     .accessibilityHidden(true)

@@ -99,7 +99,7 @@ struct LiveMapOverlay: View {
                     if frozen > 60 {
                         statusCapsule(
                             icon: "clock.arrow.circlepath",
-                            text: "Dernières données reçues il y a \(Vehicle.formattedAge(frozen))"
+                            text: "Dernières données reçues il y a \(Shared.Vehicle.companion.formattedAge(seconds: Int64(frozen)))"
                         )
                     }
                 }
@@ -204,15 +204,7 @@ private struct VehicleFocusCard: View {
                             .tint(lineColor)
                             .foregroundStyle(LineColorHelper.textColor(for: focus.line))
                     }
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .background(Color(.tertiarySystemFill), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Fermer")
+                    CloseButton(action: onClose)
                 }
 
                 if let vehicle {
@@ -220,7 +212,7 @@ private struct VehicleFocusCard: View {
                         VehicleStatusLines(
                             lead: vehicle.knownStop?.line,
                             vehicle: vehicle.shared,
-                            nowMs: Int64(context.date.timeIntervalSince1970 * 1000)
+                            nowMs: context.date.epochMs
                         )
                     }
                 } else {
