@@ -76,6 +76,10 @@ final class LiveVehiclesViewModel: ObservableObject {
     @Published private(set) var filteredVehicles: [Vehicle] = []
     
     private var streamTask: Task<Void, Never>?
+    /// Les toutes premières positions, demandées avant que l'écran se dessine : au lancement, il occupe l'interface un bon moment.
+    private var firstBatch: Task<SIRILiteService.VehicleBatch, Error>? = Task.detached {
+        try await SIRILiteService.shared.fetchVehiclePositions()
+    }
     /// La demande de positions en cours.
     private var loading: Task<Void, Never>?
     private var regionUpdateTask: Task<Void, Never>?
@@ -293,7 +297,9 @@ final class LiveVehiclesViewModel: ObservableObject {
     private func askForVehicles() async {
         let isFirst = lastUpdate == nil
         let result = await withInitialRetry(attempts: isFirst ? 2 : 1) {
-            try await SIRILiteService.shared.fetchVehiclePositions()
+            guard let batch = firstBatch else { return try await SIRILiteService.shared.fetchVehiclePositions() }
+            firstBatch = nil
+            return try await batch.value
         }
         switch result {
         case .success(let batch):
