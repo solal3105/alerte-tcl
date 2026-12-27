@@ -33,11 +33,16 @@ final class LocationService: NSObject, ObservableObject {
     }
     
     /// Le bouton « Ma position » d'une carte : `show` reçoit notre position, dès que le téléphone nous a situés ; on la demande au besoin.
-    func locate(_ show: @escaping (CLLocationCoordinate2D) -> Void) {
-        if isLocated, let currentLocation { return show(currentLocation.coordinate) }
+    /// - Returns: faux si on l'a refusée à l'application. `show` attend quand même, pour qui l'autorise ensuite dans les réglages.
+    func locate(_ show: @escaping (CLLocationCoordinate2D) -> Void) -> Bool {
+        if isLocated, let currentLocation {
+            show(currentLocation.coordinate)
+            return true
+        }
         wanted = show
         requestPermission()
         startUpdatingLocation()
+        return isLocationAvailable || authorizationStatus == .notDetermined
     }
 
     func startUpdatingLocation() {

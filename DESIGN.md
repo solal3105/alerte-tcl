@@ -250,6 +250,10 @@ là où l'on est.
 Une carte cachée par une feuille va d'un coup où elle doit être, sans glisser : un arrêt choisi dans la recherche est déjà au milieu quand
 la feuille se ferme.
 
+Le bouton « Ma position » (`LocateButton`) répond toujours : il amène la carte sur nous, en demandant la position au téléphone la première
+fois. Si on l'a refusée, ou si la localisation du téléphone est coupée, une fenêtre du système le dit et mène au bon réglage
+(`LocationRefusal`, module partagé) ; de retour des réglages, la carte y va d'elle-même. Jamais de bouton qui ne fait rien.
+
 ## Filtres de la carte Transport
 
 Une feuille en quatre parties, dans cet ordre : « Bus d'un arrêt » quand une ligne est isolée ;

@@ -10,8 +10,6 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.Process
 import android.os.SystemClock
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -23,7 +21,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -132,6 +129,11 @@ internal fun hasLocationPermission(context: Context): Boolean = LOCATION_PERMISS
     ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
 }
 
+/** Allume le point bleu d'une carte déjà ouverte, s'il ne l'est pas. */
+internal fun showUserDot(context: Context, map: MapLibreMap) {
+    map.style?.takeIf { !map.locationComponent.isLocationComponentActivated }?.let { enableLocationComponent(context, map, it) }
+}
+
 /** Active le point bleu de position, sans effet si la permission n'est pas accordée. */
 internal fun enableLocationComponent(context: Context, map: MapLibreMap, style: Style) {
     if (!hasLocationPermission(context)) return
@@ -229,14 +231,21 @@ internal fun openOnUser(context: Context, map: MapLibreMap) {
     }
 }
 
-/** Amène la carte sur l'utilisateur : à la dernière position connue si elle est récente, sinon à celle du moment, si le téléphone la donne. */
-private fun centerOnUser(context: Context, map: MapLibreMap) {
+/**
+ * Amène la carte sur l'utilisateur : à la dernière position connue si elle est récente, sinon à celle du moment, si le téléphone la donne.
+ * Le point bleu s'allume si la position vient d'être autorisée.
+ */
+internal fun centerOnUser(context: Context, map: MapLibreMap) {
+    showUserDot(context, map)
     val last = lastUserLocation(context)
     if (last != null && last.ageSeconds < MapOpening.RECENT_SECONDS) map.animateCamera(cameraOn(last))
     else freshUserLocation(context) { fresh -> (fresh ?: last)?.let { map.animateCamera(cameraOn(it)) } }
 }
 
 private fun cameraOn(location: Location) = CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15.0)
+
+/** La position est autorisée, et la localisation du téléphone allumée. */
+internal fun isPhoneLocated(context: Context): Boolean = locationManager(context)?.let(LocationManagerCompat::isLocationEnabled) == true
 
 private val Location.ageSeconds get() = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1e9
 
@@ -267,28 +276,6 @@ private fun freshUserLocation(context: Context, onLocation: (Location?) -> Unit)
             manager, provider, null as CancellationSignal?, ContextCompat.getMainExecutor(context)
         ) { onLocation(it) }
     }.onFailure { onLocation(null) }
-}
-
-/**
- * Action du bouton « Ma position » : recentre si la position est autorisée, sinon la demande,
- * puis allume le point bleu et recentre dès qu'elle est accordée.
- */
-@Composable
-internal fun rememberLocateUser(map: MapLibreMap?): () -> Unit {
-    val context = LocalContext.current
-    val currentMap by rememberUpdatedState(map)
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        val m = currentMap
-        if (m == null || !hasLocationPermission(context)) return@rememberLauncherForActivityResult
-        m.style?.let { enableLocationComponent(context, m, it) }
-        centerOnUser(context, m)
-    }
-    return remember(context, launcher) {
-        {
-            if (hasLocationPermission(context)) currentMap?.let { centerOnUser(context, it) }
-            else launcher.launch(LOCATION_PERMISSIONS)
-        }
-    }
 }
 
 // ── Contrôles ───────────────────────────────────────────────────────────────

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material.icons.filled.Subway
@@ -131,15 +130,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.colorFromHex
+import com.alertetcl.android.ui.map.LocateButton
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.hasLocationPermission
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.openOnUser
-import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.showUserDot
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.MergedStop
@@ -443,9 +443,6 @@ fun LiveMapScreen(
         }
     }
 
-
-    val locateUser = rememberLocateUser(mapLibreMap)
-
     val camera = rememberMapCamera()
     // Position autorisée : le point bleu. À l'accueil, la carte est déjà là quand on l'autorise : elle s'ouvre alors là où l'on est.
     var awaitsUser by remember { mutableStateOf(camera.value == null && !hasLocationPermission(context)) }
@@ -454,7 +451,7 @@ fun LiveMapScreen(
         if (map != null && hasLocationPermission(context)) {
             if (awaitsUser) openOnUser(context, map)
             awaitsUser = false
-            map.style?.takeIf { !map.locationComponent.isLocationComponentActivated }?.let { enableLocationComponent(context, map, it) }
+            showUserDot(context, map)
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -648,10 +645,7 @@ fun LiveMapScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
-            MapCircleFab(
-                icon = Icons.Filled.MyLocation, contentDesc = "Ma position",
-                onClick = locateUser
-            )
+            LocateButton(mapLibreMap)
         }
     }
 

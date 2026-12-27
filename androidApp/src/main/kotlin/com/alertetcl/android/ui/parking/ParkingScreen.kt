@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Euro
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
@@ -86,12 +85,12 @@ import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.WhileShown
+import com.alertetcl.android.ui.map.LocateButton
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openMap
-import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.android.ui.openUrl
@@ -167,8 +166,6 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
             currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }
         }
     }
-
-    val locateUser = rememberLocateUser(mapLibreMap)
 
     val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
@@ -249,10 +246,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
                 val hasActiveFilters = !showParcRelais || !showRealtimeParkings
                 MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
             }
-            MapCircleFab(
-                icon = Icons.Filled.MyLocation, contentDesc = "Ma position",
-                onClick = locateUser
-            )
+            LocateButton(mapLibreMap)
         }
 
         // Grand Lyon ne répond pas : une carte au centre, comme sur iOS.

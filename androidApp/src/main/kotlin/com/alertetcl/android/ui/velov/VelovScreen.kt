@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,13 +55,12 @@ import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.glass
-import com.alertetcl.android.ui.map.MapCircleFab
+import com.alertetcl.android.ui.map.LocateButton
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.MapLoadingCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openMap
-import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.shared.geo.GeoRegion
@@ -184,7 +182,6 @@ fun VelovScreen() {
     BackHandler(enabled = !draft.complete && selection != null) { vm.selectVelovStation(null) }
     LaunchedEffect(selection == null) { if (selection == null) detailsOpen = false }
 
-    val locateUser = rememberLocateUser(mapLibreMap)
     val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
@@ -300,7 +297,7 @@ fun VelovScreen() {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            MapCircleFab(icon = Icons.Filled.MyLocation, contentDesc = "Ma position", onClick = locateUser)
+            LocateButton(mapLibreMap)
             AnimatedContent(
                 targetState = bottom,
                 transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut()) },

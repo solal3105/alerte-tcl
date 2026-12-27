@@ -222,10 +222,8 @@ struct VelovMapView: View {
     /// Le bouton de position, puis la fiche du trajet, la fiche compacte d'une station ou la barre d'heure.
     private var bottom: some View {
         VStack(alignment: .trailing, spacing: 12) {
-            MapGlassButton(name: "Ma position", systemImage: "location.fill") {
-                LocationService.shared.locate { move = .to($0) }
-            }
-            .padding(.trailing, 4)
+            LocateButton { move = .to($0) }
+                .padding(.trailing, 4)
             Group {
                 if trip.isActive {
                     VelovTripCard(
@@ -255,6 +253,8 @@ struct VelovMapView: View {
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+        // Toute la largeur, même sans prévision : le bouton reste à droite quand la barre d'heure arrive
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }

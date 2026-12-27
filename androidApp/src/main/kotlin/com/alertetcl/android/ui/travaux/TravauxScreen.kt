@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Plumbing
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -75,13 +74,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.models.Travaux
 import com.alertetcl.android.ui.components.MapTopBar
+import com.alertetcl.android.ui.map.LocateButton
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.MapLoadingCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openMap
-import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.android.ui.theme.Tokens
@@ -158,8 +157,6 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     val travauxRef = remember { mutableStateOf<List<Travaux>>(emptyList()) }
     travauxRef.value = filteredTravaux
 
-    val locateUser = rememberLocateUser(mapLibreMap)
-
     val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
@@ -219,10 +216,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
         ) {
             MapCircleFab(icon = Icons.Filled.Public, contentDesc = "Vue satellite", active = isSatellite, onClick = { isSatellite = !isSatellite })
             MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
-            MapCircleFab(
-                icon = Icons.Filled.MyLocation, contentDesc = "Ma position",
-                onClick = locateUser
-            )
+            LocateButton(mapLibreMap)
         }
     }
 

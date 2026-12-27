@@ -147,9 +147,7 @@ struct ParkingMapView: View {
                         }
                     }
 
-                    MapGlassButton(name: "Ma position", systemImage: "location.fill") {
-                        LocationService.shared.locate { move = .to($0) }
-                    }
+                    LocateButton { move = .to($0) }
                 }
                 .padding(.trailing, 24)
                 .padding(.bottom, 24)
