@@ -141,17 +141,20 @@ fun LinesSheet(
                 { IconButton(onClick = back, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour") } }
             } else null
         )
-        StackedPage(stack.size) {
-            when (page) {
-                LinesPage.Hub -> LinesHubPage(
-                    news = news, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,
-                    onOpen = open, onSearch = expand, onStop = onStop, onUnfollow = following::unfollow
-                )
-                is LinesPage.Line -> LinePage(
-                    line = page.line, news = news, file = file, subscriptions = subscriptions, following = following,
-                    nowEpoch = nowEpoch, onTimetable = onTimetable, onShowCut = onShowCut
-                )
-                LinesPage.Upcoming -> UpcomingCutsPage(file, followed, nowEpoch, onOpen = open)
+        // La même hauteur pour toutes les pages : ouverte en grand, la feuille retomberait à mi-hauteur sur une page plus courte
+        Box(Modifier.fillMaxSize()) {
+            StackedPage(stack.size) {
+                when (page) {
+                    LinesPage.Hub -> LinesHubPage(
+                        news = news, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,
+                        onOpen = open, onSearch = expand, onStop = onStop, onUnfollow = following::unfollow
+                    )
+                    is LinesPage.Line -> LinePage(
+                        line = page.line, news = news, file = file, subscriptions = subscriptions, following = following,
+                        nowEpoch = nowEpoch, onTimetable = onTimetable, onShowCut = onShowCut
+                    )
+                    LinesPage.Upcoming -> UpcomingCutsPage(file, followed, nowEpoch, onOpen = open)
+                }
             }
         }
     }
