@@ -35,8 +35,6 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material.icons.filled.Subway
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -128,6 +126,8 @@ import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.SheetCloseButton
+import com.alertetcl.android.ui.components.SheetText
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.components.rememberNow
@@ -1011,22 +1011,24 @@ fun LiveMapScreen(
         LaunchedEffect(v) { selectedVehicle.value = v }
         // La fiche pose elle-même sa poignée : le véhicule a toute la hauteur pour sauter.
         val close = { selectedVehicle.value = null }
-        BottomSheet(onDismiss = close, dragHandle = null) { VehicleSheet(v, onClose = close) }
+        BottomSheet(onDismiss = close, dragHandle = null) { SheetText { VehicleSheet(v, onClose = close) } }
     }
     selectedStop.value?.let { stop ->
         BottomSheet(onDismiss = { selectedStop.value = null }) {
-            StopSheet(
-                stop = stop,
-                vehicles = vehicles,
-                networkCuts = networkCuts,
-                onTimetable = { timetableStart = it },
-                onLocateVehicle = { vehicle ->
-                    selectedStop.value = null
-                    vm.focusOnStop(StopLineFocus.forVehicle(vehicle))
-                    fitCamera(mapLibreMap, listOf(LatLng(vehicle.latitude, vehicle.longitude), LatLng(stop.latitude, stop.longitude)))
-                },
-                onClose = { selectedStop.value = null }
-            )
+            SheetText {
+                StopSheet(
+                    stop = stop,
+                    vehicles = vehicles,
+                    networkCuts = networkCuts,
+                    onTimetable = { timetableStart = it },
+                    onLocateVehicle = { vehicle ->
+                        selectedStop.value = null
+                        vm.focusOnStop(StopLineFocus.forVehicle(vehicle))
+                        fitCamera(mapLibreMap, listOf(LatLng(vehicle.latitude, vehicle.longitude), LatLng(stop.latitude, stop.longitude)))
+                    },
+                    onClose = { selectedStop.value = null }
+                )
+            }
         }
     }
     linesRoot?.let { root ->
@@ -1150,9 +1152,7 @@ private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: 
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
                     ) { Text("Voir plus", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 }
-                FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = "Fermer", modifier = Modifier.size(16.dp))
-                }
+                SheetCloseButton(onClose)
             }
             if (vehicle != null) {
                 VehicleStatusLines(vehicle.knownStop?.line, vehicle, nowMs)

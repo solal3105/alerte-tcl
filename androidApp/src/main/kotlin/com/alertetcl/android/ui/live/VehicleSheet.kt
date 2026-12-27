@@ -65,6 +65,7 @@ import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.ListedStop
 import com.alertetcl.android.ui.components.SheetCloseButton
+import com.alertetcl.android.ui.components.SheetHandle
 import com.alertetcl.android.ui.components.drawTrackStop
 import com.alertetcl.android.ui.components.listedStop
 import com.alertetcl.android.ui.components.rememberNow
@@ -107,15 +108,17 @@ internal fun VehicleSheet(vehicle: Vehicle, onClose: () -> Unit) {
     val journey = remember(vehicle, timetable, minuteMs) { VehicleJourney.of(vehicle, timetable, minuteMs) }
     val lineColor = colorFromHex(LineColors.routeStrokeHex(vehicle.lineName))
     Box {
-        // L'en-tête défile avec le reste : en sautant, le véhicule passe devant
-        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(top = 28.dp, bottom = 24.dp)) {
-            Heading(vehicle, now)
-            JourneyScene(vehicle, journey, lineColor, minuteMs)
-            AnimatedVisibility(visible = journey.terminus != null) { JourneyList(journey, lineColor, minuteMs) }
-            vehicle.fleetNumber?.let { AboutVehicle(it) }
+        // La poignée et l'en-tête défilent avec le reste : en sautant, le véhicule passe devant
+        Box(Modifier.verticalScroll(rememberScrollState())) {
+            SheetHandle(Modifier.align(Alignment.TopCenter))
+            Column(modifier = Modifier.padding(top = 30.dp, bottom = 24.dp)) {
+                Heading(vehicle, now)
+                JourneyScene(vehicle, journey, lineColor, minuteMs)
+                AnimatedVisibility(visible = journey.terminus != null) { JourneyList(journey, lineColor, minuteMs) }
+                vehicle.fleetNumber?.let { AboutVehicle(it) }
+            }
         }
-        BottomSheetDefaults.DragHandle(Modifier.align(Alignment.TopCenter))
-        SheetCloseButton(onClose, Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 14.dp))
+        SheetCloseButton(onClose, Modifier.align(Alignment.TopEnd).padding(top = 28.dp, end = 14.dp))
     }
 }
 
@@ -147,6 +150,7 @@ private fun JourneyScene(vehicle: Vehicle, journey: VehicleJourney, lineColor: C
     val model = VehicleModel.of(vehicle)
     val background = BottomSheetDefaults.ContainerColor
     val slide = remember { Animatable(0f) }
+    // Le trajet dessiné change avec `slide` : sinon, le temps d'une image, la ligne serait déjà arrivée avant d'avancer
     val shown = remember { mutableStateOf(journey) }
     LaunchedEffect(journey) {
         if (journey.follows(shown.value)) slide.snapTo(1f)
@@ -156,7 +160,7 @@ private fun JourneyScene(vehicle: Vehicle, journey: VehicleJourney, lineColor: C
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind { drawJourney(JourneyTrack(size.width.toDp().value.toDouble(), journey, slide.value.toDouble()), lineColor, background) }
+            .drawBehind { drawJourney(JourneyTrack(size.width.toDp().value.toDouble(), shown.value, slide.value.toDouble()), lineColor, background) }
             .padding(top = JourneyTrack.ABOVE.dp, bottom = (JourneyTrack.RAIL - JourneyTrack.SUNK).dp)
     ) { LiveVehicleView(model, vehicle.lineName, vehicle.destination) }
     AnimatedContent(
@@ -253,7 +257,7 @@ private fun AboutVehicle(fleetNumber: String) {
     val neutral = MaterialTheme.colorScheme.onSurfaceVariant
     SheetSection(VehicleTexts.ABOUT)
     LinesCard {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             model?.let { Text(it, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             Text(VehicleTexts.fleetNumber(fleetNumber), fontSize = 15.sp, color = neutral)
         }
@@ -273,7 +277,7 @@ private fun PhotosLink(url: String) {
     Text(
         VehicleTexts.PHOTOS, fontSize = 15.sp, color = Tokens.accent,
         // Un téléphone sans navigateur ne sait pas ouvrir un lien
-        modifier = Modifier.fillMaxWidth().clickable { runCatching { uriHandler.openUri(url) } }.padding(horizontal = 16.dp, vertical = 12.dp)
+        modifier = Modifier.fillMaxWidth().clickable { runCatching { uriHandler.openUri(url) } }.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)
     )
 }
 

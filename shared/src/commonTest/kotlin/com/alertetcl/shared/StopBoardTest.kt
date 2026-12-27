@@ -187,7 +187,7 @@ class StopBoardTest {
         val first = StopBoard.upcoming(listOf(passage("14:10:00")), approach, timetable, guillotiere, now).first()
         assertEquals("~10 min", first.headline(now))
         assertEquals("Dernier arrêt atteint : Bellecour, votre arrêt est le suivant", first.location)
-        assertEquals("position d'il y a 1 min 10", first.approach?.vehicle?.stalenessLine(now))
+        assertEquals("position d'il y a 1\u00A0min\u00A010", first.approach?.vehicle?.stalenessLine(now))
     }
 
     @Test

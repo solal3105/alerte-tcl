@@ -110,11 +110,11 @@ data class Vehicle(
 
         /** Formate un âge en texte court ("12 s", "1 min 30", "4 min"). */
         fun formattedAge(seconds: Long): String {
-            if (seconds < 60) return "$seconds s"
+            if (seconds < 60) return "$seconds\u00A0s"
             val m = seconds / 60
             val r = seconds % 60
-            if (m >= 5 || r == 0L) return "$m min"
-            return "$m min ${r.toString().padStart(2, '0')}"
+            if (m >= 5 || r == 0L) return "$m\u00A0min"
+            return "$m\u00A0min\u00A0${r.toString().padStart(2, '0')}"
         }
     }
 }

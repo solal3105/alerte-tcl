@@ -114,7 +114,7 @@ internal fun LineBoardCard(
             }
         } else {
             Row(modifier = Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.widthIn(min = 46.dp).padding(top = 12.dp)) { LineBadge(line.line, size = 30.dp) }
+                Box(Modifier.widthIn(min = 34.dp).padding(top = 12.dp)) { LineBadge(line.line, size = 30.dp) }
                 directions(Modifier.weight(1f))
             }
         }
