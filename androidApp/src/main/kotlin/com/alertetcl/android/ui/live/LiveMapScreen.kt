@@ -112,6 +112,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.alertetcl.shared.services.BusTrackerService
 import com.alertetcl.shared.services.WikimediaService
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -340,7 +341,9 @@ fun LiveMapScreen(
     val transitLines = produceState<List<NetworkLine>>(initialValue = emptyList()) {
         value = runCatching { TransitLineService.shared.fetchTransitLines() }.getOrDefault(emptyList())
     }
+    // Après les premières positions, reçues ou non : au tout premier lancement, 22 Mo de tracés leur disputeraient le réseau (parité iOS)
     val busLines = produceState<List<NetworkLine>>(initialValue = emptyList()) {
+        merge(vm.lastUpdateEpochMs, vm.errorMessage).first { it != null }
         value = runCatching { BusLineService.shared.fetchBusLines() }.getOrDefault(emptyList())
     }
     // Chargé une seule fois au démarrage (comme iOS), affichage contrôlé par zoom/toggle
