@@ -55,8 +55,8 @@ struct CutNoticeRow: View {
 /// sur un petit schéma, et le message de TCL.
 struct CutLineBlockView: View {
     let block: NetworkCuts.LineBlock
-    /// Le véhicule de la ligne est à côté : la première des coupures en cours.
-    let hasVehicle: Bool
+    /// Celui de la ligne, dessiné à côté de la première des coupures en cours.
+    let vehicle: VehicleModel?
     /// « Voir sur la carte » : seulement pour une coupure à venir (celle en cours est déjà sur la carte).
     var onShowOnMap: (() -> Void)? = nil
 
@@ -64,8 +64,8 @@ struct CutLineBlockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if hasVehicle {
-                LineNews(line: block.cut.ligne, isDisrupted: true) { news }
+            if let vehicle {
+                LineNews(vehicle: vehicle, isDisrupted: true) { news }
             } else {
                 news
             }

@@ -52,6 +52,7 @@ import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
+import com.alertetcl.shared.models.VehicleModel
 
 // Coupures du réseau : briques des fiches d'arrêt et de la page d'une ligne.
 // Tout ce qui est écrit ou décidé vient de [NetworkCuts] (module partagé) ; ces vues ne font que dessiner. Règles dans DESIGN.md
@@ -76,15 +77,15 @@ internal fun CutNoticeRow(stopCut: NetworkCuts.StopCut, nowEpoch: Long) {
  * Bloc d'une coupure sur la page d'une ligne : son état, ce qui ne circule pas et quand, où sur un petit
  * schéma, et le message de TCL.
  *
- * @param hasVehicle le véhicule de la ligne est à côté : la première des coupures en cours.
+ * @param vehicle celui de la ligne, dessiné à côté de la première des coupures en cours.
  */
 @Composable
-internal fun CutLineBlock(block: NetworkCuts.LineBlock, hasVehicle: Boolean, onShowOnMap: (() -> Unit)?) {
+internal fun CutLineBlock(block: NetworkCuts.LineBlock, vehicle: VehicleModel?, onShowOnMap: (() -> Unit)?) {
     Column(
         modifier = Modifier.openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (hasVehicle) LineNews(block.cut.ligne, isDisrupted = true) { CutNews(block) } else CutNews(block)
+        if (vehicle != null) LineNews(vehicle, isDisrupted = true) { CutNews(block) } else CutNews(block)
         block.note?.let { note ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(14.dp).padding(top = 2.dp))
