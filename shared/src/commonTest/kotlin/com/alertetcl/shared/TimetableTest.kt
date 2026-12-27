@@ -6,8 +6,8 @@ import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.Passage
 import com.alertetcl.shared.models.PassageTexts
-import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.StopLineFocus
+import com.alertetcl.shared.models.TimetableDay
 import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableKeys
@@ -307,7 +307,7 @@ class TimetableTest {
         val upcoming = TimetableLive.upcoming(next, emptyList(), timetable, bellecour, now)
         assertEquals("prévu 21:52\u00A0· jusqu'à Grange Blanche", PassageTexts.rowDetail(upcoming[0], now))
         assertEquals("21:55", PassageTexts.rowDetail(upcoming[1], now))
-        assertEquals(0, StopBoard.grid(timetable.departures(bellecour, "2026-09-15"), upcoming, now).nextIndex)
+        assertEquals(0, TimetableDay(timetable, bellecour, "2026-09-15").nextIndex(upcoming, now))
     }
 
     @Test

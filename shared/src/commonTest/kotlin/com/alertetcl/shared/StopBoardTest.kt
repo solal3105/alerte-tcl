@@ -8,6 +8,7 @@ import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopApproach
 import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.StopInfo
+import com.alertetcl.shared.models.TimetableDay
 import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTrip
 import com.alertetcl.shared.models.TimetableTrips
@@ -237,19 +238,17 @@ class StopBoardTest {
 
     @Test
     fun theGridGreysOnlyWhatHasReallyGone() {
+        val day = TimetableDay(timetable, guillotiere, "2026-09-15")
         // 14:15 : le bus de 14:14 a deux minutes de retard, il n'est pas passé.
         val now = at(15.0)
-        val departures = timetable.departures(guillotiere, "2026-09-15")
-        val upcoming = StopBoard.upcoming(listOf(passage("14:16:00")), emptyList(), timetable, guillotiere, now)
-        val grid = StopBoard.grid(departures, upcoming, now)
-        assertEquals(0, grid.nextIndex)
-        assertEquals(PassagePhase.LIVE, grid.phaseOf(0))
-        assertEquals(PassagePhase.SCHEDULED, grid.phaseOf(1))
+        assertEquals(0, day.nextIndex(StopBoard.upcoming(listOf(passage("14:16:00")), emptyList(), timetable, guillotiere, now), now))
 
         // 14:30, plus rien d'annoncé pour 14:14 : il est passé.
         val later = at(30.0)
-        val gone = StopBoard.grid(departures, StopBoard.upcoming(emptyList(), emptyList(), timetable, guillotiere, later), later)
-        assertEquals(PassagePhase.DEPARTED, gone.phaseOf(0))
-        assertEquals(1, gone.nextIndex)
+        assertEquals(1, day.nextIndex(StopBoard.upcoming(emptyList(), emptyList(), timetable, guillotiere, later), later))
+
+        // Après le dernier départ, le premier du lendemain ne ranime pas la grille du jour.
+        val night = at(60.0)
+        assertEquals(-1, day.nextIndex(StopBoard.upcoming(emptyList(), emptyList(), timetable, guillotiere, night), night))
     }
 }

@@ -8,11 +8,9 @@ import kotlinx.coroutines.delay
 import com.alertetcl.android.ui.components.NothingFound
 import com.alertetcl.shared.services.TransitStopService
 import com.alertetcl.shared.models.TimetableLive
-import com.alertetcl.shared.models.PassagePhase
 import com.alertetcl.shared.models.PassageStatus
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopApproach
-import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.Passage
 import androidx.compose.foundation.lazy.LazyRow
@@ -58,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,8 +86,11 @@ import com.alertetcl.android.ui.components.rememberNow
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.TimetableCall
+import com.alertetcl.shared.models.TimetableDay
 import com.alertetcl.shared.models.TimetableDeparture
 import com.alertetcl.shared.models.TimetableDirectionSummary
+import com.alertetcl.shared.models.TimetableEntry
+import com.alertetcl.shared.models.TimetableHour
 import com.alertetcl.shared.models.TimetableTime
 import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.TimetableService
@@ -312,14 +314,10 @@ private val shortDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("
 private fun LocalDate.formatShort(): String =
     java.time.LocalDate.of(year, monthNumber, dayOfMonth).format(shortDayFormatter)
 
-/** Une heure de la grille ; [firstIndex] : rang de son premier départ dans la journée. */
-private data class HourRow(val hour: Int, val firstIndex: Int, val departures: List<TimetableDeparture>)
-
 /**
  * Les prochains passages en direct, puis les horaires théoriques présentés comme une fiche
  * d'arrêt : l'heure à gauche, les minutes à droite, le prochain passage mis en avant.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StopTimesScreen(
     timetable: LineTimetable,
@@ -342,35 +340,24 @@ private fun StopTimesScreen(
         )
     }
     var showOtherDays by remember { mutableStateOf(false) }
-    val departures = remember(timetable, stopIndexes, date) { timetable.departures(stopIndexes, date) }
+    val day = remember(timetable, stopIndexes, date) { TimetableDay(timetable, stopIndexes, date.toString()) }
     val isServiceDay = date == today
     // Passages en direct, rafraîchis toutes les 30 secondes tant que la journée en cours est affichée.
     var live by remember(timetable, stopIndexes) { mutableStateOf<List<Passage>?>(null) }
     val stopIds = remember(timetable, stopIndexes) { stopIndexes.mapNotNull { timetable.stops.getOrNull(it)?.id } }
-    // Même état que la fiche d'arrêt, recalculé chaque seconde : un départ ne se grise qu'une fois le bus passé.
-    val nowMs by rememberNow(1_000)
     val approaching = remember(vehicles, timetable, stopIds) {
         StopApproach.approaching(vehicles, timetable, stopIds, stopName, System.currentTimeMillis())
     }
-    val upcoming = remember(live, approaching, nowMs) {
-        TimetableLive.upcoming(live.orEmpty(), approaching, timetable, stopIndexes, nowMs)
+    // Même état que la fiche d'arrêt, recalculé chaque seconde : un départ ne se grise qu'une fois le bus passé, et sa rangée est la
+    // seule à se redessiner.
+    val now = rememberNow(1_000)
+    val upcoming by remember(timetable, stopIndexes, approaching) {
+        derivedStateOf { TimetableLive.upcoming(live.orEmpty(), approaching, timetable, stopIndexes, now.longValue) }
     }
-    val grid = remember(departures, upcoming, isServiceDay) { if (isServiceDay) StopBoard.grid(departures, upcoming, nowMs) else null }
-    val next = grid?.nextIndex?.let { departures.getOrNull(it) }
-    val nextId = next?.let { "${it.tripIndex}-${it.stopIndex}" }
-    val rows = remember(departures) {
-        departures.withIndex().groupBy { it.value.minutes / 60 }.entries.sortedBy { it.key }
-            .map { (hour, indexed) -> HourRow(hour, indexed.first().index, indexed.map { it.value }) }
+    // Rang du prochain départ dans la grille de la journée en cours ; null pour un autre jour.
+    val nextIndex by remember(day, isServiceDay, approaching) {
+        derivedStateOf { if (isServiceDay) day.nextIndex(upcoming, now.longValue) else null }
     }
-    // Lettre par terminus inhabituel, dans l'ordre d'apparition (comme sur une fiche papier).
-    val terminusMarks = remember(departures) {
-        val marks = linkedMapOf<String, String>()
-        departures.filter { it.terminus != timetable.headsign }.forEach { d ->
-            if (d.terminus !in marks) marks[d.terminus] = ('a' + marks.size % 26).toString()
-        }
-        marks
-    }
-    val hasTerminusArrivals = departures.any { it.isTerminus }
     val otherDays = remember(timetable, today) {
         (2 until 60).map { today.plus(it, DateTimeUnit.DAY) }
             .filter { it <= timetable.validToDate && timetable.isValidOn(it) }
@@ -387,14 +374,14 @@ private fun StopTimesScreen(
     }
 
     // Mode démo « horaires-course » : ouvrir le détail du prochain passage.
-    LaunchedEffect(nextId) {
-        if (DemoShowcase.current == "horaires-course") next?.let(onSelectTrip)
+    LaunchedEffect(nextIndex) {
+        if (DemoShowcase.current == "horaires-course") nextIndex?.let(day.departures::getOrNull)?.let(onSelectTrip)
     }
     val listState: LazyListState = rememberLazyListState()
-    // Ouvre la liste sur l'heure du prochain passage (journée en cours).
-    LaunchedEffect(rows, nextId) {
-        val hour = next?.minutes?.div(60) ?: return@LaunchedEffect
-        val index = rows.indexOfFirst { it.hour == hour }
+    // Ouvre la liste sur l'heure du prochain passage, et l'y recale quand le direct arrive. Ensuite, elle reste où on l'a laissée.
+    LaunchedEffect(day, live != null) {
+        val next = nextIndex ?: return@LaunchedEffect
+        val index = day.hours.indexOfFirst { it.hasNext(next) }
         if (index >= 0) listState.scrollToItem(index + 2)  // après les sections « En direct » et le libellé
     }
 
@@ -431,46 +418,24 @@ private fun StopTimesScreen(
                 item { StaleNotice(TimetableTexts.staleNotice(timetable.validToDate.formatLong().lowercase())) }
             }
             if (isServiceDay) {
-                item { LiveSection(upcoming.filter { it.phase.isLive }.takeIf { live != null }, nowMs) }
+                item { LiveSection(upcoming.filter { it.phase.isLive }.takeIf { live != null }, now.longValue) }
             }
-            if (departures.isEmpty()) {
+            if (day.hours.isEmpty()) {
                 item { EmptyText("Aucun passage prévu ce jour-là à cet arrêt.") }
             } else {
                 item { SectionLabel(if (isServiceDay) "Horaires de la journée" else "Horaires", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp)) }
-                items(rows, key = { it.hour }) { row ->
-                    val containsNext = next?.let { it.minutes / 60 == row.hour } ?: false
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (containsNext) accent.copy(alpha = 0.07f) else Color.Transparent)
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            if (row.hour < 24) "${row.hour} h" else "${row.hour - 24} h +1",
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(48.dp).padding(top = 6.dp)
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.departures.forEachIndexed { i, d ->
-                                MinuteChip(
-                                    departure = d,
-                                    mark = if (d.isTerminus) "†" else terminusMarks[d.terminus],
-                                    isPast = grid?.phaseOf(row.firstIndex + i) == PassagePhase.DEPARTED,
-                                    isNext = "${d.tripIndex}-${d.stopIndex}" == nextId,
-                                    accent = accent, accentText = accentText,
-                                    onClick = { onSelectTrip(d) }
-                                )
-                            }
-                        }
-                    }
+                items(day.hours, key = { it.label }) { hour ->
+                    HourRow(
+                        hour,
+                        gone = nextIndex?.let(hour::gone) ?: 0,
+                        hasNext = nextIndex?.let(hour::hasNext) ?: false,
+                        accent = accent, accentText = accentText, onSelect = onSelectTrip
+                    )
                 }
-                if (terminusMarks.isNotEmpty() || hasTerminusArrivals) {
+                if (day.legend.isNotEmpty()) {
                     item {
                         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            terminusMarks.forEach { (terminus, mark) -> LegendLine(mark, "vers $terminus") }
-                            if (hasTerminusArrivals) LegendLine("†", "heure d'arrivée, cet arrêt est le terminus")
+                            day.legend.forEach { LegendLine(it.mark, it.text) }
                         }
                     }
                 }
@@ -481,7 +446,7 @@ private fun StopTimesScreen(
                         "Horaires théoriques publiés par SYTRAL, connus jusqu'au ${timetable.validToDate.formatLong().lowercase()}. Les passages en direct viennent du temps réel TCL ; en cas de perturbation, consultez les alertes trafic.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (departures.any { TimetableTime.isAfterMidnight(it.minutes) }) {
+                    if (day.hasAfterMidnight) {
                         Text(
                             "Les heures marquées +1 sont après minuit, rattachées à la journée de service de la veille.",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -524,11 +489,36 @@ private fun LiveSection(live: List<PassageStatus>?, nowMs: Long) {
     }
 }
 
+/**
+ * Les départs d'une heure de la grille : [gone] sont passés, et le prochain de la journée les suit si [hasNext]. L'heure se relit chaque
+ * seconde ; la rangée ne se redessine que si l'un des deux change.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MinuteChip(
-    departure: TimetableDeparture, mark: String?, isPast: Boolean, isNext: Boolean,
-    accent: Color, accentText: Color, onClick: () -> Unit
-) {
+private fun HourRow(hour: TimetableHour, gone: Int, hasNext: Boolean, accent: Color, accentText: Color, onSelect: (TimetableDeparture) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (hasNext) accent.copy(alpha = 0.07f) else Color.Transparent)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            hour.label,
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(48.dp).padding(top = 6.dp)
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            hour.entries.forEachIndexed { rank, entry ->
+                MinuteChip(entry, isPast = rank < gone, isNext = hasNext && rank == gone, accent = accent, accentText = accentText) { onSelect(entry.departure) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinuteChip(entry: TimetableEntry, isPast: Boolean, isNext: Boolean, accent: Color, accentText: Color, onClick: () -> Unit) {
     val foreground = when {
         isNext -> accentText
         isPast -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
@@ -541,10 +531,10 @@ private fun MinuteChip(
     ) {
         Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
             Text(
-                "%02d".format(departure.minutes % 60), fontFamily = FontFamily.Monospace, fontSize = 15.sp,
+                entry.minute, fontFamily = FontFamily.Monospace, fontSize = 15.sp,
                 fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium, color = foreground
             )
-            if (mark != null) Text(mark, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = foreground)
+            entry.mark?.let { Text(it, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = foreground) }
         }
     }
 }

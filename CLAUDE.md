@@ -158,7 +158,7 @@ pas la refaire à partir de la couche actuelle.
 ### Où est mon bus et suivi d'un bus
 
 `StopBoard` (module partagé) donne à chaque passage un seul état (`PassagePhase` : théorique, direct,
-à l'approche, passé ; pas d'« à l'arrêt », la position ayant toujours au moins 45 s de retard) lu par
+à l'approche ; pas d'« à l'arrêt », la position ayant toujours au moins 45 s de retard) lu par
 la fiche d'arrêt, la grille horaire et la carte ; aucune vue, iOS comme Android, ne recalcule un délai de son côté ni n'affiche le `delaipassage` texte de TCL. Un
 véhicule n'est montré que rattaché à un passage annoncé, jamais avec un chiffre à lui (demande de Solal
 du 30 septembre 2026). Règles dans `DESIGN.md` (« Prochains passages d'un arrêt »).
@@ -394,6 +394,8 @@ ne connaissait plus les lignes suivies, et « Mes lignes » se disait vide. La c
 jusqu'à ce qu'il réponde) ; un écran qui veut seulement le plus récent prend `fetchIndex`. Le sens d'une carte de la
 fiche d'un arrêt est celui de son quai (`directionOf`) : une course qui s'arrête avant le bout de sa ligne ne nomme aucun des deux, et
 recevait parfois les horaires de l'autre.
+La grille d'un arrêt (`TimetableDay`, testé) se prépare une fois par jour affiché : chaque seconde, seul le rang du prochain départ se
+relit, et une rangée ne se redessine que si l'un de ses départs passe.
 Les bouts de ligne (`LineTermini`) viennent aussi des fiches : ne pas demander les tracés des trams pour lire leurs noms. Un quai
 que sa fiche ne connaît pas s'y retrouve par son nom avec `DirectionMatching.sameName` ; `namesMatch`, plus large, ne sert qu'aux
 bouts de ligne : tous les arrêts d'une commune commencent par son nom, et « Champagne Lanessan » montrait les heures de cinq arrêts.

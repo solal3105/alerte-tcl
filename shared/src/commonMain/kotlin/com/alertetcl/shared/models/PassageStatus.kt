@@ -13,9 +13,7 @@ enum class PassagePhase {
     /** Suivi en direct, à plus d'une minute. */
     LIVE,
     /** Moins d'une minute, ou l'arrêt de l'usager est le prochain du véhicule, qui y est attendu sous trois minutes. */
-    APPROACHING,
-    /** Déjà passé : seule la grille horaire l'affiche, en grisé. */
-    DEPARTED;
+    APPROACHING;
 
     val isLive: Boolean get() = this == LIVE || this == APPROACHING
 }
@@ -55,7 +53,6 @@ data class PassageStatus(
      */
     fun headline(nowEpochMs: Long): String = when (phase) {
         PassagePhase.APPROACHING -> PassageTexts.APPROACHING
-        PassagePhase.DEPARTED -> PassageTexts.DEPARTED
         PassagePhase.LIVE, PassagePhase.SCHEDULED -> if (headlineIsTime(nowEpochMs)) time() else {
             val approximate = approach?.vehicle?.positionFreshness(nowEpochMs) == PositionFreshness.AGING
             "${if (approximate) "~" else ""}${max(1L, remainingSeconds(nowEpochMs) / 60)} min"
@@ -98,7 +95,6 @@ object PassageTexts {
     const val MINUTES_UNTIL_SECONDS = 3600L
 
     const val APPROACHING = "À l'approche"
-    const val DEPARTED = "Passé"
     const val SCHEDULED = "prévu"
     const val TOMORROW = "demain"
     const val LAST_OF_DAY = "Dernier passage"

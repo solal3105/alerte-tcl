@@ -18,20 +18,6 @@ data class LineBoard(
     val terminus: String = group.terminus
 )
 
-/** La grille du jour lue avec l'état des passages : ce qui est passé, le départ suivi, le reste. */
-data class TimetableGridState(
-    /** Rang du prochain départ dans la grille, -1 quand la journée est finie. */
-    val nextIndex: Int,
-    /** État du prochain départ quand il est suivi en direct ou annoncé. */
-    val next: PassageStatus?
-) {
-    fun phaseOf(index: Int): PassagePhase = when {
-        nextIndex < 0 || index < nextIndex -> PassagePhase.DEPARTED
-        index == nextIndex -> next?.phase ?: PassagePhase.SCHEDULED
-        else -> PassagePhase.SCHEDULED
-    }
-}
-
 /**
  * Les prochains passages d'un sens à un arrêt, en croisant trois sources qui ne se rafraîchissent pas
  * au même rythme : les annonces TCL de l'arrêt, les positions des véhicules ([StopApproach]) et la fiche
@@ -177,17 +163,6 @@ object StopBoard {
             }
         }
         return result.sortedWith(compareBy({ rank(it.phase) }, { it.arrivalEpoch })).take(limit)
-    }
-
-    /** La grille du jour [departures] (journée de service en cours) lue avec les passages à venir [upcoming]. */
-    fun grid(departures: List<TimetableDeparture>, upcoming: List<PassageStatus>, nowEpochMs: Long): TimetableGridState {
-        val first = upcoming.firstOrNull { !it.isTomorrow }
-        // Sans passage rattaché à la fiche, un départ ne se grise qu'avec la marge d'une annonce dépassée.
-        val threshold = first?.scheduledMinutes
-            ?: (TimetableTime.serviceMinutes(nowEpochMs) - (ANNOUNCED_GRACE_SECONDS / 60).toInt())
-        val nextIndex = departures.indexOfFirst { it.minutes >= threshold }
-        val next = first?.takeIf { nextIndex >= 0 && it.scheduledMinutes == departures[nextIndex].minutes }
-        return TimetableGridState(nextIndex, next)
     }
 
     /** État d'un passage à l'instant [nowSec], null quand il est passé. */

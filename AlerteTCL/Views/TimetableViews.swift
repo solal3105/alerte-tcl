@@ -353,10 +353,9 @@ struct StopTimetableView: View {
 /// Passages d'une journée à un arrêt : les prochains passages en direct, puis les horaires
 /// théoriques présentés comme une fiche d'arrêt (l'heure à gauche, les minutes à droite).
 ///
-/// Tout ce qui se déduit de la journée (passages, lignes d'heures, repères de légende) est calculé une
-/// seule fois par jour affiché, jamais pendant le rendu : la fiche d'une ligne compte plusieurs
-/// centaines de passages. Seul l'état des passages à venir (`StopBoard`, le même que la fiche d'arrêt)
-/// se recalcule chaque seconde : un départ ne se grise qu'une fois le bus passé.
+/// La grille (`TimetableDay`, module partagé) est préparée une seule fois par jour affiché, jamais pendant le rendu : la fiche d'une
+/// ligne compte plusieurs centaines de passages. Seul l'état des passages à venir (`StopBoard`, le même que la fiche d'arrêt) se
+/// recalcule chaque seconde : un départ ne se grise qu'une fois le bus passé, et sa rangée est la seule à se redessiner (`HourRow`).
 private struct TimetableDayList: View {
     let timetable: LineTimetable
     let stopIndexes: [Int]
@@ -369,66 +368,8 @@ private struct TimetableDayList: View {
     @State private var livePassages: [Shared.Passage] = []
     @State private var liveLoaded = false
     @State private var approaching: [ApproachingVehicle] = []
-    @State private var model: DayModel
+    @State private var day: TimetableDay
     @State private var otherDays: [Date]
-
-    private struct HourRow: Identifiable {
-        let hour: Int
-        /// Rang du premier départ de l'heure dans la journée.
-        let firstIndex: Int
-        let departures: [TimetableDeparture]
-        var id: Int { hour }
-    }
-
-    private struct LegendEntry: Identifiable {
-        let mark: String
-        let text: String
-        var id: String { mark }
-    }
-
-    /// Données dérivées de la journée affichée.
-    private struct DayModel {
-        var departures: [TimetableDeparture] = []
-        var hourRows: [HourRow] = []
-        var isServiceDay = false
-        var terminusMarks: [String: String] = [:]
-        var legend: [LegendEntry] = []
-        var hasAfterMidnight = false
-
-        init(timetable: LineTimetable, stopIndexes: [Int], date: Date) {
-            departures = timetable.departures(stopIndexes: TimetableFormat.kotlinInts(stopIndexes), isoDate: TimetableFormat.iso(date))
-            var rows: [HourRow] = []
-            for (index, departure) in departures.enumerated() {
-                let hour = Int(departure.minutes) / 60
-                if let last = rows.indices.last, rows[last].hour == hour {
-                    rows[last] = HourRow(hour: hour, firstIndex: rows[last].firstIndex, departures: rows[last].departures + [departure])
-                } else {
-                    rows.append(HourRow(hour: hour, firstIndex: index, departures: [departure]))
-                }
-            }
-            hourRows = rows
-            isServiceDay = Calendar.current.isDate(date, inSameDayAs: TimetableFormat.serviceDate())
-            // Lettre par terminus inhabituel, dans l'ordre d'apparition (comme sur une fiche papier).
-            var marks: [String: String] = [:]
-            for departure in departures where departure.terminus != timetable.headsign && marks[departure.terminus] == nil {
-                marks[departure.terminus] = String(UnicodeScalar(UInt8(97 + marks.count % 26)))
-            }
-            terminusMarks = marks
-            legend = marks.sorted { $0.value < $1.value }.map { LegendEntry(mark: $0.value, text: "vers \($0.key)") }
-            if departures.contains(where: { $0.isTerminus }) {
-                legend.append(LegendEntry(mark: "†", text: "heure d'arrivée, cet arrêt est le terminus"))
-            }
-            hasAfterMidnight = departures.contains { TimetableTime.shared.isAfterMidnight(minutes: $0.minutes) }
-        }
-
-        func mark(for departure: TimetableDeparture) -> String? {
-            departure.isTerminus ? "†" : terminusMarks[departure.terminus]
-        }
-
-        func departure(at index: Int) -> TimetableDeparture? {
-            departures.indices.contains(index) ? departures[index] : nil
-        }
-    }
 
     init(timetable: LineTimetable, stopIndexes: [Int], stopName: String, date: Binding<Date>, onSelect: @escaping (TimetableDeparture) -> Void) {
         self.timetable = timetable
@@ -436,12 +377,17 @@ private struct TimetableDayList: View {
         self.stopName = stopName
         self._date = date
         self.onSelect = onSelect
-        _model = State(initialValue: DayModel(timetable: timetable, stopIndexes: stopIndexes, date: date.wrappedValue))
+        _day = State(initialValue: Self.day(of: timetable, at: stopIndexes, on: date.wrappedValue))
         _otherDays = State(initialValue: Self.otherDays(of: timetable))
     }
 
     private var accent: Color { LineColorHelper.backgroundColor(for: timetable.line) }
     private var accentText: Color { LineColorHelper.textColor(for: timetable.line) }
+    private var isServiceDay: Bool { Calendar.current.isDate(date, inSameDayAs: TimetableFormat.serviceDate()) }
+
+    private static func day(of timetable: LineTimetable, at stopIndexes: [Int], on date: Date) -> TimetableDay {
+        TimetableDay(timetable: timetable, stopIndexes: TimetableFormat.kotlinInts(stopIndexes), isoDate: TimetableFormat.iso(date))
+    }
 
     /// Identifiants GeoServer des quais de l'arrêt dans cette fiche.
     private var stopIds: [Int32] {
@@ -459,22 +405,18 @@ private struct TimetableDayList: View {
         }
     }
 
-    private func recompute() {
-        model = DayModel(timetable: timetable, stopIndexes: stopIndexes, date: date)
-    }
-
-    /// Passages à venir à l'instant `nowMs`, dans le même état que sur la fiche d'arrêt.
+    /// Passages à venir à l'instant `nowMs`, dans le même état que sur la fiche d'arrêt ; aucun pour un autre jour.
     private func upcoming(at nowMs: Int64) -> [PassageStatus] {
-        TimetableLive.shared.upcoming(
+        guard isServiceDay else { return [] }
+        return TimetableLive.shared.upcoming(
             passages: livePassages, approaching: approaching, timetable: timetable,
             stopIndexes: TimetableFormat.kotlinInts(stopIndexes), nowEpochMs: nowMs
         )
     }
 
-    /// La grille de la journée en cours lue avec ces passages ; nil pour un autre jour.
-    private func gridState(_ upcoming: [PassageStatus], at nowMs: Int64) -> TimetableGridState? {
-        guard model.isServiceDay else { return nil }
-        return StopBoard.shared.grid(departures: model.departures, upcoming: upcoming, nowEpochMs: nowMs)
+    /// Rang du prochain départ dans la grille de la journée en cours ; nil pour un autre jour.
+    private func nextIndex(_ upcoming: [PassageStatus], at nowMs: Int64) -> Int32? {
+        isServiceDay ? day.nextIndex(upcoming: upcoming, nowEpochMs: nowMs) : nil
     }
 
     var body: some View {
@@ -486,11 +428,11 @@ private struct TimetableDayList: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
                     let coming = upcoming(at: nowMs)
-                    list(upcoming: coming, grid: gridState(coming, at: nowMs), nowMs: nowMs)
+                    list(upcoming: coming, nextIndex: nextIndex(coming, at: nowMs), nowMs: nowMs)
                 }
                 .onAppear { scrollToNext(proxy) }
                 .onChange(of: date) { _, _ in
-                    recompute()
+                    day = Self.day(of: timetable, at: stopIndexes, on: date)
                     scrollToNext(proxy)
                 }
                 // Le bloc « En direct » change de hauteur en arrivant : on recale la liste sur le prochain passage.
@@ -501,27 +443,34 @@ private struct TimetableDayList: View {
         .onChange(of: vehicles, initial: true) { _, _ in recomputeApproaching() }
     }
 
-    private func list(upcoming: [PassageStatus], grid: TimetableGridState?, nowMs: Int64) -> some View {
-        let next = grid.flatMap { model.departure(at: Int($0.nextIndex)) }
-        return ScrollView {
+    private func list(upcoming: [PassageStatus], nextIndex: Int32?, nowMs: Int64) -> some View {
+        ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if timetable.isStaleOn(isoDate: TimetableFormat.serviceDateIso()) {
                     StaleNotice(text: TimetableTexts.shared.staleNotice(validToLong: TimetableFormat.longDate(iso: timetable.validTo)))
                 }
-                if model.isServiceDay {
+                if isServiceDay {
                     liveSection(upcoming.filter { $0.phase.isLive }, nowMs: nowMs)
                 }
-                if model.departures.isEmpty {
+                if day.hours.isEmpty {
                     Text("Aucun passage prévu ce jour-là à cet arrêt.")
                         .foregroundStyle(.secondary)
                         .padding(20)
                 } else {
-                    SectionLabel(text: model.isServiceDay ? "Horaires de la journée" : "Horaires")
-                    ForEach(model.hourRows) { row in
-                        hourRow(row, grid: grid, next: next)
-                            .id(row.hour)
+                    SectionLabel(text: isServiceDay ? "Horaires de la journée" : "Horaires")
+                    ForEach(day.hours, id: \.label) { hour in
+                        HourRow(
+                            hour: hour,
+                            gone: nextIndex.map { Int(hour.gone(nextIndex: $0)) } ?? 0,
+                            hasNext: nextIndex.map { hour.hasNext(nextIndex: $0) } ?? false,
+                            accent: accent,
+                            accentText: accentText,
+                            onSelect: onSelect
+                        )
+                        .equatable()
+                        .id(hour.label)
                     }
-                    if !model.legend.isEmpty {
+                    if !day.legend.isEmpty {
                         legendView
                     }
                 }
@@ -629,7 +578,7 @@ private struct TimetableDayList: View {
     /// Recharge les passages en direct toutes les 30 secondes tant que la journée en cours est affichée.
     private func refreshLive() async {
         while !Task.isCancelled {
-            if model.isServiceDay {
+            if isServiceDay {
                 var all: [Shared.Passage] = []
                 for stopId in stopIds {
                     if let passages = try? await Shared.TransitStopService.companion.shared.fetchPassagesForStop(stopId: stopId) {
@@ -652,57 +601,11 @@ private struct TimetableDayList: View {
         )
     }
 
-    // MARK: Grille des horaires
-
-    private func hourRow(_ row: HourRow, grid: TimetableGridState?, next: TimetableDeparture?) -> some View {
-        let containsNext = next.map { Int($0.minutes) / 60 == row.hour } ?? false
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(hourLabel(row.hour))
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-                .frame(width: 48, alignment: .leading)
-            FlowLayout(spacing: 6) {
-                ForEach(Array(row.departures.enumerated()), id: \.element.rowID) { offset, departure in
-                    minuteChip(
-                        departure,
-                        isPast: grid?.phaseOf(index: Int32(row.firstIndex + offset)) == PassagePhase.departed,
-                        isNext: departure.rowID == next?.rowID
-                    )
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 7)
-        .background(containsNext ? accent.opacity(0.07) : .clear)
-    }
-
-    private func minuteChip(_ departure: TimetableDeparture, isPast: Bool, isNext: Bool) -> some View {
-        let minute = String(format: "%02d", Int(departure.minutes) % 60)
-        let foreground: Color = isNext ? accentText : (isPast ? Color.secondary.opacity(0.55) : .primary)
-        return Button {
-            onSelect(departure)
-        } label: {
-            HStack(alignment: .top, spacing: 1) {
-                Text(minute)
-                    .font(.system(size: 15, weight: isNext ? .bold : .medium, design: .rounded).monospacedDigit())
-                if let mark = model.mark(for: departure) {
-                    Text(mark)
-                        .font(.system(size: 9, weight: .semibold))
-                        .baselineOffset(6)
-                }
-            }
-            .foregroundStyle(foreground)
-            .frame(minWidth: 36)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 6)
-            .background(isNext ? accent : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
+    // MARK: Sous la grille des horaires
 
     private var legendView: some View {
         VStack(alignment: .leading, spacing: 3) {
-            ForEach(model.legend) { entry in
+            ForEach(day.legend, id: \.mark) { entry in
                 HStack(alignment: .top, spacing: 6) {
                     Text(entry.mark).fontWeight(.semibold).frame(width: 12, alignment: .leading)
                     Text(entry.text)
@@ -718,7 +621,7 @@ private struct TimetableDayList: View {
     private var notes: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Horaires théoriques publiés par SYTRAL, connus jusqu'au \(TimetableFormat.longDate(iso: timetable.validTo)). Les passages en direct viennent du temps réel TCL ; en cas de perturbation, consultez les alertes trafic.")
-            if model.hasAfterMidnight {
+            if day.hasAfterMidnight {
                 Text("Les heures marquées +1 sont après minuit, rattachées à la journée de service de la veille.")
             }
         }
@@ -728,17 +631,68 @@ private struct TimetableDayList: View {
         .padding(.top, 16)
     }
 
-    private func hourLabel(_ hour: Int) -> String {
-        hour < 24 ? "\(hour) h" : "\(hour - 24) h +1"
-    }
-
     private func scrollToNext(_ proxy: ScrollViewProxy) {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let next = gridState(upcoming(at: nowMs), at: nowMs).flatMap { model.departure(at: Int($0.nextIndex)) }
-        guard let target = next.map({ Int($0.minutes) / 60 }) ?? model.hourRows.first?.hour else { return }
+        let next = nextIndex(upcoming(at: nowMs), at: nowMs)
+        guard let target = day.hours.first(where: { hour in next.map { hour.hasNext(nextIndex: $0) } ?? false }) ?? day.hours.first else { return }
         DispatchQueue.main.async {
-            withAnimation { proxy.scrollTo(target, anchor: .top) }
+            withAnimation { proxy.scrollTo(target.label, anchor: .top) }
         }
+    }
+}
+
+/// Les départs d'une heure de la grille : `gone` sont passés, et le prochain de la journée les suit si `hasNext`. L'heure se relit
+/// chaque seconde ; la rangée ne se redessine que si l'un des deux change.
+private struct HourRow: View, Equatable {
+    let hour: TimetableHour
+    let gone: Int
+    let hasNext: Bool
+    let accent: Color
+    let accentText: Color
+    let onSelect: (TimetableDeparture) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.hour === rhs.hour && lhs.gone == rhs.gone && lhs.hasNext == rhs.hasNext && lhs.accent == rhs.accent && lhs.accentText == rhs.accentText
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(hour.label)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .frame(width: 48, alignment: .leading)
+            FlowLayout(spacing: 6) {
+                ForEach(Array(hour.entries.enumerated()), id: \.offset) { rank, entry in
+                    minuteChip(entry, isPast: rank < gone, isNext: hasNext && rank == gone)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .background(hasNext ? accent.opacity(0.07) : .clear)
+    }
+
+    private func minuteChip(_ entry: TimetableEntry, isPast: Bool, isNext: Bool) -> some View {
+        let foreground: Color = isNext ? accentText : (isPast ? Color.secondary.opacity(0.55) : .primary)
+        return Button {
+            onSelect(entry.departure)
+        } label: {
+            HStack(alignment: .top, spacing: 1) {
+                Text(entry.minute)
+                    .font(.system(size: 15, weight: isNext ? .bold : .medium, design: .rounded).monospacedDigit())
+                if let mark = entry.mark {
+                    Text(mark)
+                        .font(.system(size: 9, weight: .semibold))
+                        .baselineOffset(6)
+                }
+            }
+            .foregroundStyle(foreground)
+            .frame(minWidth: 36)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 6)
+            .background(isNext ? accent : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -912,12 +866,4 @@ struct LineStopsView: View {
             .padding(.bottom, 24)
         }
     }
-}
-
-
-// MARK: - Identifiants SwiftUI des types Kotlin
-
-extension TimetableDeparture {
-    /// Identifiant stable d'une ligne de passage (course + arrêt) pour ForEach et le défilement.
-    var rowID: String { "\(tripIndex)-\(stopIndex)" }
 }
