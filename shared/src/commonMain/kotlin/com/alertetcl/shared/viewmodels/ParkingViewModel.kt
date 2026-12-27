@@ -223,13 +223,12 @@ class ParkingViewModel(
                 load(region, forceRefresh)
                 _errorMessage.value = null
             } catch (e: CancellationException) {
-                throw e // Annulation volontaire — ne pas la présenter comme une erreur
+                throw e // La carte a bougé : une autre demande prend la suite, et garde la barre de chargement
             } catch (e: Throwable) {
                 AppLogger.error("ParkingViewModel error", e)
                 _errorMessage.value = e.message
-            } finally {
-                _isLoading.value = false
             }
+            _isLoading.value = false
         }.also { loadJob = it }
     }
 
