@@ -206,6 +206,12 @@ class ParkingViewModel(
         }
     }
 
+    /** « Réessayer » : la panne s'efface le temps d'une nouvelle demande. Celles qui se répètent d'elles-mêmes la laissent à l'écran. */
+    fun retry(region: GeoRegion) {
+        _errorMessage.value = null
+        loadInRegion(region)
+    }
+
     /** Qui redemande sans cesse attend la fin du chargement rendu avant de recommencer. */
     fun loadInRegion(region: GeoRegion, forceRefresh: Boolean = false): Job {
         // Annule la requête précédente : une réponse lente d'un ancien viewport
@@ -235,9 +241,9 @@ class ParkingViewModel(
         val carsAsync = if (ParkingType.CAR in _selectedTypes.value && _showRealtimeParkings.value)
             async { parkingService.fetchParkings(ParkingType.CAR, forceRefresh) } else null
         val bikesAsync = if (ParkingType.BIKE in _selectedTypes.value)
-            async { parkingService.fetchParkingsInRegion(ParkingType.BIKE, region, forceRefresh) } else null
+            async { parkingService.fetchParkingsInRegion(ParkingType.BIKE, region) } else null
         val motoAsync = if (ParkingType.MOTORIZED_2W in _selectedTypes.value)
-            async { parkingService.fetchParkingsInRegion(ParkingType.MOTORIZED_2W, region, forceRefresh) } else null
+            async { parkingService.fetchParkingsInRegion(ParkingType.MOTORIZED_2W, region) } else null
         val prAsync = if (ParkingType.CAR in _selectedTypes.value && _showParcRelais.value)
             async { parcRelaisService.fetchParcRelais(forceRefresh) } else null
         val velovAsync = if (ParkingType.VELOV in _selectedTypes.value) {

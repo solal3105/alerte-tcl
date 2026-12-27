@@ -129,14 +129,17 @@ final class ParkingViewModel: ObservableObject {
     }
 
     /// Les arceaux et les places de deux-roues, des milliers, seulement là où la carte s'est arrêtée. Rien n'est demandé tant qu'elle
-    /// bouge, et un nouvel endroit remplace le précédent, même s'il n'est pas arrivé. Le service garde ce qu'il a déjà reçu.
+    /// bouge, et un nouvel endroit remplace le précédent, même s'il n'est pas arrivé. Le service garde ce qu'il a déjà reçu, et ce qui n'est
+    /// pas venu se redemande.
     private func loadShownRegion() {
         guard let region = visibleRegion else { return }
         loadTask?.cancel()
         loadTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            await self?.loadParkings(in: region)
+            await NetworkConfiguration.untilAnswered {
+                await self?.loadParkings(in: region)
+                return self?.error == nil
+            }
         }
     }
 
@@ -289,7 +292,10 @@ final class ParkingViewModel: ObservableObject {
     /// Redemande ce que la carte montre.
     private func reload() async {
         switch type {
-        case .car: await loadParkings()
+        case .car:
+            async let prLoad: Void = loadParcRelais()
+            await loadParkings()
+            await prLoad
         case .velov: await loadVelovStations()
         case .bike, .motorized2Wheel: loadShownRegion()
         }
@@ -325,20 +331,17 @@ final class ParkingViewModel: ObservableObject {
         loadTask?.cancel()
         loadTask = Task(priority: .userInitiated) { [weak self] in
             guard let self, !Task.isCancelled else { return }
-            // Les P+R, en parallèle, sur la carte des voitures
-            async let prLoad: Void = self.loadParcRelais()
             // Recharger si le dernier relevé date de plus d'une minute ; un simple retour sur l'onglet garde ce qui est à l'écran,
             // prévision comprise
             if !self.isFresh { await self.reload() }
-            _ = await prLoad
             self.startAutoRefresh()
         }
     }
 
+    /// Les P+R et leurs places libres.
     private func loadParcRelais() async {
-        guard type == .car else { return }
         do {
-            parcRelais = try await ParcRelaisService.shared.fetchParcRelais(forceRefresh: false)
+            parcRelais = try await ParcRelaisService.shared.fetchParcRelais()
         } catch {
             AppLogger.debug("⚠️ ParcRelais: \(error.localizedDescription)")
         }

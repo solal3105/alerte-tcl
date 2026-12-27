@@ -7,9 +7,11 @@ final class TravauxViewModel: ObservableObject {
     @Published private(set) var travaux: [Travaux] = [] {
         didSet { updateFilter() }
     }
-    @Published private(set) var isLoading = false
     @Published private(set) var error: String?
     private var lastUpdate: Date?
+    private var loadTask: Task<Void, Never>?
+    /// Ils ne sont pas encore là, et rien n'a échoué.
+    var isWaiting: Bool { lastUpdate == nil && error == nil }
 
     @Published private(set) var selectedNatureChantier: Set<TravauxNatureChantier> = Set(TravauxNatureChantier.allCases) {
         didSet { updateFilter() }
@@ -70,21 +72,28 @@ final class TravauxViewModel: ObservableObject {
         areas = span < areasSpan ? filteredTravaux.visibleIn(region: visibleRegion, buffer: .extraLarge) : []
     }
 
-    // MARK: - Lifecycle
-    
+    // MARK: - Chargement
+
+    /// Demande les chantiers tant qu'ils ne sont pas venus. Ceux du jour ne sont pas redemandés.
     func onAppear() {
-        // Charger les données en arrière-plan sans bloquer l'affichage.
-        // Pas de refresh auto : le cache travaux est journalier (24 h).
-        Task(priority: .userInitiated) { [weak self] in
-            await self?.loadTravaux()
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            await NetworkConfiguration.untilAnswered {
+                await self?.loadTravaux()
+                return self?.error == nil
+            }
         }
     }
-    
-    // MARK: - Data Loading
-    
-    func loadTravaux() async {
-        guard !isLoading else { return }
 
+    func onDisappear() { loadTask?.cancel() }
+
+    /// « Réessayer » : la panne s'efface le temps d'une nouvelle demande. Celles qui se répètent d'elles-mêmes la laissent à l'écran.
+    func retry() {
+        error = nil
+        onAppear()
+    }
+
+    private func loadTravaux() async {
         // Vérifier si le cache est encore valide (< 24h)
         if let lastUpdate = lastUpdate {
             let timeSinceLastUpdate = Date().timeIntervalSince(lastUpdate)
@@ -94,16 +103,16 @@ final class TravauxViewModel: ObservableObject {
             }
         }
         
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
-        
         do {
-            travaux = try await TravauxService.shared.fetchTravaux()
+            let found = try await TravauxService.shared.fetchTravaux()
             lastUpdate = Date()
+            error = nil
+            travaux = found
 
             AppLogger.debug("✅ TravauxViewModel: \(travaux.count) travaux chargés et mis en cache pour 24h")
         } catch {
+            // Arrêté en route parce qu'on a quitté la carte : ce n'est pas une panne
+            guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
             AppLogger.debug("⚠️ Erreur travaux (non-bloquante): \(error.localizedDescription)")
         }

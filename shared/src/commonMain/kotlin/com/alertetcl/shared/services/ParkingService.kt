@@ -53,10 +53,8 @@ class ParkingService internal constructor(private val client: HttpClient) {
     }
 
     /** Les arceaux ou les places de deux-roues que montre la carte : seuls les carrés qui manquent sont demandés. */
-    suspend fun fetchParkingsInRegion(type: ParkingType, region: GeoRegion, forceRefresh: Boolean = false): List<Parking> {
+    suspend fun fetchParkingsInRegion(type: ParkingType, region: GeoRegion): List<Parking> {
         val tileCache = if (type == ParkingType.BIKE) bikeTileCache else motoTileCache
-        // Rechargement demandé : ce qui est gardé ne sert plus
-        if (forceRefresh) tileCache.clear()
         val (kept, missing) = tileCache.read(MapTiles.covering(region))
         if (missing.isEmpty()) return kept
 

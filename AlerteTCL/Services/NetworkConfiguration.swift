@@ -76,6 +76,11 @@ enum NetworkConfiguration {
         try? await Task.sleep(for: .milliseconds(PhoneNetwork.shared.pauseMs(ms: milliseconds)))
     }
 
+    /// Demande ce qui ne change guère, puis de nouveau tant que cela n'est pas venu : `ask` dit si la réponse est là.
+    @MainActor static func untilAnswered(_ ask: @MainActor () async -> Bool) async {
+        while !Task.isCancelled, !(await ask()) { await pause(milliseconds: 60_000) }
+    }
+
     // MARK: - Helper pour créer une URLRequest avec le bon timeout
     
     /// Crée une URLRequest avec le timeout spécifié (IMPORTANT: URLRequest.timeoutInterval override la config session!)

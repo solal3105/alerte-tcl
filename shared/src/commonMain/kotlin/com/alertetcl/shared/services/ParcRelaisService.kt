@@ -36,13 +36,11 @@ class ParcRelaisService {
     private val rtValidity = 60L
     private var lastMerged: List<Parking>? = null
 
+    /** [forceRefresh] ne redemande que les places libres : les parkings eux-mêmes ne changent pas dans la journée. */
     suspend fun fetchParcRelais(forceRefresh: Boolean = false): List<Parking> {
         val now = Clock.System.now().epochSeconds
 
-        val staticList = mutex.withLock {
-            val cached = cachedStatic
-            if (!forceRefresh && cached != null && now - staticTimestamp < staticValidity) cached else null
-        } ?: run {
+        val staticList = mutex.withLock { cachedStatic?.takeIf { now - staticTimestamp < staticValidity } } ?: run {
             val list = fetchStatic()
             mutex.withLock { cachedStatic = list; staticTimestamp = now }
             list

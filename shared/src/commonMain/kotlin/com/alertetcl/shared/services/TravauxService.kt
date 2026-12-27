@@ -11,12 +11,12 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.dto.TravauxFeature
 import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.util.parseDateEpoch
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
 
-class TravauxService {
-    private val client = HttpClientProvider.client
+class TravauxService(private val client: HttpClient = HttpClientProvider.client) {
     private val baseURL =
         "https://data.grandlyon.com/geoserver/ogc/features/v1/collections/metropole-de-lyon:lyv_lyvia.lyvchantier/items"
 
@@ -24,11 +24,9 @@ class TravauxService {
     private var cache: Pair<List<Travaux>, Long>? = null
     private val cacheValidity = 300L
 
-    suspend fun fetchTravaux(forceRefresh: Boolean = false): List<Travaux> {
-        if (!forceRefresh) {
-            mutex.withLock { cache }?.let { (data, ts) ->
-                if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
-            }
+    suspend fun fetchTravaux(): List<Travaux> {
+        mutex.withLock { cache }?.let { (data, ts) ->
+            if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
         }
 
         val now = Clock.System.now().epochSeconds

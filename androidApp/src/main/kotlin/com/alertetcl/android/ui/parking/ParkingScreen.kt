@@ -159,10 +159,12 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     }
 
     // Au retour au premier plan, relire ce qui a vieilli (parité iOS scenePhase) : les arceaux et les places de deux-roues, qui ne
-    // changent pas, restent gardés. Puis, sans bruit, les places des voitures toutes les minutes.
-    WhileShown(isLive) {
-        currentRegion.value?.let { vm.loadInRegion(it) }?.join()
-        while (isLive) {
+    // changent pas, restent gardés.
+    WhileShown { currentRegion.value?.let { vm.loadInRegion(it) } }
+    // Puis, sans bruit, les places des voitures toutes les minutes, et le reste tant qu'il n'est pas venu.
+    val isMissing = errorMessage != null
+    WhileShown(isLive, isMissing) {
+        while (isLive || isMissing) {
             delay(PhoneNetwork.pauseMs(60_000))
             currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }?.join()
         }
@@ -254,7 +256,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
         errorMessage?.let { err ->
             MapDataErrorCard(
                 error = err,
-                onRetry = { currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) } },
+                onRetry = { currentRegion.value?.let(vm::retry) },
                 modifier = Modifier.align(Alignment.Center)
             )
         }

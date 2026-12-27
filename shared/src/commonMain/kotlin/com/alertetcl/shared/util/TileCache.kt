@@ -23,8 +23,6 @@ class TileCache<T> {
         tiles[tile] = Kept(items, Clock.System.now().epochSeconds)
     }
 
-    suspend fun clear() = mutex.withLock { tiles.clear() }
-
     private companion object {
         const val VALIDITY_SECONDS = 3600L
     }

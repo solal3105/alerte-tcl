@@ -15,13 +15,11 @@ struct TravauxMapView: View {
     var body: some View {
         ZStack {
             map
-            if viewModel.isLoading && viewModel.travaux.isEmpty {
+            if viewModel.isWaiting {
                 MapLoadingOverlay(text: "Chargement des chantiers…")
             }
             if let error = viewModel.error, viewModel.travaux.isEmpty {
-                ServerErrorOverlay(error: error) {
-                    Task { await viewModel.loadTravaux() }
-                }
+                ServerErrorOverlay(error: error) { viewModel.retry() }
             }
             MapBottomFade()
             overlayControls
@@ -40,6 +38,7 @@ struct TravauxMapView: View {
             consumeLink()
             viewModel.onAppear()
         }
+        .onDisappear { viewModel.onDisappear() }
         .onChange(of: link) { _, _ in
             consumeLink()
             resolvePendingWork()

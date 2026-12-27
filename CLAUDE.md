@@ -251,7 +251,8 @@ chantiers mettaient jusqu'à quarante secondes à se lire quand la carte avait b
 
 Sans réseau, tout ce qui se répète se redemande toutes les trois secondes (`PhoneNetwork`, module partagé, testé ;
 `NetworkConfiguration.pause` sur iOS) : la demande échoue sur place, ne coûte rien, et l'écran se complète dès la sortie du métro. Une
-boucle attend donc toujours sa réponse avant sa pause : redemandée avant, elle n'aboutirait jamais sur un réseau lent.
+boucle attend donc toujours sa réponse avant sa pause : redemandée avant, elle n'aboutirait jamais sur un réseau lent. Ce qui ne se
+demande qu'une fois (chantiers, arceaux) se redemande de même tant qu'il n'est pas venu : `untilAnswered`, sur les deux plateformes.
 
 Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais des `Map` de SwiftUI : celles-ci montent une vue
 entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur

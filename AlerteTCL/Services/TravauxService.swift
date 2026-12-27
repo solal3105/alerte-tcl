@@ -13,8 +13,8 @@ actor TravauxService {
     
     private init() {}
     
-    func fetchTravaux(forceRefresh: Bool = false) async throws -> [Travaux] {
-        if !forceRefresh, let cached = cache {
+    func fetchTravaux() async throws -> [Travaux] {
+        if let cached = cache {
             let age = Date().timeIntervalSince(cached.timestamp)
             if age < cacheValidity {
                 AppLogger.debug("✨ TravauxService: Cache hit (âge: \(Int(age))s)")

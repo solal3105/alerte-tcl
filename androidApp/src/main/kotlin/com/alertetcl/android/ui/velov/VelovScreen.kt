@@ -331,7 +331,7 @@ fun VelovScreen() {
         errorMessage?.let { err ->
             MapDataErrorCard(
                 error = err,
-                onRetry = { vm.loadInRegion(LYON, forceRefresh = true) },
+                onRetry = { vm.retry(LYON) },
                 modifier = Modifier.align(Alignment.Center)
             )
         }

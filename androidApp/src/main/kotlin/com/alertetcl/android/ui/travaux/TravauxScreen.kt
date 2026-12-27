@@ -74,6 +74,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.models.Travaux
 import com.alertetcl.android.ui.components.MapTopBar
+import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.map.LocateButton
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
@@ -125,7 +126,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     val vm = remember { TravauxViewModel() }
     val context = LocalContext.current
     DisposableEffect(Unit) { onDispose { vm.dispose() } }
-    LaunchedEffect(Unit) { vm.refresh() }
+    WhileShown { vm.load() }
 
     val travaux by vm.travaux.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
@@ -200,9 +201,9 @@ fun TravauxScreen(header: @Composable () -> Unit) {
 
         MapTopBar(modifier = Modifier.align(Alignment.TopCenter)) { header() }
 
-        if (isLoading && travaux.isEmpty()) MapLoadingCard("Chargement des chantiers…", Modifier.align(Alignment.Center))
-        errorMsg?.takeIf { travaux.isEmpty() && !isLoading }?.let { error ->
-            MapDataErrorCard(error, onRetry = { vm.refresh(force = true) }, modifier = Modifier.align(Alignment.Center))
+        if (isLoading && travaux.isEmpty() && errorMsg == null) MapLoadingCard("Chargement des chantiers…", Modifier.align(Alignment.Center))
+        errorMsg?.takeIf { travaux.isEmpty() }?.let { error ->
+            MapDataErrorCard(error, onRetry = vm::retry, modifier = Modifier.align(Alignment.Center))
         }
 
         // Bottom-right FABs (3) — parité iOS
