@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -222,14 +223,12 @@ class ParkingViewModel(
             try {
                 load(region, forceRefresh)
                 _errorMessage.value = null
-            } catch (e: CancellationException) {
-                throw e // Annulation volontaire — ne pas la présenter comme une erreur
             } catch (e: Throwable) {
+                ensureActive() // La carte a bougé : une autre demande prend la suite, et garde la barre de chargement
                 AppLogger.error("ParkingViewModel error", e)
                 _errorMessage.value = e.message
-            } finally {
-                _isLoading.value = false
             }
+            _isLoading.value = false
         }.also { loadJob = it }
     }
 

@@ -42,12 +42,14 @@ class LiveMiniatureTest {
 
     @Test
     fun itGreetsThenRestsAndOnlyBlinks() {
-        val miniature = miniature()
-        miniature.look(bearing = 90.0, now = 0.0)
-        assertTrue(miniature.play(0.0, 3.0).size > 170, "il salue")
-        miniature.play(3.0, 7.0)
-        val still = miniature.play(7.0, 37.0).size
-        assertTrue(still in 1..300, "au repos, il ne se repeint que pour cligner des yeux : $still images en trente secondes")
+        for (of in listOf(VehicleModel.BUS, VehicleModel.NAVIGONE)) {
+            val miniature = miniature(of)
+            miniature.look(bearing = 90.0, now = 0.0)
+            assertTrue(miniature.play(0.0, 3.0).size > 170, "${of.key} salue")
+            miniature.play(3.0, 7.0)
+            val still = miniature.play(7.0, 37.0).size
+            assertTrue(still in 1..300, "au repos, ${of.key} ne se repeint que pour cligner des yeux : $still images en trente secondes")
+        }
     }
 
     @Test

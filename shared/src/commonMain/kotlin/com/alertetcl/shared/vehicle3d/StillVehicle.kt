@@ -8,7 +8,7 @@ import com.alertetcl.shared.models.IntroVehicle
  * Un véhicule peint immobile : la 3D ne sert qu'à faire son image, une fois ; l'interface la déplace ensuite comme n'importe
  * quelle autre.
  */
-class StillVehicle(model: Model3D) : Performer {
+class StillVehicle(model: Model3D) {
     private val vehicle = Vehicle3D(model)
     private val entry = model.vehicle
     private val faces = WelcomeFace.entries.associateWith { face ->
@@ -21,7 +21,8 @@ class StillVehicle(model: Model3D) : Performer {
         }
     }
 
-    override val mouthIndices: ByteArray get() = vehicle.mouthIndices
+    /** Les triangles de sa bouche ; ses sommets sont dans [Frame.mouth]. */
+    val mouthIndices: ByteArray get() = vehicle.mouthIndices
 
     /** Son dessin pour l'accueil, cadré comme les autres ([VehicleDrawing]) et large de [width] points, avec sa ligne sur sa girouette. */
     fun drawing(sign: IntroVehicle, face: WelcomeFace, light: StageLight, width: Int): Frame {

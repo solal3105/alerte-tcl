@@ -368,10 +368,16 @@ dans ce dépôt : ne pas les retoucher à la main.
 Le moteur est écrit dans le module partagé (`vehicle3d/`, testé), sans bibliothèque : `Model3D` lit un modèle
 (`modeles3d/<clé>.l3d`), une `Frame` porte les réglages d'une image, et `VehicleShader` donne aux deux plateformes le même
 programme de dessin, écrit une fois pour OpenGL ES 3 et Metal ; `VehicleRenderer` (Metal sur iOS, OpenGL ES sur Android) ne
-fait que peindre.
+fait que peindre. Les paupières ont leur propre programme, le seul qui renonce à peindre certains points (`DrawState.isCut`,
+`VehicleShaderTest`). Ne jamais remettre de `discard` dans celui du véhicule : la carte graphique calculait alors aussi tout ce qui
+est caché, une image coûtait six fois plus, et la fiche ne tenait que 40 images par seconde sur l'iPhone de Solal (27 décembre
+2026).
 
 Il ne tourne en direct que pour un seul véhicule à la fois, à deux endroits : sa fiche (`LiveVehicle`, vue `LiveVehicleView`) et
-la carte quand on le suit (`LiveMiniature`, voir « Véhicule suivi sur la carte »), chacun sur une file à lui (`VehicleStage`).
+la carte quand on le suit (`LiveMiniature`, voir « Véhicule suivi sur la carte »), chacun sur une file à lui (`VehicleStage`). Les
+deux sont des `Performer` : il tient leurs gestes et ne rend une image que si elle diffère de la dernière peinte. Passé son salut,
+un véhicule se repose et ne fait plus que cligner des yeux. Sur Android, `Pace` (module partagé, testé) mesure ce que prend une image de
+la fiche : un téléphone trop lent la peint avec moins de points, et celui qui ne suivrait pas même ainsi garde le dessin.
 Partout ailleurs, il peint une image une seule fois (`StillVehicle`, `StillPainter` sur chaque plateforme), que l'interface
 déplace ensuite : les véhicules de l'accueil. Ne pas ajouter de 3D en direct :
 sur l'iPhone de Solal, elle saccadait l'accueil et la page d'info (26 décembre 2026). Ce qui doit bouger est un film.

@@ -1,6 +1,7 @@
 package com.alertetcl.shared.vehicle3d
 
 import com.alertetcl.shared.design.VehicleDrawing
+import kotlin.math.abs
 import kotlin.math.exp
 
 /**
@@ -10,31 +11,20 @@ import kotlin.math.exp
  * @param line le numéro écrit sur sa girouette, suivi de la destination.
  * @param isStill « Réduire les animations » : rien ne bouge sans le doigt.
  */
-class LiveVehicle(model: Model3D, line: String, destination: String?, private val isStill: Boolean) : Performer {
-    private val vehicle = Vehicle3D(model)
+class LiveVehicle(model: Model3D, line: String, destination: String?, isStill: Boolean) : Performer(model, isStill, isClose = true) {
     private val entry = model.vehicle
     private val sign = LedSign(line, destination)
-    private val actor = Actor(floats = entry.floats)
-    private var last: Double? = null
-    private var time = 0.0
-    private var quiet = 0.0
-    private var touches = 0
+
+    /** Depuis combien de temps sa girouette montre la destination, en secondes. */
+    private var signed = 0.0
 
     /** De combien on l'a tourné, en degrés, et sa vitesse quand le doigt l'a lancé. */
     private var turn = 0.0
     private var spin = 0.0
 
-    override val mouthIndices: ByteArray get() = vehicle.mouthIndices
-
-    init {
-        if (!isStill) actor.play(Gesture.GREET, fade = 0.35)
-    }
-
-    /** On le touche : il réagit, chaque fois autrement. */
-    fun touch() {
-        if (isStill) return
-        actor.play(Gesture.REACTIONS[touches++ % Gesture.REACTIONS.size], fade = 0.2)
-        quiet = 0.0
+    override fun touch() {
+        super.touch()
+        signed = 0.0
     }
 
     /** Le doigt glisse sur le côté, de [share] fois la largeur de l'écran. */
@@ -48,42 +38,29 @@ class LiveVehicle(model: Model3D, line: String, destination: String?, private va
         if (!isStill) spin = -speed * DEGREES_PER_SCREEN
     }
 
-    /** L'image de l'instant [now], en secondes, sur [width] × [height] points d'écran. */
-    fun frame(now: Double, light: StageLight, width: Int, height: Int): Frame {
-        // Après une pause, il reprend où il en était au lieu de sauter
-        val elapsed = minOf(now - (last ?: now), LONGEST_STEP)
-        last = now
-        if (!isStill) advance(elapsed)
-        vehicle.display = if (isStill) sign.whole else sign.at(time, vehicle.displayColumns)
-        val lighting = if (light == StageLight.DAY) BY_DAY else AT_NIGHT
-        return vehicle.frame(actor.pose(), camera(width.toDouble(), height.toDouble()), lighting, width, height)
+    /** L'image de l'instant [now], en secondes, sur [width] × [height] points d'écran ; `null` si elle n'a pas changé. */
+    fun frame(now: Double, light: StageLight, width: Int, height: Int): Frame? {
+        val elapsed = step(now)
+        signed += elapsed
+        turn += spin * elapsed
+        spin = if (abs(spin) < STOPPED) 0.0 else spin * exp(-FRICTION * elapsed)
+        vehicle.display = if (isStill) sign.whole else sign.at(signed, vehicle.displayColumns)
+        return next(elapsed, View(turn, vehicle.display, light, width, height)) { pose ->
+            vehicle.frame(pose, camera(width.toDouble(), height.toDouble()), if (light == StageLight.DAY) BY_DAY else AT_NIGHT, width, height)
+        }
     }
 
     internal fun camera(width: Double, height: Double) = entry.drawnCamera(turn, width, height, tall = VehicleDrawing.LIVE_HEIGHT)
 
-    private fun advance(dt: Double) {
-        time += dt
-        turn += spin * dt
-        spin *= exp(-FRICTION * dt)
-        actor.advance(dt)
-        if (actor.isOver) actor.play(Gesture.IDLE, fade = 0.22)
-        if (actor.gesture != Gesture.IDLE) return
-        quiet += dt
-        if (quiet > WINK_AFTER) {
-            quiet = 0.0
-            actor.react(Gesture.WINK, Side.BOTH[touches % 2])
-        }
-    }
+    /** Ce qu'on voit de lui, en dehors de ses gestes. */
+    private data class View(val turn: Double, val sign: List<Int>, val light: StageLight, val width: Int, val height: Int)
 
     private companion object {
-        const val LONGEST_STEP = 0.1
-
-        /** Au bout de ce temps sans rien, en secondes, il fait un clin d'œil. */
-        const val WINK_AFTER = 6.0
         const val DEGREES_PER_SCREEN = 220.0
 
-        /** Lancé, il perd les deux tiers de sa vitesse en un tiers de seconde. */
+        /** Lancé, il perd les deux tiers de sa vitesse en un tiers de seconde, puis s'arrête, en degrés par seconde. */
         const val FRICTION = 3.2
+        const val STOPPED = 0.5
 
         /** La lumière des dessins, sur le fond de l'interface. */
         val BY_DAY = Lighting(night = 0.0, shadow = 0.6, edge = 0.30, ground = Vec3(0.10, 0.105, 0.115))

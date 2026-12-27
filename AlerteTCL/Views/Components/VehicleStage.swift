@@ -48,7 +48,7 @@ final class VehicleStage<Cast: Performer> {
             defer { turn.signal() }
             guard let renderer, let vehicle, let frame = frame(vehicle) else { return }
             do {
-                if try renderer.draw(frame, on: layer, onShown: onShown) { onShown = nil }
+                if try renderer.draw(frame, on: layer, onShown: onShown) { onShown = nil } else { vehicle.refresh() }
             } catch {
                 giveUp(error)
             }

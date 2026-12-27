@@ -138,7 +138,7 @@ internal class Vehicle3D(private val model: Model3D) {
         val limit = forward.dot(eye.translation) - 0.15 * sizes.eye
         val lids = pose.lids.getValue(side)
         for ((bone, opening) in listOf(side.upperLid to lids.upperDome, side.lowerLid to lids.lowerDome)) {
-            writer.add(Draw(Mesh.LIDS, 0, LidMesh.indices.size / 2, DrawState.SOLID, 0.4f, null))
+            writer.add(Draw(Mesh.LIDS, 0, LidMesh.indices.size / 2, DrawState.LID, 0.4f, null))
             describe(Look.LID, 0, 0.97, true, VARNISHED, entry.lid, lampSize = skeleton.lampSize(pose, side), rigid = placed.getValue(bone))
             writer.set(At.LID_PLANE, forward, limit)
             writer.set(At.LID_OPENING, opening * RADIANS)
