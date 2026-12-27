@@ -181,6 +181,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
@@ -923,18 +924,27 @@ fun LiveMapScreen(
         }
     }
 
+    // Les badges des arrêts se dessinent un à un, quand la carte les demande : préparés d'avance, ceux de tout le réseau prenaient 70 Mo à
+    // chaque ouverture, pour les quelques dizaines qu'on voit. Elle oublie d'elle-même ceux qui ne servent plus.
+    val stopBadges = remember { mutableStateOf(emptyMap<String, StopEntry>()) }
+    DisposableEffect(mapView) {
+        val drawBadge = MapView.OnStyleImageMissingListener { key ->
+            stopBadges.value[key]?.let { mapLibreMap?.style?.addImage(key, stopBadgeBitmap(it.visibleLines, it.tier, it.primaryLine)) }
+        }
+        mapView.addOnStyleImageMissingListener(drawBadge)
+        onDispose { mapView.removeOnStyleImageMissingListener(drawBadge) }
+    }
+
     // Stops — chargés une seule fois par (mapStyle, données stops).
     // La visibilité zoom est gérée nativement par withMinZoom sur les layers :
     //   zoom ≥ 14 → cercles compacts (parité iOS latitudeDelta ≈ 0.018)
     //   zoom ≥ 16 → badges de ligne  (parité iOS latitudeDelta ≈ 0.005)
-    // Les icônes sont pré-construites en un seul bloc sur Default — le cache GPU
-    // ne croît plus après le premier chargement (fini le freeze par accumulation).
     LaunchedEffect(mapStyle, mergedStops, paletteVersion) {
         val style = mapStyle ?: return@LaunchedEffect
         if (mergedStops.isEmpty()) return@LaunchedEffect
 
         // Étape 1 (Default) : toutes les métadonnées + GeoJSON complet en un seul passage
-        val (geojson, allEntries) = withContext(Dispatchers.Default) {
+        val (geojson, badges) = withContext(Dispatchers.Default) {
             val entries = mergedStops.map { stop ->
                 val lines = stop.allLines
                 val tier  = StopTier.from(lines)
@@ -956,22 +966,12 @@ fun LiveMapScreen(
                     }
                 )
             }).toJson()
-            json to entries
+            json to entries.associateBy { it.iconKey }
         }
 
-        // Étape 2 (Main) : enregistrement des bitmaps manquants — style.getImage exige Main
+        // Étape 2 (Main) : source + layers MapLibre
         if (!style.isFullyLoaded) return@LaunchedEffect
-        val missing = allEntries.distinctBy { it.iconKey }
-            .filter { style.getImage(it.iconKey) == null }
-        if (missing.isNotEmpty()) {
-            val built = withContext(Dispatchers.Default) {
-                missing.associate { e -> e.iconKey to stopBadgeBitmap(e.visibleLines, e.tier, e.primaryLine) }
-            }
-            if (!style.isFullyLoaded) return@LaunchedEffect
-            built.forEach { (key, bmp) -> style.addImage(key, bmp) }
-        }
-
-        // Étape 3 (Main) : source + layers MapLibre
+        stopBadges.value = badges
         if (style.getSource(STOPS_SRC) == null) {
             glInitMutex.withLock {
                 if (!style.isFullyLoaded) return@LaunchedEffect
@@ -2278,7 +2278,7 @@ private fun vehicleDotHeadingBitmap(line: String): Bitmap {
     return bmp
 }
 
-/** Données de rendu précalculées pour un arrêt — partagées entre les deux étapes du LaunchedEffect. */
+/** Ce qu'il faut pour montrer un arrêt : son point, et son badge quand la carte le demande. */
 private data class StopEntry(
     val id: String, val lon: Double, val lat: Double,
     val fillHex: String, val circleR: Float, val strokeW: Float,

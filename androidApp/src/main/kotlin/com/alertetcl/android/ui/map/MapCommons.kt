@@ -103,7 +103,11 @@ internal fun rememberManagedMapView(): MapView {
     }
     DisposableEffect(Unit) {
         mapView.onCreate(null)
-        onDispose { mapView.onDestroy() }
+        onDispose {
+            // Compose retient la vue d'écrans déjà quittés, et la carte ses images et ses tracés avec elle : elle les rend en partant
+            mapView.getMapAsync { it.setStyle(Style.Builder()) }
+            mapView.onDestroy()
+        }
     }
     // En arrière-plan, la carte ne demande plus ni la position ni la boussole
     LifecycleStartEffect(mapView) {

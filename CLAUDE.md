@@ -267,6 +267,9 @@ passages, heure) passe par `WhileShown`, qui s'arrête aussi.
 Sur Android, une carte où rien ne bouge ne doit rien redessiner : elle s'est longtemps redessinée sans arrêt. Les véhicules ne lui
 sont renvoyés que s'ils ont avancé, ses noms ne se fondent que quand elle bouge (MapLibre les replace à chaque envoi), et le point
 bleu ne suit que les changements de cap qui se voient (`SteadyCompass`).
+Les badges des arrêts se dessinent un à un, quand la carte les demande (`OnStyleImageMissingListener`) : préparés d'avance, ceux de tout
+le réseau occupaient 70 Mo à chaque ouverture de l'onglet, pour les quelques dizaines qu'on voit. Une carte quittée se vide avant de se
+fermer (`rememberManagedMapView`) : Compose garde un moment la vue des derniers écrans quittés, et chacune gardait toutes ses images.
 
 Une carte s'ouvre là où l'on est sans passer par la ville (`MapOpening`, module partagé, testé ; `opensOnUser` sur iOS, `openMap` sur
 Android) : partir de la ville puis plonger sur nous lui faisait dessiner tout le chemin au moment où le téléphone a le plus à faire. Sur
