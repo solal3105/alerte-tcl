@@ -74,7 +74,7 @@ actor ParkingService {
         request.setValue("gzip, deflate", forHTTPHeaderField: "Accept-Encoding")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        let (data, response) = try await NetworkConfiguration.session.data(for: request)
+        let (data, response) = try await NetworkConfiguration.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw ServiceError.invalidResponse }
         guard response.statusCode == 200 else { throw ServiceError.httpError(response.statusCode) }
         do {

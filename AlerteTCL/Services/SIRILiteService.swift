@@ -88,7 +88,7 @@ actor SIRILiteService {
         request.setValue("AlerteTCL/1.0", forHTTPHeaderField: "User-Agent")
         AppLogger.debug("🚀 SIRI: Début requête (timeout: \(NetworkConfiguration.fastTimeout)s)")
         
-        let (data, response) = try await NetworkConfiguration.session.data(for: request)
+        let (data, response) = try await NetworkConfiguration.data(for: request)
         
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ServiceError.invalidResponse

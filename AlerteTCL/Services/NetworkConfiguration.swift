@@ -2,7 +2,7 @@
 //  NetworkConfiguration.swift
 //  AlerteTCL
 //
-//  Configuration réseau partagée avec timeouts courts pour éviter les blocages
+//  Configuration réseau partagée
 //
 
 import Foundation
@@ -14,60 +14,59 @@ enum NetworkConfiguration {
     /// l'extension widget (`ProxyEndpoint`, mis à jour par cloudflare-worker/deploy.sh).
     static let proxyBaseURL = ProxyEndpoint.baseURL
 
-    // MARK: - Timeout values (en secondes)
-    /// Timeout rapide pour véhicules/alertes (données légères, critiques)
+    // MARK: - Combien de temps un serveur peut se taire (en secondes)
+
+    /// Véhicules et alertes.
     /// Note: 12s au lieu de 8s pour absorber le cold start réseau (DNS + TLS handshake)
     static let fastTimeout: TimeInterval = 12
-    
-    /// Timeout standard pour lignes/parkings
-    static let sharedTimeout: TimeInterval = 12
-    
-    /// Timeout long pour arrêts (données lourdes)
-    static let heavyTimeout: TimeInterval = 18
-    
-    // MARK: - Common Configuration
-    
-    /// Configuration de base optimisée partagée par toutes les sessions
-    private static func baseConfig(timeout: TimeInterval) -> URLSessionConfiguration {
-        let config = URLSessionConfiguration.default
 
-        // Timeouts
-        config.timeoutIntervalForRequest = timeout
-        config.timeoutIntervalForResource = timeout + 10
+    /// Lignes, parkings et chantiers.
+    static let sharedTimeout: TimeInterval = 12
+
+    // MARK: - URLSession
+
+    /// Session partagée unique. Une réponse de plus d'un mégaoctet (les chantiers) a une minute pour arriver sur un réseau lent.
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForResource = 60
 
         // Cache: explicitly disabled — nous demandons toujours du temps réel.
         // Allouer un URLCache non utilisé gaspille RAM + disque.
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
-        
+
         // Connexion
-        config.waitsForConnectivity = true
         config.httpMaximumConnectionsPerHost = 4
-        
+
         // Compression automatique (gzip/deflate)
         // Note: iOS gère automatiquement Accept-Encoding et décompression
-        
+
         // Multiplexing HTTP/2 si disponible
         config.httpShouldUsePipelining = true
-        
+
         // Headers par défaut pour toutes les requêtes
         config.httpAdditionalHeaders = [
             "Accept": "application/json",
             "Accept-Encoding": "gzip, deflate",
             "User-Agent": "AlerteTCL/1.0"
         ]
-        
-        return config
-    }
-    
-    // MARK: - URLSession
-    
-    /// Session partagée unique — le timeout par requête est défini via URLRequest.timeoutInterval.
-    /// timeoutIntervalForResource = heavyTimeout + 10 couvre le pire cas (arrêts TCL).
-    static let session: URLSession = {
-        URLSession(configuration: baseConfig(timeout: heavyTimeout))
+
+        return URLSession(configuration: config)
     }()
-    
+
+    /// La réponse à `request`. Un téléphone sans réseau en retrouve souvent dans les secondes qui suivent, au sortir d'un tunnel ou
+    /// d'un ascenseur : la requête repart d'elle-même pendant neuf secondes, avant de dire qu'il n'y en a pas.
+    static func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        for _ in 0..<3 {
+            do {
+                return try await session.data(for: request)
+            } catch let error as URLError where error.code == .notConnectedToInternet {
+                try await Task.sleep(for: .seconds(3))
+            }
+        }
+        return try await session.data(for: request)
+    }
+
     // MARK: - Helper pour créer une URLRequest avec le bon timeout
     
     /// Crée une URLRequest avec le timeout spécifié (IMPORTANT: URLRequest.timeoutInterval override la config session!)

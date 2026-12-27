@@ -60,7 +60,7 @@ actor LineCodeMappingService {
         var request = NetworkConfiguration.request(url: endpoint, timeout: NetworkConfiguration.sharedTimeout)
         request.setValue("AlerteTCL/1.0", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await NetworkConfiguration.session.data(for: request)
+        let (data, response) = try await NetworkConfiguration.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw ServiceError.invalidResponse
         }

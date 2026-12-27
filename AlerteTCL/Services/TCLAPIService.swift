@@ -28,7 +28,7 @@ actor TCLAPIService {
         
         // Pas d'auth côté app — le proxy Cloudflare gère les credentials
         
-        let (data, response) = try await NetworkConfiguration.session.data(for: request)
+        let (data, response) = try await NetworkConfiguration.data(for: request)
         
         guard let httpResponse = response as? HTTPURLResponse else {
             AppLogger.debug("❌ TCLAPIService: Réponse invalide")

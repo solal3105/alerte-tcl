@@ -91,6 +91,8 @@ Le endpoint GeoServer `/bus-lines` retourne **1727 features** mais avec une limi
 Toujours paginer via `startIndex` jusqu'à avoir récupéré `numberMatched` features : `wholeLayer` (module partagé) lit ainsi toutes
 les couches de Grand Lyon (tracés, arrêts, qui approchent des 10 000 demandés d'un coup, stationnement, chantiers).
 Sans pagination, les lignes 15, 52, 89, C5, C7, C12, S4A (et d'autres) sont silencieusement absentes.
+Ces couches ne sont pas compressées (les chantiers pèsent 1,6 Mo) : ne jamais limiter à quelques secondes le temps total d'une
+demande, un réseau lent n'en viendrait pas à bout. `wholeLayer` n'abandonne que si le serveur se tait, ou au bout d'une minute.
 
 ### Tracés et arrêts gardés sur le téléphone
 
