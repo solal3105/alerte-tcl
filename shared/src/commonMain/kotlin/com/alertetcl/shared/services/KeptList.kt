@@ -22,7 +22,7 @@ import kotlinx.datetime.Clock
  * réseau ; elle n'est redemandée que si elle a plus de deux jours, une fois l'application lancée, et la nouvelle sert à partir du
  * lancement suivant. Au bout de deux semaines, on attend la nouvelle : l'ancienne ne sert plus que si le réseau ne répond pas.
  *
- * @param file son nom dans le dossier de cache, à changer quand ses colonnes changent.
+ * @param file son nom dans le dossier de cache, à changer quand ce qu'on y écrit change : un téléphone garderait l'ancien deux jours.
  * @param columns ce qu'on écrit d'un élément, sur une ligne ; [item] le relit.
  * @param embedded celle que l'application apporte, pour le tout premier chargement s'il échoue.
  */

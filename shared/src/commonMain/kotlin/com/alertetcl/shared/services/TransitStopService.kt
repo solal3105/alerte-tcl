@@ -29,7 +29,7 @@ class TransitStopService {
     private val passagesEndpoint = NetworkConfiguration.PROXY_BASE_URL + "/passages"
 
     private val stops = KeptList(
-        file = "arrets.txt",
+        file = "quais.txt",
         columns = { with(it) { listOf("$id", nom, commune, "$latitude", "$longitude", desserte, "$pmr") } },
         item = {
             TransitStop(
