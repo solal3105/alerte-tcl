@@ -19,7 +19,7 @@ enum class IntroStep(val title: String, val body: String, val button: String, va
     ),
     POSITION(
         title = "Où êtes-vous ?",
-        body = "Avec votre position, la carte s'ouvre sur les arrêts autour de vous. Elle n'est jamais partagée ni stockée.",
+        body = "Avec votre position, la carte s'ouvre sur les arrêts autour de vous. Elle n'est ni enregistrée, ni envoyée à Lyon Pocket.",
         button = "Utiliser ma position",
         later = "Plus tard"
     ),
