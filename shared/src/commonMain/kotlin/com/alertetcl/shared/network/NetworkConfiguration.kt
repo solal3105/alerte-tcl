@@ -10,13 +10,13 @@ object NetworkConfiguration {
     /** Timeout rapide (secondes) — alertes / véhicules. */
     const val FAST_TIMEOUT_SECONDS = 12L
 
-    /** Timeout standard — lignes / parkings. */
+    /** Timeout standard. */
     const val SHARED_TIMEOUT_SECONDS = 12L
 
-    /** Timeout long — arrêts (gros volumes). */
+    /** Timeout long, et le plus longtemps qu'un serveur peut se taire au milieu d'une réponse. */
     const val HEAVY_TIMEOUT_SECONDS = 18L
 
-    /** Timeout d'un fichier de plusieurs Mo téléchargé en arrière-plan (modèle de prévision Vélo'v). */
+    /** Timeout d'une réponse de plusieurs Mo : une couche de Grand Lyon (`wholeLayer`), le modèle de prévision Vélo'v. */
     const val DOWNLOAD_TIMEOUT_SECONDS = 60L
 
     const val USER_AGENT = "AlerteTCL/1.0"

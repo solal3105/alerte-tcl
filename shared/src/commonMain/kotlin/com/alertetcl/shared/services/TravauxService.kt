@@ -8,7 +8,6 @@ import com.alertetcl.shared.models.TravauxNatureChantier
 import com.alertetcl.shared.models.TravauxPerturbation
 import com.alertetcl.shared.models.TravauxType
 import com.alertetcl.shared.network.HttpClientProvider
-import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.dto.TravauxFeature
 import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.util.parseDateEpoch
@@ -33,7 +32,7 @@ class TravauxService {
         }
 
         val now = Clock.System.now().epochSeconds
-        val travaux = client.wholeLayer("$baseURL?f=application/json&limit=2000", NetworkConfiguration.SHARED_TIMEOUT_SECONDS) { work: TravauxFeature ->
+        val travaux = client.wholeLayer("$baseURL?f=application/json&limit=2000") { work: TravauxFeature ->
             decode(work).takeIf { it.isActive(now) }
         }
         mutex.withLock { cache = travaux to now }

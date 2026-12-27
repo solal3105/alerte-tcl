@@ -58,7 +58,7 @@ class BusLineService {
     suspend fun fetchBusLines(): List<NetworkLine> = lines.get()
 
     private suspend fun download(): List<NetworkLine> =
-        client.wholeLayer("$baseURL?limit=$PAGE_SIZE&f=json", NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS) { trace: LineTraceFeature ->
+        client.wholeLayer("$baseURL?limit=$PAGE_SIZE&f=json") { trace: LineTraceFeature ->
             trace.properties.ligne?.let { NetworkLine(it, isTram = false, trace.geometry.coordinates) }
         }.joined()
 
@@ -138,7 +138,7 @@ class TransitLineService {
     }
 
     private suspend fun fetchSection(url: String): List<NetworkLine> =
-        client.wholeLayer("$url?limit=30&f=json", NetworkConfiguration.SHARED_TIMEOUT_SECONDS) { trace: LineTraceFeature ->
+        client.wholeLayer("$url?limit=30&f=json") { trace: LineTraceFeature ->
             val (name, family) = trace.properties.run { ligne to familleTransport }
             if (name == null || family == null) null else NetworkLine(name, isTram(family), trace.geometry.coordinates)
         }

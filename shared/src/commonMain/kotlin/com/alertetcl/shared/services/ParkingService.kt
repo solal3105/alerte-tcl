@@ -6,7 +6,6 @@ import com.alertetcl.shared.models.Parking
 import com.alertetcl.shared.models.ParkingState
 import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.network.HttpClientProvider
-import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.dto.ParkingFeature
 import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.util.AppLogger
@@ -70,7 +69,7 @@ class ParkingService internal constructor(private val client: HttpClient) {
 
     private suspend fun fetch(type: ParkingType, area: String = ""): List<Parking> {
         val layer = "$baseURL/${collectionName(type)}/items?f=application/json&sortby=gid$area"
-        return client.wholeLayer(layer, NetworkConfiguration.SHARED_TIMEOUT_SECONDS) { place: ParkingFeature -> decodeParking(place, type) }
+        return client.wholeLayer(layer) { place: ParkingFeature -> decodeParking(place, type) }
     }
 
     private fun decodeParking(feature: ParkingFeature, type: ParkingType): Parking? {

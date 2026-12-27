@@ -50,7 +50,7 @@ class TransitStopService {
     suspend fun fetchStops(): List<MergedStop> = withContext(Dispatchers.Default) { StopMergingEngine.merge(stops.get()) }
 
     private suspend fun download(): List<TransitStop> =
-        client.wholeLayer("$stopsEndpoint?f=application/json&limit=10000", NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS) { f: StopFeature ->
+        client.wholeLayer("$stopsEndpoint?f=application/json&limit=10000") { f: StopFeature ->
             LatLng.fromGeoJSON(f.geometry.coordinates)?.let { place ->
                 TransitStop(
                     id = f.properties.id,
