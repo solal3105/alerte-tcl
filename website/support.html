@@ -58,6 +58,8 @@
   color: var(--ink-soft);
   line-height: 1.7;
 }
+.faq-content a { color: var(--green); font-weight: 500; }
+.faq-content a:hover { text-decoration: underline; }
 .contact-card {
   margin-top: 56px;
   padding: 40px;
@@ -132,7 +134,7 @@
   <details class="faq">
     <summary>Pourquoi certains véhicules n'apparaissent pas ?</summary>
     <div class="faq-content">
-      Les véhicules affichés sont ceux qui transmettent leur position au réseau TCL (SIRI-Lite). Certains véhicules peuvent ne pas être équipés, ou rencontrer un problème temporaire de géolocalisation. L'app affiche uniquement ce que le réseau officiel publie.
+      Les véhicules affichés sont ceux qui transmettent leur position au réseau TCL (SIRI-Lite). Les positions du métro et du funiculaire ne sont pas publiées : vous avez leurs stations, leurs horaires et leurs perturbations, mais vous ne les voyez pas rouler. Certains véhicules peuvent ne pas être équipés, ou rencontrer un problème temporaire de géolocalisation. L'app affiche uniquement ce que le réseau officiel publie.
     </div>
   </details>
 
@@ -142,7 +144,7 @@
       Vérifiez que :
       <ul style="padding-left: 24px; margin-top: 8px;">
         <li>Vous avez bien autorisé les notifications dans Réglages → Lyon Pocket → Notifications.</li>
-        <li>Vous êtes abonné à au moins une ligne (onglet Alertes → + Ajouter une ligne).</li>
+        <li>Vous êtes abonné à au moins une ligne, dans «&nbsp;Mes lignes&nbsp;», depuis l'onglet Transport.</li>
         <li>Votre appareil est connecté à Internet.</li>
       </ul>
     </div>
@@ -151,7 +153,7 @@
   <details class="faq">
     <summary>L'app me demande ma position. Est-ce obligatoire ?</summary>
     <div class="faq-content">
-      Non, totalement optionnel. La position sert uniquement à centrer la carte sur vous et afficher les arrêts proches. Elle n'est jamais transmise à un serveur. Vous pouvez refuser et utiliser l'app normalement.
+      Non, totalement optionnel. La position sert à centrer la carte sur vous et à montrer ce qui est proche. Elle n'est ni enregistrée, ni envoyée à Lyon Pocket. Les services qui fournissent la carte, les arceaux et les chantiers reçoivent seulement la zone à afficher, comme l'explique la <a href="privacy.html">politique de confidentialité</a>. Vous pouvez refuser et utiliser l'app normalement.
     </div>
   </details>
 
