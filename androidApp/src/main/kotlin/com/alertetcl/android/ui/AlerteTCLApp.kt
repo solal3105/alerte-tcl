@@ -1,5 +1,8 @@
 package com.alertetcl.android.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +66,9 @@ private val tabs = listOf(
     TabItem("ville",    "Autour de moi", Icons.Filled.NearMe),
     TabItem("about",    "Info",      Icons.Filled.Info),
 )
+
+/** Un onglet qui en remplace un autre se dessine en même temps que lui, et ce sont souvent deux cartes : Android y passe d'ordinaire 0,7 s. */
+private val TAB_CHANGE = tween<Float>(durationMillis = 200)
 
 /**
  * @param openLine ligne d'une notification touchée : sa page s'ouvre sur la carte Transport, puis [onLineOpened] est appelé.
@@ -159,7 +165,9 @@ private fun Tabs(openLine: String?, onLineOpened: () -> Unit, store: FavoritesSt
         NavHost(
             navController = nav,
             startDestination = "live",
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = { fadeIn(TAB_CHANGE) },
+            exitTransition = { fadeOut(TAB_CHANGE) }
         ) {
             composable("live")    { LiveMapScreen(openLine, onLineOpened) }
             composable("velov")   { VelovScreen() }

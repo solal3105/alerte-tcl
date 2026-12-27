@@ -260,9 +260,10 @@ le relais en a de nouvelles (`LivePolling.resumeDelayMs`, module partagé, test�
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
-navigation retire l'écran quitté, et sa carte se refait au retour, là où on l'avait laissée (`rememberMapCamera`). Quand l'application
-passe en arrière-plan, la carte Transport n'anime plus rien, sur les deux plateformes ; sur Android, tout ce qui se répète (relevés,
-passages, heure) passe par `WhileShown`, qui s'arrête aussi.
+navigation retire l'écran quitté, et sa carte se refait au retour, là où on l'avait laissée (`rememberMapCamera`). Un onglet y remplace
+l'autre en 0,2 s (`TAB_CHANGE`) : la bibliothèque y passe 0,7 s d'ordinaire, et les deux cartes se dessinent l'une sur l'autre pendant ce
+temps. Quand l'application passe en arrière-plan, la carte Transport n'anime plus rien, sur les deux plateformes ; sur Android, tout ce qui
+se répète (relevés, passages, heure) passe par `WhileShown`, qui s'arrête aussi.
 
 Sur Android, une carte où rien ne bouge ne doit rien redessiner : elle s'est longtemps redessinée sans arrêt. Les véhicules ne lui
 sont renvoyés que s'ils ont avancé, ses noms ne se fondent que quand elle bouge (MapLibre les replace à chaque envoi), et le point
