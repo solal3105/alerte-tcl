@@ -7,10 +7,8 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -51,9 +48,7 @@ import androidx.compose.material.icons.filled.Subway
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,11 +65,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.alertetcl.shared.models.PositionFreshness
@@ -147,7 +138,6 @@ import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.Passage
 import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.models.StopLineFocus
-import com.alertetcl.shared.models.DirectionMatching
 import com.alertetcl.shared.models.StopMergingEngine
 import com.alertetcl.shared.models.TransitLine
 import com.alertetcl.shared.models.TransportMode
@@ -190,15 +180,14 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import com.alertetcl.shared.models.MapFilterTexts
-import com.alertetcl.shared.models.LineRegistry
+import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
-import com.alertetcl.shared.models.TransportLine
-import com.alertetcl.android.ui.alerts.LineSheet
+import com.alertetcl.android.ui.lines.LinesCapsule
+import com.alertetcl.android.ui.lines.LinesPage
+import com.alertetcl.android.ui.lines.LinesSheet
 import com.alertetcl.android.ui.cuts.CutPreviewBanner
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.foundation.layout.offset
 
 
 private const val METRO_SRC       = "metro-src"
@@ -219,13 +208,16 @@ private const val VEHICLES_DOT_DIRECTION_LAYER = "vehicles-dot-direction-layer"
 private const val VEHICLE_DOT_DIRECTION_ICON = "vehicle_dot_direction"
 private const val STOPS_LAYER       = "stops-layer"        // CircleLayer mode compact
 private const val STOPS_BADGE_LAYER = "stops-badge-layer"  // SymbolLayer mode badges (zoom serré)
+// Distance (dp) à laquelle un doigt touche une ligne en pointillés.
+private const val CUT_TAP_REACH_DP = 12f
 
 // Précompilé une seule fois — réutilisé dans les LaunchedEffect (parité iOS : aucune allocation par tick)
 private val ICON_KEY_REGEX = Regex("[^A-Za-z0-9]")
 
 /**
- * Ordre des couches, du bas vers le haut : tracés, arrêts, stations Vélo'v, véhicules. Chaque couche
- * s'insère sous la première couche supérieure déjà présente, ou tout en haut s'il n'y en a pas encore.
+ * Ordre des couches, du bas vers le haut : lignes coupées en pointillés, tracés des lignes, arrêts, marques
+ * des arrêts touchés par une coupure, véhicules (le même ordre que sur iOS, `MapMarkerOrder`). Chaque couche s'insère sous la première couche supérieure déjà présente, ou tout en
+ * haut s'il n'y en a pas encore.
  */
 private fun addLayerUnder(style: Style, layer: org.maplibre.android.style.layers.Layer, vararg above: String) {
     val anchor = above.firstOrNull { style.getLayer(it) != null }
@@ -244,7 +236,10 @@ private fun toMapColor(hex: String): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveMapScreen() {
+fun LiveMapScreen(
+    /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification d'une alerte). */
+    openLine: String? = null
+) {
     val androidVm: LiveMapAndroidViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val vm = androidVm.vm
     val context = LocalContext.current
@@ -287,20 +282,26 @@ fun LiveMapScreen() {
     val alerts by alertsVm.alerts.collectAsState()
     val alertsError by alertsVm.errorMessage.collectAsState()
     val networkCuts by alertsVm.networkCuts.collectAsState()
-    // Instant de lecture des coupures (secondes), avancé chaque minute : un tiret du soir devient
-    // coupé à l'heure dite sans attendre une nouvelle lecture.
+    // Instant de lecture des coupures (secondes), avancé chaque minute : une ligne coupée ce soir passe
+    // en pointillés à l'heure dite sans attendre une nouvelle lecture.
     var cutsNow by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); cutsNow = System.currentTimeMillis() / 1000 } }
     // Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     var cutPreview by remember { mutableStateOf<NetworkCut?>(null) }
-    // Fiche de la ligne d'une pastille touchée.
-    var cutLine by remember { mutableStateOf<TransportLine?>(null) }
-    var zoomShowsStops by remember { mutableStateOf(false) }
+    // Feuille « Lignes et horaires » ouverte, et sur quelle page : la capsule, une ligne coupée touchée
+    // sur la carte (sa page) ou une notification.
+    var linesRoot by remember { mutableStateOf<LinesPage?>(null) }
+    LaunchedEffect(openLine) { openLine?.let { linesRoot = LinesPage.Line(it) } }
+    // Coupures dessinées maintenant, par ligne en majuscules : leurs lignes passent en pointillés. Recalculées
+    // chaque minute, elles ne redessinent les tracés que si elles changent.
+    val routeCuts = remember(networkCuts, cutsNow, cutPreview) {
+        val preview = cutPreview
+        val cuts = if (preview != null) listOfNotNull(NetworkCuts.previewCut(preview, cutsNow)) else NetworkCuts.mapCuts(networkCuts, cutsNow)
+        cuts.groupBy { it.line.uppercase() }
+    }
 
     val store = remember { com.alertetcl.android.data.FavoritesStore(context) }
     val favorites by store.favoriteLines.collectAsState(initial = emptySet())
-    val storedSubscriptions by store.lineSubscriptions.collectAsState(initial = emptyMap())
-    val subscriptions = if (DemoShowcase.isAlertsCase) DemoShowcase.subscriptions() else storedSubscriptions
     val scope = rememberCoroutineScope()
     val selectedLines by store.selectedLiveLines.collectAsState(initial = emptySet())
     val availableLines = remember(vehicles) {
@@ -362,6 +363,12 @@ fun LiveMapScreen() {
     // StopMergingEngine.merge est mémoïsé — recalculé uniquement si stops.value change
     val mergedStops = remember(stops.value) { StopMergingEngine.merge(stops.value) }
     LaunchedEffect(mergedStops) { mergedStopsRef.value = mergedStops }
+    // Arrêts prêts pour la recherche de « Lignes et horaires » : un par lieu, avec toutes ses lignes.
+    val searchStops by produceState(emptyList<LinesHub.SearchStop>(), mergedStops) {
+        value = withContext(Dispatchers.Default) {
+            LinesHub.searchableStops(mergedStops.map { LinesHub.SearchStop(it.id, it.nom, it.commune, it.allLines) })
+        }
+    }
 
     // Caches pour la boucle tick 100 ms — zéro allocation Gson par tick
     val vehiclePropsCache = remember { HashMap<String, String>() }
@@ -377,9 +384,6 @@ fun LiveMapScreen() {
     val selectedStop      = remember { mutableStateOf<MergedStop?>(null) }
 
     // Bottom sheet flags
-    // Feuille « Trafic et horaires » : les alertes et les fiches horaires derrière un seul bouton.
-    var showNetworkSheet by remember { mutableStateOf(false) }
-    var networkTab by remember { mutableIntStateOf(0) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showErrorsSheet by remember { mutableStateOf(false) }
     var timetableStart by remember { mutableStateOf<TimetableStart?>(null) }
@@ -398,7 +402,14 @@ fun LiveMapScreen() {
                     vm.focusOnStop(focus)
                     fitCameraOnFocus(mapLibreMap, focus, vehicles)
                 }
-                "horaires", "horaires-ligne", "horaires-arrets" -> { networkTab = 1; showNetworkSheet = true }
+                "alertes", "horaires" -> linesRoot = LinesPage.Hub
+                "alertes-ligne", "alertes-options", "horaires-ligne" -> linesRoot = LinesPage.Line(DemoShowcase.LINE)
+                "horaires-arrets" -> {
+                    linesRoot = LinesPage.Line(DemoShowcase.LINE)
+                    runCatching { TimetableService.shared.fetchIndex() }.getOrNull()?.line(DemoShowcase.LINE)?.directions?.firstOrNull()?.let {
+                        timetableStart = TimetableStart.ForDirection(DemoShowcase.LINE, it)
+                    }
+                }
                 "horaires-arret", "horaires-course" -> {
                     val stop = DemoShowcase.mergedStop()
                     val passage = DemoShowcase.passages(stop.stops[0].id)[0]
@@ -406,7 +417,6 @@ fun LiveMapScreen() {
                     timetableStart = TimetableStart.ForStop(passage.ligne, passage.direction, stop.stops.map { it.id }.toSet(), stop.nom)
                 }
                 "erreur401"              -> showErrorsSheet = true
-                "alertes", "alertes-ligne", "alertes-options" -> { networkTab = 0; showNetworkSheet = true }
                 else                     -> Unit
             }
         }
@@ -483,15 +493,10 @@ fun LiveMapScreen() {
                                 .zoom(12.5)
                                 .build()
                         }
-                        map.addOnCameraIdleListener { zoomShowsStops = map.cameraPosition.zoom >= MapStyle.ZOOM_STOPS }
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)
-                            // Pastille d'une coupure : la fiche de sa ligne.
-                            map.queryRenderedFeatures(pt, CUTS_PIN_LAYER).firstOrNull()?.getStringProperty("line")?.let { line ->
-                                cutLine = LineRegistry.line(line)
-                                return@addOnMapClickListener true
-                            }
+                            // Le marqueur touché est celui du dessus : un véhicule, puis un arrêt, puis une ligne coupée.
                             val vf = map.queryRenderedFeatures(pt, VEHICLES_LAYER)
                             if (vf.isNotEmpty()) {
                                 val id = vf[0].getStringProperty("id")
@@ -505,6 +510,14 @@ fun LiveMapScreen() {
                                 selectedStop.value = mergedStopsRef.value.find { it.id == sid }
                                 return@addOnMapClickListener true
                             }
+                            // Ligne en pointillés (coupée en ce moment), touchée à un doigt près : sa page.
+                            val reach = CUT_TAP_REACH_DP * mv.resources.displayMetrics.density
+                            map.queryRenderedFeatures(RectF(pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach), CUT_ROUTES_LAYER)
+                                .firstOrNull()?.getStringProperty("line")
+                                ?.let { line ->
+                                    linesRoot = LinesPage.Line(line)
+                                    return@addOnMapClickListener true
+                                }
                             false
                         }
                         map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
@@ -568,12 +581,13 @@ fun LiveMapScreen() {
         }
         }
 
-        // ── Bottom-left: Live Indicator ──────────────────────────────────
+        // ── Bottom-left: état des données, puis « Lignes et horaires » ─────
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
-                .padding(bottom = 96.dp, start = 16.dp),
+                // À droite, la place des boutons de la carte.
+                .padding(bottom = 96.dp, start = 16.dp, end = 72.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Messages contextuels : flux vide alors que tout fonctionne, ou données figées.
@@ -606,9 +620,10 @@ fun LiveMapScreen() {
                     }
                 }
             }
+            LinesCapsule(alerts = alerts, file = networkCuts, nowEpoch = cutsNow, onClick = { linesRoot = LinesPage.Hub })
         }
 
-        // ── Bottom-right: 3 FABs (satellite, filters, location) ─────────
+        // ── Bottom-right: filtres et position ─────────────────────────────
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -617,7 +632,6 @@ fun LiveMapScreen() {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            NetworkFab(subscriptions = subscriptions, alerts = alerts, onClick = { networkTab = 0; showNetworkSheet = true })
             MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
             MapCircleFab(
                 icon = Icons.Filled.MyLocation, contentDesc = "Ma position",
@@ -629,7 +643,8 @@ fun LiveMapScreen() {
     // ── Map update effects ──────────────────────────────────────────────
 
     // Line traces — z-order bottom → top: bus → Bus C → tram → métro/funi
-    LaunchedEffect(mapStyle, showBusTraces, showTramTraces, showMetroTraces, transitLines.value, busLines.value, selectedLines, paletteVersion, stopFocus) {
+    // Une ligne coupée en ce moment passe en pointillés là où elle ne roule pas ([routeCuts]), sous les tracés pleins.
+    LaunchedEffect(mapStyle, showBusTraces, showTramTraces, showMetroTraces, transitLines.value, busLines.value, selectedLines, paletteVersion, stopFocus, routeCuts) {
         val style = mapStyle ?: return@LaunchedEffect
         // Filtre actif : seul le tracé de la ligne filtrée reste visible, quels que soient les réglages.
         val focusedLine = stopFocus?.line
@@ -642,6 +657,7 @@ fun LiveMapScreen() {
         val capturedBusTraces   = showBusTraces || focusedLine != null
         val capturedTramTraces  = showTramTraces || focusedLine != null
         val capturedMetroTraces = showMetroTraces || focusedLine != null
+        val capturedCuts = routeCuts
 
         // Sérialisation GeoJSON incluse dans le withContext(Default) — aucun JSON sur Main
         fun addOrUpdate(src: String, layer: String, geojson: String, width: Float) {
@@ -663,8 +679,8 @@ fun LiveMapScreen() {
                     PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
                 )
                 // Tout en bas : sous les arrêts et les véhicules.
-                addLayerUnder(style, casing, CUTS_CASING_LAYER, STOPS_LAYER, VEHICLES_HALO_LAYER)
-                addLayerUnder(style, lineLayer, CUTS_CASING_LAYER, STOPS_LAYER, VEHICLES_HALO_LAYER)
+                addLayerUnder(style, casing, STOPS_LAYER, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER)
+                addLayerUnder(style, lineLayer, STOPS_LAYER, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER)
             } else {
                 style.getSourceAs<GeoJsonSource>(src)?.setGeoJson(geojson)
             }
@@ -672,11 +688,14 @@ fun LiveMapScreen() {
 
         // Construction des GeoJSON en string directe — évite d'allouer des milliers d'objets Point MapLibre
         val allGeoJsons = withContext(Dispatchers.Default) {
+            val none = RoutesGeoJson(EMPTY_FEATURE_COLLECTION, emptyList())
+            fun routes(shown: Boolean, lines: List<Pair<String, List<List<Double>>>>) =
+                if (shown) buildRoutesGeoJson(lines, capturedFilters, capturedCuts) else none
             listOf(
-                if (capturedBusTraces)   buildLinesGeoJson(capturedBus.filter { !it.name.startsWith("C") }, capturedFilters) { toMapColor(LineColors.routeStrokeHex(it)) }   else EMPTY_FEATURE_COLLECTION,
-                if (capturedBusTraces)   buildLinesGeoJson(capturedBus.filter {  it.name.startsWith("C") }, capturedFilters) { toMapColor(LineColors.routeStrokeHex(it)) }   else EMPTY_FEATURE_COLLECTION,
-                if (capturedTramTraces)  buildTransitLinesGeoJson(capturedTransit.filter {  it.familyTransport.contains("tram", ignoreCase = true) }, capturedFilters)  else EMPTY_FEATURE_COLLECTION,
-                if (capturedMetroTraces) buildTransitLinesGeoJson(capturedTransit.filter { !it.familyTransport.contains("tram", ignoreCase = true) }, capturedFilters) else EMPTY_FEATURE_COLLECTION
+                routes(capturedBusTraces, capturedBus.filter { !it.name.startsWith("C") }.map { it.name to it.coordinates }),
+                routes(capturedBusTraces, capturedBus.filter { it.name.startsWith("C") }.map { it.name to it.coordinates }),
+                routes(capturedTramTraces, capturedTransit.filter { it.familyTransport.contains("tram", ignoreCase = true) }.map { it.name to it.coordinates }),
+                routes(capturedMetroTraces, capturedTransit.filter { !it.familyTransport.contains("tram", ignoreCase = true) }.map { it.name to it.coordinates })
             )
         }
 
@@ -684,10 +703,11 @@ fun LiveMapScreen() {
         // toucher un Style invalidé lève IllegalStateException.
         if (!style.isFullyLoaded) return@LaunchedEffect
         glInitMutex.withLock {
-            addOrUpdate(BUS_SRC,   BUS_LAYER,   allGeoJsons[0], MapStyle.routeWidth(TransportMode.BUS).toFloat())
-            addOrUpdate(BUS_C_SRC, BUS_C_LAYER, allGeoJsons[1], MapStyle.routeWidth(TransportMode.BUS_C).toFloat())
-            addOrUpdate(TRAM_SRC,  TRAM_LAYER,  allGeoJsons[2], MapStyle.routeWidth(TransportMode.TRAMWAY).toFloat())
-            addOrUpdate(METRO_SRC, METRO_LAYER, allGeoJsons[3], MapStyle.routeWidth(TransportMode.METRO).toFloat())
+            addOrUpdate(BUS_SRC,   BUS_LAYER,   allGeoJsons[0].solid, MapStyle.routeWidth(TransportMode.BUS).toFloat())
+            addOrUpdate(BUS_C_SRC, BUS_C_LAYER, allGeoJsons[1].solid, MapStyle.routeWidth(TransportMode.BUS_C).toFloat())
+            addOrUpdate(TRAM_SRC,  TRAM_LAYER,  allGeoJsons[2].solid, MapStyle.routeWidth(TransportMode.TRAMWAY).toFloat())
+            addOrUpdate(METRO_SRC, METRO_LAYER, allGeoJsons[3].solid, MapStyle.routeWidth(TransportMode.METRO).toFloat())
+            syncCutRoutes(style, allGeoJsons.flatMap { it.dotted }, below = arrayOf("$BUS_LAYER-casing", STOPS_LAYER, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER))
         }
     }
 
@@ -920,52 +940,31 @@ fun LiveMapScreen() {
         }
     }
 
-    // Coupures du réseau : tracés, pastilles et marques des arrêts, relus à chaque lecture, chaque
-    // minute, à l'aperçu d'une coupure annoncée et quand les arrêts apparaissent au zoom.
-    val surfaceArgb = MaterialTheme.colorScheme.surface.toArgb()
-    val onSurfaceArgb = MaterialTheme.colorScheme.onSurface.toArgb()
-    LaunchedEffect(mapStyle, networkCuts, cutsNow, cutPreview, zoomShowsStops, showBusTraces, selectedLines, transitLines.value, busLines.value, mergedStops) {
+    // Coupures du réseau : marques des arrêts touchés, relues à chaque lecture, chaque minute et quand les
+    // arrêts changent. Aucune pendant l'aperçu d'une coupure annoncée, qui montre un autre moment.
+    LaunchedEffect(mapStyle, networkCuts, cutsNow, cutPreview, mergedStops) {
         val style = mapStyle ?: return@LaunchedEffect
         val file = networkCuts
         val preview = cutPreview
-        val zoom = if (zoomShowsStops) MapStyle.ZOOM_STOPS else 0.0
-        val capturedTransit = transitLines.value
-        val capturedBus = busLines.value
         val capturedStops = mergedStops
         val now = cutsNow
-        val busTraces = showBusTraces
-        val filters = selectedLines
-        val (drawn, marks) = withContext(Dispatchers.Default) {
-            val mapCuts = if (preview != null) listOfNotNull(NetworkCuts.previewCut(preview, now))
-                else NetworkCuts.mapCuts(file, now).filter { NetworkCuts.isShown(it, zoom, busTraces, filters) }
-            val drawn = mapCuts.map { cut ->
-                DrawnCut(cut, cut.traces.ifEmpty {
-                    capturedTransit.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points } +
-                        capturedBus.filter { it.name.equals(cut.line, ignoreCase = true) }.map { it.points }
-                })
-            }
-            val marks = if (preview != null || file == null) emptyList() else capturedStops.mapNotNull { stop ->
+        val marks = withContext(Dispatchers.Default) {
+            if (preview != null || file == null) emptyList() else capturedStops.mapNotNull { stop ->
                 val mark = NetworkCuts.stopMark(NetworkCuts.stopCuts(file, stop.nom, stop.coordinate, stop.allLines, now), stop.allLines)
                 if (mark == NetworkCuts.StopMark.NONE) null else MarkedStop(stop.coordinate, mark)
             }
-            drawn to marks
         }
         if (!style.isFullyLoaded) return@LaunchedEffect
         glInitMutex.withLock {
             if (!style.isFullyLoaded) return@LaunchedEffect
-            syncCutLayers(
-                style, drawn, marks, isDark, surfaceArgb, onSurfaceArgb,
-                below = arrayOf(STOPS_LAYER, CUT_MARKS_LAYER, VEHICLES_HALO_LAYER),
-                marksBelow = arrayOf(VEHICLES_HALO_LAYER)
-            )
+            syncStopMarks(style, marks, below = arrayOf(VEHICLES_HALO_LAYER))
         }
     }
 
     // « Voir sur la carte » d'une coupure annoncée : les feuilles se ferment, la carte cadre le tronçon,
     // sans les véhicules, jusqu'à « Revenir au direct ».
     val showCut: (NetworkCut) -> Unit = { cut ->
-        showNetworkSheet = false
-        cutLine = null
+        linesRoot = null
         selectedStop.value = null
         cutPreview = cut
         fitCamera(mapLibreMap, cut.traces.flatMap { it.points }.map { LatLng(it.latitude, it.longitude) })
@@ -1001,25 +1000,27 @@ fun LiveMapScreen() {
             )
         }
     }
-    cutLine?.let { line ->
-        LineSheet(line = line, viewModel = alertsVm, onShowCut = showCut, onDismiss = { cutLine = null })
+    linesRoot?.let { root ->
+        LinesSheet(
+            root = root,
+            viewModel = alertsVm,
+            stops = searchStops,
+            nowEpoch = cutsNow,
+            onStop = { key ->
+                // L'arrêt trouvé par la recherche : la feuille se ferme, la carte s'en approche et sa fiche s'ouvre.
+                mergedStops.firstOrNull { it.id == key }?.let { stop ->
+                    linesRoot = null
+                    mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
+                    selectedStop.value = stop
+                }
+            },
+            onTimetable = { timetableStart = it },
+            onShowCut = showCut,
+            onDismiss = { linesRoot = null }
+        )
     }
     timetableStart?.let { start ->
         TimetableDialog(start = start, vehicles = vehicles, onDismiss = { timetableStart = null })
-    }
-    if (showNetworkSheet) {
-        ModalBottomSheet(onDismissRequest = { showNetworkSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), contentWindowInsets = { WindowInsets.systemBars }) {
-            Column(Modifier.fillMaxSize()) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    SegmentedButton(selected = networkTab == 0, onClick = { networkTab = 0 }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Trafic") }
-                    SegmentedButton(selected = networkTab == 1, onClick = { networkTab = 1 }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Horaires") }
-                }
-                Box(Modifier.fillMaxSize()) {
-                    if (networkTab == 0) com.alertetcl.android.ui.alerts.AlertsScreen(viewModel = alertsVm, onShowCut = showCut)
-                    else TimetableFlow(start = TimetableStart.Search, vehicles = vehicles, onDismiss = { showNetworkSheet = false })
-                }
-            }
-        }
     }
     if (showFilterSheet) {
         ModalBottomSheet(
@@ -1744,35 +1745,6 @@ private fun fitCamera(map: MapLibreMap?, points: List<LatLng>) {
 // ── Traffic Banner / Live Indicator / Filter Sheet ──────────────────────
 
 
-/**
- * Bouton « Trafic et horaires » en bas à droite : une horloge au repos ; plein, avec le nombre de
- * lignes touchées, dès qu'il y a des perturbations sur les lignes suivies.
- */
-@Composable
-private fun NetworkFab(
-    subscriptions: Map<String, com.alertetcl.shared.models.LineSubscription>,
-    alerts: List<com.alertetcl.shared.models.TCLAlert>,
-    onClick: () -> Unit
-) {
-    val state = remember(subscriptions, alerts) {
-        com.alertetcl.shared.models.TrafficBanner.compute(subscriptions, alerts, System.currentTimeMillis() / 1000L)
-    }
-    val icon = when (state.tone) {
-        com.alertetcl.shared.models.TrafficBanner.Tone.NORMAL -> Icons.Filled.Schedule
-        com.alertetcl.shared.models.TrafficBanner.Tone.WARNING -> Icons.Filled.Warning
-        com.alertetcl.shared.models.TrafficBanner.Tone.MAJOR -> Icons.Filled.Report
-    }
-    Box {
-        MapCircleFab(icon = icon, contentDesc = "Trafic et horaires", active = state.count > 0, onClick = onClick)
-        if (state.count > 0) {
-            Surface(shape = RoundedCornerShape(50), color = Tokens.accent, border = androidx.compose.foundation.BorderStroke(1.5.dp, Color.White), modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)) {
-                Text("${state.count}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
-            }
-        }
-    }
-}
-
 /** Capsule d'information sobre en bas à gauche de la carte. */
 @Composable
 private fun StatusCapsule(text: String) {
@@ -2028,62 +2000,60 @@ private fun vehicleArrowKey(line: String) = "va${LinePalette.version.value}_${li
 
 private const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
-/**
- * Construit un GeoJSON FeatureCollection pour des tracés [BusLine] sans allouer d'objets Point.
- * Évite l'OOM sur les grands datasets (1700+ segments bus).
- */
-private fun buildLinesGeoJson(
-    lines: List<BusLine>,
-    filters: Set<String>,
-    colorFn: (String) -> String
-): String = buildString {
-    append("{\"type\":\"FeatureCollection\",\"features\":[")
-    var first = true
-    for (line in lines) {
-        if (filters.isNotEmpty() && line.name !in filters) continue
-        val coords = line.coordinates
-        if (coords.size < 2) continue
-        if (!first) append(',')
-        first = false
-        val color = colorFn(line.name)
-        append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
-        var firstCoord = true
-        for (c in coords) {
-            if (c.size < 2) continue
-            if (!firstCoord) append(',')
-            firstCoord = false
-            append('[').append(c[0]).append(',').append(c[1]).append(']')
-        }
-        append("]},\"properties\":{\"color\":\"$color\"}}")
-    }
-    append("]}")    
-}
+/** GeoJSON des tracés d'un mode : [solid] pour sa couche, [dotted] les morceaux en pointillés (`syncCutRoutes`). */
+private class RoutesGeoJson(val solid: String, val dotted: List<String>)
 
-/** Construit un GeoJSON FeatureCollection pour des tracés [TransitLine] sans allouer d'objets Point. */
-private fun buildTransitLinesGeoJson(
-    lines: List<TransitLine>,
-    filters: Set<String>
-): String = buildString {
-    append("{\"type\":\"FeatureCollection\",\"features\":[")
+/**
+ * GeoJSON des tracés [routes] (ligne, suite de [lon, lat]) sans allouer d'objets Point, les lignes absentes
+ * des [filters] non vides écartées. Les tracés d'une ligne coupée en ce moment ([cuts], par ligne en
+ * majuscules) sont découpés par `NetworkCuts.linePieces` : leurs morceaux pleins restent avec les autres
+ * tracés, leurs morceaux en pointillés partent à part, avec leur ligne, leur couleur et leur épaisseur.
+ */
+private fun buildRoutesGeoJson(
+    routes: List<Pair<String, List<List<Double>>>>,
+    filters: Set<String>,
+    cuts: Map<String, List<NetworkCuts.MapCut>>
+): RoutesGeoJson {
+    val solid = StringBuilder("{\"type\":\"FeatureCollection\",\"features\":[")
+    val dotted = mutableListOf<String>()
     var first = true
-    for (line in lines) {
-        if (filters.isNotEmpty() && line.name !in filters) continue
-        val coords = line.coordinates
-        if (coords.size < 2) continue
-        if (!first) append(',')
-        first = false
-        val color = toMapColor(line.strokeColorHex)
+    fun StringBuilder.lineFeature(count: Int, lon: (Int) -> Double, lat: (Int) -> Double, properties: String) {
         append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
-        var firstCoord = true
-        for (c in coords) {
-            if (c.size < 2) continue
-            if (!firstCoord) append(',')
-            firstCoord = false
-            append('[').append(c[0]).append(',').append(c[1]).append(']')
+        for (i in 0 until count) {
+            if (i > 0) append(',')
+            append('[').append(lon(i)).append(',').append(lat(i)).append(']')
         }
-        append("]},\"properties\":{\"color\":\"$color\"}}")
+        append("]},\"properties\":{").append(properties).append("}}")
     }
-    append("]}")    
+    fun addSolid(count: Int, lon: (Int) -> Double, lat: (Int) -> Double, color: String) {
+        if (!first) solid.append(',')
+        first = false
+        solid.lineFeature(count, lon, lat, "\"color\":\"$color\"")
+    }
+    val cutRoutes = mutableListOf<Pair<String, List<List<Double>>>>()
+    for ((name, coordinates) in routes) {
+        if (filters.isNotEmpty() && name !in filters) continue
+        val coords = coordinates.filter { it.size >= 2 }
+        if (coords.size < 2) continue
+        if (cuts.containsKey(name.uppercase())) { cutRoutes += name to coords; continue }
+        addSolid(coords.size, { coords[it][0] }, { coords[it][1] }, toMapColor(LineColors.routeStrokeHex(name)))
+    }
+    // Les tracés d'une ligne coupée se découpent ensemble : là où l'aller et le retour se superposent, un seul
+    // garde ses pointillés.
+    for ((key, lineRoutes) in cutRoutes.groupBy { it.first.uppercase() }) {
+        val name = lineRoutes.first().first
+        val color = toMapColor(LineColors.routeStrokeHex(name))
+        val properties = "\"line\":\"${name.jsonEscape()}\",\"color\":\"$color\",\"width\":${MapStyle.routeWidth(name)}"
+        val points = lineRoutes.map { (_, coords) -> coords.mapNotNull { com.alertetcl.shared.geo.LatLng.fromGeoJSON(it) } }
+        for (piece in NetworkCuts.linePieces(points, cuts.getValue(key)).flatten()) {
+            val p = piece.points
+            if (p.size < 2) continue
+            if (piece.cut) dotted += StringBuilder().apply { lineFeature(p.size, { p[it].longitude }, { p[it].latitude }, properties) }.toString()
+            else addSolid(p.size, { p[it].longitude }, { p[it].latitude }, color)
+        }
+    }
+    solid.append("]}")
+    return RoutesGeoJson(solid.toString(), dotted)
 }
 
 /** Échappe les caractères JSON spéciaux dans une string. */

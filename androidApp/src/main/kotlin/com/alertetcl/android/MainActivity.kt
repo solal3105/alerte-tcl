@@ -22,10 +22,11 @@ class MainActivity : ComponentActivity() {
             com.alertetcl.shared.util.DemoShowcase.current = intent?.getStringExtra("demo")
         }
         val initialRoute = intent?.getStringExtra(EXTRA_INITIAL_ROUTE)
+        val openLine = intent?.getStringExtra(EXTRA_LINE)
         setContent {
             AlerteTCLTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AlerteTCLApp(initialRoute = initialRoute)
+                    AlerteTCLApp(initialRoute = initialRoute, openLine = openLine)
                 }
             }
         }
@@ -53,5 +54,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_INITIAL_ROUTE = "initial_route"
         const val EXTRA_PARKING_ID = "parking_id"
+        /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification d'une alerte). */
+        const val EXTRA_LINE = "line"
     }
 }

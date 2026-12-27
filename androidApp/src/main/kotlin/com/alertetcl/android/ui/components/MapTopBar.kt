@@ -14,10 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.alertetcl.android.ui.theme.Tokens
 
 /**
- * Haut d'une carte de l'onglet « Autour de moi » : la capsule de retour, puis ce que la carte y ajoute
- * (la barre de filtres des Vélo'v), posés sur un dégradé qui part de [Tokens.mapChrome] sous la barre
- * d'état et s'efface vers le bas. Le même pour toutes les cartes de l'onglet. Le dégradé ne capte aucun
- * geste : la carte se manipule au travers.
+ * Haut d'une carte de l'onglet « Autour de moi » (la capsule de retour) ou de l'onglet Vélo'v (« Où
+ * allez-vous ? » et les filtres), posé sur un dégradé qui part de [Tokens.mapChrome] sous la barre d'état
+ * et s'efface vers le bas. Le dégradé ne capte aucun geste : la carte se manipule au travers.
  */
 @Composable
 fun MapTopBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {

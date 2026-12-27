@@ -2,9 +2,22 @@ import SwiftUI
 import MapKit
 import Shared
 
-extension VelovStation: Identifiable {}
+extension VelovStation: Identifiable {
+    var clCoordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lng) }
+}
 extension VelovFilter: Identifiable {
     public var id: String { name }
+}
+extension LatLng {
+    var clCoordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
+
+/// Ouvre Plans sur l'itinéraire à pied jusqu'à une station.
+@MainActor
+func openWalkingDirections(to station: VelovStation) {
+    let item = MKMapItem(placemark: MKPlacemark(coordinate: station.clCoordinate))
+    item.name = "Vélo'v \(station.displayName)"
+    item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
 }
 
 /// Pictogramme d'un filtre : un cycliste pour tous les vélos, un vélo pour les classiques, un éclair
@@ -15,38 +28,38 @@ func velovFilterSymbol(_ filter: VelovFilter) -> String {
     return filter == .mechanical ? "bicycle" : "figure.outdoor.cycle"
 }
 
-/// Barre posée en haut de la carte Vélo'v : elle choisit ce que chaque station affiche, tous ses vélos,
-/// ses vélos classiques, ses vélos électriques ou ses places libres.
-struct VelovFilterBar: View {
+/// Les filtres de la carte Vélo'v, en capsules sous la recherche : ce que chaque station compte, tous ses
+/// vélos, ses vélos classiques, ses vélos électriques ou ses places libres.
+struct VelovFilterChips: View {
     let selected: VelovFilter
     let onSelect: (VelovFilter) -> Void
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(VelovFilter.companion.ordered) { filter in
-                let active = filter == selected
-                Button {
-                    onSelect(filter)
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: velovFilterSymbol(filter))
-                            .font(.system(size: 16, weight: .medium))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(VelovFilter.companion.ordered) { filter in
+                    let active = filter == selected
+                    Button {
+                        onSelect(filter)
+                    } label: {
                         Text(filter.title)
-                            .font(.caption2.weight(active ? .semibold : .regular))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(active ? Color.white : Color.primary)
+                            .padding(.horizontal, 15)
+                            .frame(height: 36)
+                            .background(active ? Color.appAccent : Color.clear, in: Capsule())
+                            .contentShape(Capsule())
                     }
-                    .foregroundStyle(active ? Color.white : Color.primary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(active ? Color.appAccent : Color.clear, in: RoundedRectangle(cornerRadius: 20))
+                    .buttonStyle(.plain)
+                    .glassSurface(Capsule())
+                    .accessibilityLabel(filter.caption)
+                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(filter.caption)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 2)
         }
-        .padding(4)
-        .glassSurface(RoundedRectangle(cornerRadius: 24))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
@@ -79,7 +92,7 @@ struct VelovMapMarker: Identifiable {
     }
 }
 
-/// Marqueur d'une station sur la carte des parkings : un point à la couleur de disponibilité de loin,
+/// Marqueur d'une station sur la carte Vélo'v : un point à la couleur de disponibilité de loin,
 /// le carré avec le texte du marqueur au zoom des arrêts. Comparable : quand le curseur d'heure
 /// glisse, seuls les marqueurs dont le texte ou la couleur change sont redessinés.
 struct VelovMarker: View, Equatable {
@@ -104,8 +117,9 @@ struct VelovMarker: View, Equatable {
     }
 }
 
-/// Fiche d'une station Vélo'v : son état réel, ce qui y est prévu dans les 24 heures, l'itinéraire à
-/// pied. Une voisine « plus sûre » s'ouvre à la suite, avec le retour du système.
+/// Fiche complète d'une station Vélo'v, ouverte par « Détails » sur la fiche compacte : son état réel, ce
+/// qui y est prévu dans les 24 heures, l'itinéraire à pied. Une voisine « plus sûre » s'ouvre à la suite,
+/// avec le retour du système.
 struct VelovStationSheet: View {
     let station: VelovStation
     @ObservedObject var viewModel: ParkingViewModel
@@ -141,15 +155,15 @@ private struct VelovStationPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                Text(station.displayName)
-                    .font(.title2.bold())
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VelovStationTitle(station: station)
                     .padding(.horizontal, 4)
                 VelovNowTile(station: station)
                 if forecast != nil || (isForecastPending && viewModel.velovForecastAvailable) {
                     VelovForecastSection(forecast: forecast, viewModel: viewModel, step: step, close: close)
                 }
-                Button(action: openWalkingDirections) {
+                Button {
+                    openWalkingDirections(to: station)
+                } label: {
                     Label("Itinéraire à pied", systemImage: "figure.walk")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
@@ -181,35 +195,56 @@ private struct VelovStationPage: View {
             isForecastPending = false
         }
     }
+}
 
-    private func openWalkingDirections() {
-        let coordinate = CLLocationCoordinate2D(latitude: station.lat, longitude: station.lng)
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
-        item.name = "Vélo'v \(station.displayName)"
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+/// Le nom d'une station et, dessous, la marche depuis la position et sa taille (« 3 min à pied · 24 bornes »).
+private struct VelovStationTitle: View {
+    let station: VelovStation
+    @ObservedObject private var locationService = LocationService.shared
+
+    var body: some View {
+        let here = locationService.currentLocation.map { LatLng(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        let subtitle = VelovStationCard.shared.subtitle(station: station, from: here)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(station.displayName)
+                .font(.title2.bold())
+                .lineLimit(2)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// L'état réel de la station, en tête de fiche : vélos classiques, vélos électriques et places libres
-/// côte à côte, chacun en nombre et en mot sous le pictogramme de son filtre, ou « Station fermée ».
-private struct VelovNowTile: View {
+/// L'état réel de la station, sur la fiche compacte comme sur la fiche complète : vélos classiques, vélos
+/// électriques et places libres côte à côte, chacun en pictogramme et nombre avec son mot dessous, ou
+/// « Station fermée ». Un aplat, jamais du verre : la fiche compacte en est déjà.
+struct VelovNowTile: View {
     let station: VelovStation
 
     var body: some View {
         Group {
             if station.open {
-                HStack(spacing: 8) {
-                    ForEach(VelovFilter.companion.detailed) { filter in
+                HStack(spacing: 0) {
+                    ForEach(Array(VelovFilter.companion.detailed.enumerated()), id: \.element.id) { rank, filter in
+                        if rank > 0 {
+                            Divider().frame(height: 36)
+                        }
                         let count = station.shownCount(filter: filter)
-                        VStack(spacing: 2) {
-                            Image(systemName: velovFilterSymbol(filter))
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Text(verbatim: "\(count)")
-                                .font(.title2.bold())
-                                .monospacedDigit()
+                        VStack(spacing: 0) {
+                            HStack(spacing: 6) {
+                                Image(systemName: velovFilterSymbol(filter))
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text(verbatim: "\(count)")
+                                    .font(.title.bold())
+                                    .monospacedDigit()
+                            }
                             Text(VelovTexts.shared.unit(filter: filter, count: count))
-                                .font(.footnote)
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
@@ -225,7 +260,125 @@ private struct VelovNowTile: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .velovForecastCard()
+        .padding(.vertical, 12)
+        .padding(.horizontal, 6)
+        .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// La fiche compacte d'une station, posée en bas de la carte au toucher, la carte restant visible
+/// au-dessus (`VelovStationCard`, module partagé) : le nom, l'état du moment (ou, quand la barre d'heure
+/// est ailleurs, ce qui y est prévu à cette heure-là), les 24 heures en bande colorée et la période à
+/// risque, puis « À pied » et « Partir d'ici ». Glissée vers le haut ou « Détails », elle ouvre la fiche
+/// complète ; vers le bas, elle se ferme.
+struct VelovStationCardView: View {
+    let station: VelovStation
+    @ObservedObject var viewModel: ParkingViewModel
+    let onClose: () -> Void
+    let onDetails: () -> Void
+    let onStart: () -> Void
+    @State private var forecast: VelovForecastSheet?
+
+    var body: some View {
+        let current = viewModel.velovStation(id: station.id) ?? station
+        let filter = viewModel.velovFilter
+        let step = viewModel.velovForecastStep
+        let panel = forecast?.panel(filter: filter)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VelovStationTitle(station: current)
+                VelovCloseButton(label: VelovStationCard.shared.CLOSE, action: onClose)
+            }
+            if step > 0, let readout = forecast?.readout(filter: filter, step: step) {
+                VelovForecastReading(readout: readout)
+                    .padding(14)
+                    .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            } else {
+                VelovNowTile(station: current)
+            }
+            if let panel {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(VelovStationCard.shared.NEXT_HOURS)
+                            .font(.headline)
+                        Spacer(minLength: 8)
+                        Button(VelovStationCard.shared.DETAILS, action: onDetails)
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    VelovForecastSliderFace(position: nil, trackLevels: panel.trackLevels, ticks: panel.ticks)
+                    if let risk = panel.risk {
+                        VelovForecastRiskLine(text: risk)
+                            .padding(.top, 2)
+                    }
+                }
+            }
+            HStack(spacing: 12) {
+                Button {
+                    openWalkingDirections(to: current)
+                } label: {
+                    Label(VelovStationCard.shared.WALK, systemImage: "figure.walk")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                Button(action: onStart) {
+                    Label(VelovStationCard.shared.START_HERE, systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .font(.headline)
+            .controlSize(.large)
+            .tint(Color.appAccent)
+        }
+        .velovBottomCard()
+        .gesture(DragGesture(minimumDistance: 20).onEnded { drag in
+            if drag.translation.height > 60 { onClose() }
+            if drag.translation.height < -60, panel != nil { onDetails() }
+        })
+        // Nouvelle station ou nouveau relevé : la prévision se recalcule, l'ancienne reste en place d'ici là.
+        .task(id: "\(station.id)-\(viewModel.velovOriginEpochMs)") {
+            guard viewModel.velovForecastAvailable else {
+                forecast = nil
+                return
+            }
+            let sheet = await viewModel.velovForecastSheet(for: current)
+            guard !Task.isCancelled else { return }
+            forecast = sheet
+        }
+    }
+}
+
+/// La croix ronde qui ferme une fiche posée sur la carte.
+struct VelovCloseButton: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+                .background(Color.appNeutralFill, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+extension View {
+    /// Une fiche posée en bas de la carte Vélo'v (station, trajet) : du verre, une poignée en haut.
+    func velovBottomCard() -> some View {
+        padding(.horizontal, 18)
+            .padding(.top, 22)
+            .padding(.bottom, 18)
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(Color.appNeutralBorder)
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 8)
+            }
+            .glassSurface(RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 }
 

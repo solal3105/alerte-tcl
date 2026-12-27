@@ -1,10 +1,11 @@
 import SwiftUI
 import Shared
 
-// MARK: - Coupures du réseau : briques des fiches et de la feuille Trafic
+// MARK: - Coupures du réseau : briques de la page d'une ligne
 //
 // Tout ce qui est écrit ou décidé ici vient de `NetworkCuts` (module partagé) : ces vues ne font que
-// dessiner. Règles dans DESIGN.md (« Coupures du réseau »). La carte est dans `NetworkCutsMapLayer`.
+// dessiner. Règles dans DESIGN.md (« Coupures du réseau »). Sur la carte, la ligne coupée passe en
+// pointillés (`LiveMapRepresentable`).
 
 /// « Voir sur la carte » d'une coupure annoncée : la carte Transport la montre comme elle sera.
 /// Absent (nil) hors de la carte Transport, et le bouton n'apparaît pas.
@@ -50,7 +51,8 @@ struct CutNoticeRow: View {
 
 // MARK: - Fiche de ligne
 
-/// Bloc en haut de la fiche d'une ligne : ce qui ne circule pas, quand, et où sur un petit schéma.
+/// Bloc d'une coupure dans la page d'une ligne : son état, ce qui ne circule pas et jusqu'à quand, où
+/// sur un petit schéma, et le message de TCL.
 struct CutLineBlockView: View {
     let block: NetworkCuts.LineBlock
     /// « Voir sur la carte » : seulement pour une coupure à venir (celle en cours est déjà sur la carte).
@@ -59,31 +61,38 @@ struct CutLineBlockView: View {
     private var isNow: Bool { block.phase == .now }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: isNow ? "minus.circle.fill" : "calendar.badge.clock")
-                    .font(.title3)
-                    .foregroundStyle(isNow ? Color.appError : Color.secondary)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(block.headline)
-                        .font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let detail = block.detail {
-                        Text(detail)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let note = block.note {
-                        Label(note, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(Color.appWarning)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            LineStatusTitle(sign: block.sign, title: block.status ?? "Coupure annoncée")
+            Text(block.headline)
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail = block.detail {
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let note = block.note {
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(Color.appWarning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !block.diagram.isEmpty {
                 CutDiagram(stops: block.diagram, line: block.cut.ligne, isNow: isNow)
+                    .padding(.top, 8)
+            }
+            if !block.cut.message.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Message de TCL")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ExpandableMessage(text: block.cut.message)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.top, 6)
             }
             if let onShowOnMap {
                 Button(action: onShowOnMap) {
@@ -94,16 +103,17 @@ struct CutLineBlockView: View {
                 .buttonBorderShape(.capsule)
                 .tint(Color.appAccent)
                 .frame(maxWidth: .infinity)
+                .padding(.top, 6)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
 /// Schéma de la ligne : arrêts desservis en anneaux à la couleur de la ligne, tronçon coupé en
-/// pointillé gris et arrêts barrés quand c'est maintenant, en tirets à sa couleur quand c'est à venir.
+/// pointillés à sa couleur comme sur la carte, et arrêts barrés quand c'est maintenant.
 private struct CutDiagram: View {
     let stops: [NetworkCuts.DiagramStop]
     let line: String
@@ -150,17 +160,15 @@ private struct CutDiagram: View {
     private func segment(from a: CGFloat, to b: CGFloat, stop: NetworkCuts.DiagramStop, lineColor: Color) -> some View {
         let gap: CGFloat = stop.gapAfter ? 18 : 0
         let mid = (a + b) / 2
-        let style: StrokeStyle = !stop.cutAfter
-            ? StrokeStyle(lineWidth: 4, lineCap: .round)
-            : isNow
-                ? StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.1, 7])
-                : StrokeStyle(lineWidth: 4, lineCap: .butt, dash: [7, 5])
-        let color = stop.cutAfter && isNow ? Color.appCutTrace : lineColor
+        let width: CGFloat = 4
+        let style = stop.cutAfter
+            ? StrokeStyle(lineWidth: width, lineCap: .round, dash: MapStyle.shared.CUT_DOT_PATTERN.map { CGFloat($0.doubleValue) * width })
+            : StrokeStyle(lineWidth: width, lineCap: .round)
         Path { p in
             p.move(to: CGPoint(x: a, y: Self.rowY)); p.addLine(to: CGPoint(x: mid - gap / 2, y: Self.rowY))
             p.move(to: CGPoint(x: mid + gap / 2, y: Self.rowY)); p.addLine(to: CGPoint(x: b, y: Self.rowY))
         }
-        .stroke(color, style: style)
+        .stroke(lineColor, style: style)
         if stop.gapAfter {
             Text("…")
                 .font(.caption)
@@ -175,110 +183,55 @@ private struct CutDiagram: View {
             Image(systemName: "xmark.circle")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .background(Circle().fill(Color(.secondarySystemBackground)))
+                .background(Circle().fill(Color(.secondarySystemGroupedBackground)))
         } else {
             let size: CGFloat = stop.bound ? 18 : 13
             Circle()
-                .fill(Color(.secondarySystemBackground))
+                .fill(Color(.secondarySystemGroupedBackground))
                 .overlay(Circle().strokeBorder(lineColor, lineWidth: 3))
                 .frame(width: size, height: size)
         }
     }
 }
 
-// MARK: - Feuille Trafic
+// MARK: - Signe et sélection
 
-/// « Coupures annoncées » : ce que TCL a publié pour plus tard, par jours. Touchez une ligne pour sa fiche.
-struct UpcomingCutsSection: View {
-    let groups: [NetworkCuts.UpcomingGroup]
-    let onSelect: (NetworkCut) -> Void
+/// Signe d'une coupure : rond rouge barré (ne circule pas), rond orange « ! » (perturbé sans qu'on sache
+/// où ni quand), rond orange à l'horloge (coupé plus tard dans la journée), cerclé pour se détacher.
+struct CutSignDot: View {
+    let sign: NetworkCuts.Sign
+    let diameter: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Coupures annoncées")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                Text("Ce que TCL a déjà publié pour les prochains jours. Ce qui est coupé en ce moment est sur la carte.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(groups, id: \.title) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(group.title.uppercased())
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    VStack(spacing: 0) {
-                        ForEach(Array(group.rows.enumerated()), id: \.offset) { index, row in
-                            rowView(row)
-                            if index < group.rows.count - 1 {
-                                Divider().padding(.leading, 16)
-                            }
-                        }
-                    }
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-            }
-        }
-        .padding(.horizontal, 16)
+        Circle()
+            .fill(sign == .stopped ? Color.appError : Color.appWarning)
+            .overlay { glyph.fill(.white) }
+            .frame(width: diameter, height: diameter)
+            .padding(CGFloat(MapStyle.shared.CUT_SIGN_RING))
+            .background(Color.appCutSignRing, in: Circle())
     }
 
-    private func rowView(_ row: NetworkCuts.UpcomingRow) -> some View {
-        Button { onSelect(row.cut) } label: {
-            HStack(spacing: 12) {
-                LineBadge(line: row.cut.ligne, size: 14)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                    Text(row.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+    /// Le dessin blanc du signe, dans un carré de côté [diameter].
+    private var glyph: Path {
+        let d = diameter
+        if sign == .stopped {
+            return Path(roundedRect: CGRect(x: d * 0.275, y: d * 0.44, width: d * 0.45, height: d * 0.125), cornerRadius: d * 0.06)
         }
-        .buttonStyle(.plain)
+        if sign == .later {
+            var hands = Path()
+            hands.move(to: CGPoint(x: d * 0.5, y: d * 0.3))
+            hands.addLine(to: CGPoint(x: d * 0.5, y: d * 0.52))
+            hands.addLine(to: CGPoint(x: d * 0.66, y: d * 0.61))
+            return hands.strokedPath(StrokeStyle(lineWidth: d * 0.13, lineCap: .round, lineJoin: .round))
+        }
+        var bang = Path(roundedRect: CGRect(x: d * 0.445, y: d * 0.2, width: d * 0.11, height: d * 0.34), cornerRadius: d * 0.055)
+        bang.addEllipse(in: CGRect(x: d * 0.44, y: d * 0.63, width: d * 0.12, height: d * 0.12))
+        return bang
     }
 }
 
-// MARK: - Pastille de la carte
-
-/// Pastille d'une coupure sur la carte : badge de la ligne et sens interdit (coupé) ou horloge (plus
-/// tard aujourd'hui), avec la fin ou le début écrit dessous. Rendue en image par `NetworkCutsMapLayer`.
-struct CutPastille: View {
+/// Ligne coupée touchée sur la carte : la page de cette ligne, présentée dans une feuille.
+struct CutLineSelection: Identifiable {
     let line: String
-    let soon: Bool
-    let label: String
-
-    var body: some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 4) {
-                LineBadge(line: line, size: 12)
-                Image(systemName: soon ? "clock.fill" : "minus.circle.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white, soon ? Color.appWarning : Color.appError)
-            }
-            .padding(4)
-            .background(Color(.systemBackground), in: Capsule())
-            .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-            Text(label)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Color(.systemBackground), in: Capsule())
-                .shadow(color: .black.opacity(0.14), radius: 2, y: 1)
-        }
-        .padding(5)
-    }
+    var id: String { line }
 }
