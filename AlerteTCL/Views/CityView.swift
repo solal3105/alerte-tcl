@@ -97,8 +97,8 @@ private struct CityChooserView: View {
     }
 }
 
-/// La ville en fond : une image prise une fois autour de notre position si elle est connue, sinon de la place Bellecour. Une vraie
-/// carte garderait sa mémoire tant que l'application est ouverte.
+/// La ville en fond, autour de notre position si elle est connue : une image, qui se refait quand on revient ici d'un autre quartier.
+/// Une vraie carte garderait sa mémoire tant que l'application est ouverte.
 private struct MapBackdrop: View {
     /// Ce qu'on demande au système : une autre image n'est prise que si cela change, jamais parce qu'on marche.
     private struct Shot: Equatable {
@@ -111,7 +111,7 @@ private struct MapBackdrop: View {
     @ObservedObject private var locationService = LocationService.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
-    @State private var taken: (shot: Shot, picture: UIImage)?
+    @State private var taken: (shot: Shot, center: LatLng, picture: UIImage)?
 
     var body: some View {
         ZStack {
@@ -139,16 +139,18 @@ private struct MapBackdrop: View {
     }
 
     private func take(_ shot: Shot) async {
-        guard taken?.shot != shot else { return }
+        let here = locationService.currentLocation?.coordinate.latLng
+        if let taken, taken.shot == shot, MapOpening.companion.stillShows(center: taken.center, here: here) { return }
+        let center = MapOpening.companion.pictureCenter(here: here)
         let width = 1500.0
         let region = MKCoordinateRegion(
-            center: locationService.currentLocation?.coordinate ?? CitySnapshot.lyonCenter,
+            center: center.clCoordinate,
             latitudinalMeters: width * shot.size.height / max(shot.size.width, 1), longitudinalMeters: width
         )
         guard let snapshot = await CitySnapshot.take(
             region: region, size: shot.size, scale: displayScale, dark: shot.isDark, showsBuildings: true
         ) else { return }
-        withAnimation(.easeOut(duration: 0.3)) { taken = (shot, snapshot.image) }
+        withAnimation(.easeOut(duration: 0.3)) { taken = (shot, center, snapshot.image) }
     }
 }
 

@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -48,6 +51,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import kotlin.coroutines.resume
 import kotlin.math.abs
 
 // ── Styles de fond de carte ─────────────────────────────────────────────────
@@ -204,21 +208,28 @@ private val cameraSaver = listSaver<MutableState<CameraPosition?>, Any?>(
     restore = { (launch, camera) -> if (launch == Process.getStartElapsedRealtime()) mutableStateOf(camera as? CameraPosition) else null }
 )
 
-/**
- * Prépare une carte avant son premier dessin : sans logo, crédit (il est dans l'onglet Info) ni boussole, et posée où on l'avait laissée
- * ([camera]), sinon là où l'on est, sinon sur la ville.
- */
-internal fun openMap(context: Context, map: MapLibreMap, camera: MutableState<CameraPosition?>, cityZoom: Double) {
-    map.uiSettings.run {
-        isLogoEnabled = false
-        isAttributionEnabled = false
-        isCompassEnabled = false
-    }
+/** Une carte sans logo, crédit (il est dans l'onglet Info) ni boussole. */
+private fun hideMarks(map: MapLibreMap) = map.uiSettings.run {
+    isLogoEnabled = false
+    isAttributionEnabled = false
+    isCompassEnabled = false
+}
+
+/** Prépare une carte dont on ne prendra que l'image, autour de [center] : aucun geste, et la position n'est pas demandée. */
+internal fun openStill(map: MapLibreMap, center: GeoLatLng) {
+    hideMarks(map)
+    map.uiSettings.setAllGesturesEnabled(false)
+    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(center.latitude, center.longitude), 14.0))
+}
+
+/** Prépare une carte avant son premier dessin, posée où on l'avait laissée ([camera]), sinon là où l'on est, sinon sur la ville. */
+internal fun openMap(context: Context, map: MapLibreMap, camera: MutableState<CameraPosition?>, scope: CoroutineScope, cityZoom: Double) {
+    hideMarks(map)
     val left = camera.value
     if (left != null) map.cameraPosition = left
     else {
         map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(MapOpening.CITY.latitude, MapOpening.CITY.longitude), cityZoom))
-        openOnUser(context, map)
+        openOnUser(context, map, scope)
     }
     map.addOnCameraIdleListener { camera.value = map.cameraPosition }
 }
@@ -226,14 +237,16 @@ internal fun openMap(context: Context, map: MapLibreMap, camera: MutableState<Ca
 /**
  * Ouvre une carte là où l'on est ([MapOpening]) : d'un coup, à la dernière position connue du téléphone, puis en glissant si l'on est
  * ailleurs. Une carte qui a bougé entre-temps (geste, arrêt ouvert) reste où elle est. Sans effet si la position n'est pas autorisée.
+ * [scope] est celui de l'écran : la position demandée pour une carte ne l'est plus une fois qu'on l'a quittée.
  */
-internal fun openOnUser(context: Context, map: MapLibreMap) {
+internal fun openOnUser(context: Context, map: MapLibreMap, scope: CoroutineScope) {
     val opening = MapOpening()
-    fun goesTo(location: Location) = opening.goesTo(GeoLatLng(location.latitude, location.longitude), location.ageSeconds)
+    fun goesTo(location: Location) = opening.goesTo(location.place, location.ageSeconds)
     lastUserLocation(context)?.takeIf(::goesTo)?.let { map.moveCamera(cameraOn(it)) }
     if (opening.isSettled) return
     val opened = map.cameraPosition
-    freshUserLocation(context) { fresh ->
+    scope.launch {
+        val fresh = freshUserLocation(context)
         if (fresh != null && map.cameraPosition == opened && goesTo(fresh)) map.animateCamera(cameraOn(fresh))
     }
 }
@@ -242,11 +255,11 @@ internal fun openOnUser(context: Context, map: MapLibreMap) {
  * Amène la carte sur l'utilisateur : à la dernière position connue si elle est récente, sinon à celle du moment, si le téléphone la donne.
  * Le point bleu s'allume si la position vient d'être autorisée.
  */
-internal fun centerOnUser(context: Context, map: MapLibreMap) {
+internal suspend fun centerOnUser(context: Context, map: MapLibreMap) {
     showUserDot(context, map)
     val last = lastUserLocation(context)
-    if (last != null && last.ageSeconds < MapOpening.RECENT_SECONDS) map.animateCamera(cameraOn(last))
-    else freshUserLocation(context) { fresh -> (fresh ?: last)?.let { map.animateCamera(cameraOn(it)) } }
+    val place = last?.takeIf { it.ageSeconds < MapOpening.RECENT_SECONDS } ?: freshUserLocation(context) ?: last
+    place?.let { map.animateCamera(cameraOn(it)) }
 }
 
 private fun cameraOn(location: Location) = CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15.0)
@@ -254,6 +267,10 @@ private fun cameraOn(location: Location) = CameraUpdateFactory.newLatLngZoom(Lat
 /** La position est autorisée, et la localisation du téléphone allumée. */
 internal fun isPhoneLocated(context: Context): Boolean = locationManager(context)?.let(LocationManagerCompat::isLocationEnabled) == true
 
+/** Là où le téléphone nous savait en dernier, s'il le sait. */
+internal fun lastUserPlace(context: Context): GeoLatLng? = lastUserLocation(context)?.place
+
+private val Location.place get() = GeoLatLng(latitude, longitude)
 private val Location.ageSeconds get() = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1e9
 
 private fun locationManager(context: Context): LocationManager? =
@@ -268,21 +285,23 @@ private fun lastUserLocation(context: Context): Location? {
         .maxByOrNull { it.elapsedRealtimeNanos }
 }
 
-/** La position du moment, ou rien si le téléphone ne la trouve pas en trente secondes. Sans réponse si elle n'est pas autorisée. */
+/** La position du moment, ou rien si elle n'est pas autorisée ou que le téléphone ne la trouve pas en trente secondes. */
 @SuppressLint("MissingPermission")
-private fun freshUserLocation(context: Context, onLocation: (Location?) -> Unit) {
-    val manager = locationManager(context) ?: return
+private suspend fun freshUserLocation(context: Context): Location? {
+    val manager = locationManager(context) ?: return null
     val providers = manager.getProviders(true)
     val provider = listOfNotNull(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null,
         LocationManager.NETWORK_PROVIDER,
         LocationManager.GPS_PROVIDER
-    ).firstOrNull { it in providers } ?: return onLocation(null)
-    runCatching {
-        LocationManagerCompat.getCurrentLocation(
-            manager, provider, null as CancellationSignal?, ContextCompat.getMainExecutor(context)
-        ) { onLocation(it) }
-    }.onFailure { onLocation(null) }
+    ).firstOrNull { it in providers } ?: return null
+    return suspendCancellableCoroutine { answer ->
+        val request = CancellationSignal()
+        answer.invokeOnCancellation { request.cancel() }
+        runCatching {
+            LocationManagerCompat.getCurrentLocation(manager, provider, request, ContextCompat.getMainExecutor(context)) { answer.resume(it) }
+        }.onFailure { answer.resume(null) }
+    }
 }
 
 // ── Contrôles ───────────────────────────────────────────────────────────────

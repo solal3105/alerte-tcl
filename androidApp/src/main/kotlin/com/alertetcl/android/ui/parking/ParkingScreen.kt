@@ -59,6 +59,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -171,6 +172,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
         }
     }
 
+    val scope = rememberCoroutineScope()
     val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
@@ -180,7 +182,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
                 mapView.also { mv ->
                     mv.getMapAsync { map ->
                         mapLibreMap = map
-                        openMap(context, map, camera, cityZoom = 13.0)
+                        openMap(context, map, camera, scope, cityZoom = 13.0)
                         map.addOnCameraIdleListener {
                             val cam = map.cameraPosition
                             val zoom = cam.zoom

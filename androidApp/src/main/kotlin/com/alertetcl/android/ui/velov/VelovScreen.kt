@@ -191,7 +191,7 @@ fun VelovScreen() {
             factory = { _ ->
                 mapView.also { mv ->
                     mv.getMapAsync { map ->
-                        openMap(context, map, camera, cityZoom = 13.0)
+                        openMap(context, map, camera, scope, cityZoom = 13.0)
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val point = PointF(screen.x, screen.y)

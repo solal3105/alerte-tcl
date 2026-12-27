@@ -234,10 +234,11 @@ modèle qui passe les garde-fous et n'est pas moins bon que celui en ligne. Form
 ### Onglet « Autour de moi »
 
 Quatre onglets : Transport, Vélo'v, Autour de moi, Info (route Android `ville`, `CityView` / `CityScreen`).
-Accueil = la ville immobile en fond (sur iOS une simple image, `CitySnapshot` : une carte vivante garderait sa mémoire tant que
-l'application est ouverte) + tuiles de verre (`CityTile`, module partagé : trois types de
-stationnement et les chantiers, textes `title`/`subtitle`, et un film de la mascotte, voir « Films de la
-mascotte »). Puis la carte choisie
+Accueil = la ville immobile en fond, une simple image (`CitySnapshot` sur iOS ; `CityPicture` sur Android, prise de la carte dès qu'elle
+est dessinée) : une carte vivante garderait sa mémoire, et Android la refaisait à chaque retour. L'image se refait quand on revient d'un
+autre quartier (`MapOpening.stillShows`, module partagé, testé). Par-dessus, des tuiles de verre (`CityTile`, module partagé : trois
+types de stationnement et les chantiers, textes `title`/`subtitle`, et un film de la mascotte, voir « Films de la mascotte »). Puis la
+carte choisie
 (`ParkingMapView(parkingType:)` / `TravauxMapView` ; `ParkingScreen(type)` / `TravauxScreen`) : iOS la
 pousse dans une `NavigationStack` (retour système), Android pose une capsule de retour et un
 `BackHandler`. Style verre partagé : `glassSurface` + `MapGlassButton` (iOS, `GlassStyle.swift`),
@@ -276,7 +277,8 @@ marche d'elle-même, et son point bleu fermait l'application en tournant sur une
 
 Une carte s'ouvre là où l'on est sans passer par la ville (`MapOpening`, module partagé, testé ; `opensOnUser` sur iOS, `openMap` sur
 Android) : partir de la ville puis plonger sur nous lui faisait dessiner tout le chemin au moment où le téléphone a le plus à faire. Sur
-iOS, toutes les cartes, Transport comprise, ne se déplacent qu'en recevant un `MapMove`.
+iOS, toutes les cartes, Transport comprise, ne se déplacent qu'en recevant un `MapMove`. Sur Android, la position demandée pour une carte
+ne l'est plus une fois l'écran quitté : la demande la retenait tout entière en mémoire, jusqu'à trente secondes.
 
 Toute réponse du réseau se lit et se convertit dans `safeRequest` et `safeDecode` (module partagé, testé), hors du fil de l'interface. Les
 vues modèles partagées tournent sur ce fil, et Ktor y lisait la réponse par petits morceaux, un entre deux images : sur Android, les

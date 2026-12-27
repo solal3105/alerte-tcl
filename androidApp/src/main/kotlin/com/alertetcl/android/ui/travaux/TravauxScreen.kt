@@ -61,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -166,6 +167,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     val travauxRef = remember { mutableStateOf<List<Travaux>>(emptyList()) }
     travauxRef.value = filteredTravaux
 
+    val scope = rememberCoroutineScope()
     val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
@@ -175,7 +177,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
                 mapView.also { mv ->
                     mv.getMapAsync { map ->
                         mapLibreMap = map
-                        openMap(context, map, camera, cityZoom = 12.5)
+                        openMap(context, map, camera, scope, cityZoom = 12.5)
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)

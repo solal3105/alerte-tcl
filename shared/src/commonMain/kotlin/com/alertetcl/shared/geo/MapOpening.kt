@@ -15,8 +15,7 @@ class MapOpening {
     fun goesTo(place: LatLng, ageSeconds: Double): Boolean {
         if (isSettled) return false
         isSettled = ageSeconds < RECENT_SECONDS
-        if (fastDistance2D(CITY, place) > NETWORK_METERS) return false
-        if (shown?.let { fastDistance2D(it, place) < IN_VIEW_METERS } == true) return false
+        if (!isOnNetwork(place) || shown?.let { isInView(it, place) } == true) return false
         shown = place
         return true
     }
@@ -28,10 +27,16 @@ class MapOpening {
         /** Une position plus vieille peut être celle d'un autre endroit. */
         const val RECENT_SECONDS = 120.0
 
-        /** À cette distance, on se voit déjà sur la carte : elle ne bouge plus. */
-        private const val IN_VIEW_METERS = 250.0
+        /** Autour de quoi prendre une image de la ville, quand le téléphone nous sait à [here] : là, ou le milieu de la ville. */
+        fun pictureCenter(here: LatLng?): LatLng = here?.takeIf(::isOnNetwork) ?: CITY
+
+        /** Une image prise autour de [center] sert encore ; sinon, on a changé de quartier depuis. */
+        fun stillShows(center: LatLng, here: LatLng?): Boolean = isInView(center, pictureCenter(here))
 
         /** Le réseau va jusqu'à Roanne, à 68 km. Au-delà, la carte serait vide. */
-        private const val NETWORK_METERS = 80_000.0
+        private fun isOnNetwork(place: LatLng) = fastDistance2D(CITY, place) <= 80_000.0
+
+        /** À cette distance, on se voit déjà sur la carte : elle ne bouge plus. */
+        private fun isInView(center: LatLng, place: LatLng) = fastDistance2D(center, place) < 250.0
     }
 }

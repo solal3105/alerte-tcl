@@ -460,7 +460,7 @@ fun LiveMapScreen(
     val showUserLocation: () -> Unit = {
         val map = mapLibreMap
         if (map != null && hasLocationPermission(context)) {
-            if (awaitsUser) openOnUser(context, map)
+            if (awaitsUser) openOnUser(context, map, scope)
             awaitsUser = false
             showUserDot(context, map)
         }
@@ -504,7 +504,7 @@ fun LiveMapScreen(
                     mv.getMapAsync { map ->
                         mapLibreMap = map
                         map.uiSettings.isRotateGesturesEnabled = false
-                        openMap(context, map, camera, cityZoom = 12.5)
+                        openMap(context, map, camera, scope, cityZoom = 12.5)
                         // Mode démo : cadrer la scène simulée au zoom des étiquettes d'âge
                         if (DemoShowcase.isActive) {
                             map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(DemoShowcase.CENTER_LAT, DemoShowcase.CENTER_LON), 16.2))

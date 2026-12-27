@@ -1,6 +1,7 @@
 package com.alertetcl.android.ui.city
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -39,7 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,14 +51,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.film.FilmView
+import com.alertetcl.android.ui.map.lastUserPlace
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.openMap
+import com.alertetcl.android.ui.map.openStill
 import com.alertetcl.android.ui.map.rememberManagedMapView
-import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.android.ui.parking.ParkingScreen
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.travaux.TravauxScreen
+import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.MapOpening
 import com.alertetcl.shared.models.CityTile
+import org.maplibre.android.tile.TileOperation
 
 /**
  * Onglet « Autour de moi » : un accueil à tuiles de verre posées sur une carte immobile (stationnement et
@@ -115,20 +122,40 @@ private fun CityChooser(onChoose: (CityTile) -> Unit) {
     }
 }
 
-/** Carte MapLibre sans interaction, centrée sur la position si elle est connue, sinon sur Lyon. */
+/** L'image de la ville derrière les tuiles, prise autour de [center] et gardée tant que l'application est ouverte. */
+private class CityPicture(val isDark: Boolean, val center: LatLng, val image: ImageBitmap)
+
+private var cityPicture by mutableStateOf<CityPicture?>(null)
+
+/**
+ * La ville en fond, autour de notre position si elle est connue : une carte sans gestes, que son image remplace dès qu'elle est dessinée.
+ * Vivante, elle ajoutait sa mémoire à celle de la tuile ouverte, et se refaisait à chaque retour.
+ */
 @Composable
 private fun MapBackdrop() {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
-    val camera = rememberMapCamera()
+    val here = remember { lastUserPlace(context) }
+    val taken = cityPicture?.takeIf { it.isDark == isDark && MapOpening.stillShows(it.center, here) }
+    if (taken != null) {
+        Image(taken.image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        return
+    }
+    val center = MapOpening.pictureCenter(here)
     val mapView = rememberManagedMapView()
     AndroidView(
         factory = {
             mapView.also { mv ->
+                // Une seule fois, et pas s'il lui manque un morceau : elle reste alors vivante, et se complète d'elle-même
+                var canBeTaken = true
+                mv.addOnTileActionListener { action, _, _, _, _, _, _ -> if (action == TileOperation.Error) canBeTaken = false }
                 mv.getMapAsync { map ->
-                    map.uiSettings.setAllGesturesEnabled(false)
-                    openMap(context, map, camera, cityZoom = 14.0)
+                    openStill(map, center)
                     map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark))
+                    mv.addOnDidBecomeIdleListener {
+                        if (canBeTaken) map.snapshot { cityPicture = CityPicture(isDark, center, it.asImageBitmap()) }
+                        canBeTaken = false
+                    }
                 }
             }
         },
