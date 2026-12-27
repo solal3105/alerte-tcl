@@ -257,8 +257,9 @@ private fun toMapColor(hex: String): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveMapScreen(
-    /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification d'une alerte). */
-    openLine: String? = null
+    /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification touchée) ; [onLineOpened] dit que c'est fait. */
+    openLine: String?,
+    onLineOpened: () -> Unit
 ) {
     val androidVm: LiveMapAndroidViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val vm = androidVm.vm
@@ -312,7 +313,6 @@ fun LiveMapScreen(
     // Feuille « Lignes et horaires » ouverte, et sur quelle page : la capsule, une ligne coupée touchée
     // sur la carte (sa page) ou une notification.
     var linesRoot by remember { mutableStateOf<LinesPage?>(null) }
-    LaunchedEffect(openLine) { openLine?.let { linesRoot = LinesPage.Line(it) } }
     // Échelle et partie visible de la carte.
     var mapCamera by remember { mutableStateOf<MapCamera?>(null) }
     // Sonne à chaque image où la carte bouge, et quand on choisit un véhicule à suivre.
@@ -1032,6 +1032,19 @@ fun LiveMapScreen(
     }
 
     // ── Bottom sheets ───────────────────────────────────────────────────
+
+    // Une notification touchée : ce qui était resté ouvert se ferme, la page de sa ligne s'ouvre. Une fois seulement : revenir sur l'onglet
+    // la rouvrait à chaque fois.
+    LaunchedEffect(openLine) {
+        if (openLine == null) return@LaunchedEffect
+        selectedVehicle.value = null
+        selectedStop.value = null
+        timetableStart = null
+        showFilterSheet = false
+        showErrorsSheet = false
+        linesRoot = LinesPage.Line(openLine)
+        onLineOpened()
+    }
 
     selectedVehicle.value?.let { selected ->
         // La fiche suit les nouvelles positions tant que le véhicule est sur la carte.

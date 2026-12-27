@@ -20,6 +20,8 @@ struct MergedStop: Identifiable, Hashable {
 
     /// Ses quais.
     var stops: [TransitStop] { shared.stops }
+    /// Vrai si le quai de ce numéro est l'un des siens.
+    func hasQuay(_ id: Int) -> Bool { stops.contains { Int($0.id) == id } }
     var commune: String { shared.commune }
     var pmr: Bool { shared.pmr }
 

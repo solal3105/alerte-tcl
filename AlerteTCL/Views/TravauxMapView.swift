@@ -39,6 +39,10 @@ struct TravauxMapView: View {
             viewModel.onAppear()
         }
         .onDisappear { viewModel.onDisappear() }
+        .closesSheets { link in
+            if link != selectedTravaux.map({ WidgetLink.works($0.id) }) { selectedTravaux = nil }
+            showFilters = false
+        }
         .onChange(of: link) { _, _ in
             consumeLink()
             resolvePendingWork()

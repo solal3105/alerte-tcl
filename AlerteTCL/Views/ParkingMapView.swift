@@ -57,6 +57,10 @@ struct ParkingMapView: View {
         .onDisappear {
             viewModel.onDisappear()
         }
+        .closesSheets { link in
+            if link != selectedParking.map({ WidgetLink.parking($0.id) }) { selectedParking = nil }
+            showFilters = false
+        }
         // Retour au premier plan pendant que cet onglet est affiché :
         // recharger tout de suite plutôt que d'attendre le prochain tick du timer.
         .onChange(of: scenePhase) { _, phase in

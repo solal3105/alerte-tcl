@@ -27,18 +27,20 @@ private func scheduleAlertRefresh() {
 @main
 struct AlerteTCLApp: App {
     @StateObject private var viewModel = AlertViewModel()
+    @ObservedObject private var notifications = NotificationService.shared
     /// Révision de l'accueil déjà vue (`Intro`, module partagé) : il reparaît après une mise à jour du contenu.
     private static let introSeenKey = "intro.seenRevision"
     /// Les écrans de l'accueil, à montrer avant la carte ; aucun s'il a déjà été vu.
     @State private var introSteps: [IntroStep]
     /// La carte se charge à la fin de l'accueil, pour être prête quand il la découvre.
     @State private var isAppReady: Bool
-    /// Lien profond reçu (widgets) ; ContentView le route vers le bon onglet.
+    /// Lien reçu d'un widget ou d'une notification ; ContentView le route vers le bon onglet.
     @State private var deepLink: WidgetLink?
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         SharedMemory.shared.cleanWithoutWaiting()
+        NotificationService.shared.listen()
         let steps = Intro.shared.steps(
             seenRevision: Int32(UserDefaults.standard.integer(forKey: Self.introSeenKey)),
             asksPosition: LocationService.shared.authorizationStatus == .notDetermined
@@ -95,6 +97,11 @@ struct AlerteTCLApp: App {
                 .environmentObject(viewModel)
                 .onOpenURL { url in
                     handleDeepLink(url)
+                }
+                .onChange(of: notifications.touchedLink, initial: true) { _, link in
+                    guard let link else { return }
+                    deepLink = link
+                    notifications.forgetTouchedLink()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { scheduleAlertRefresh() }

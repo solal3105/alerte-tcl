@@ -64,9 +64,12 @@ private val tabs = listOf(
     TabItem("about",    "Info",      Icons.Filled.Info),
 )
 
-/** @param onReady appelé dès qu'il y a quelque chose à l'écran. */
+/**
+ * @param openLine ligne d'une notification touchée : sa page s'ouvre sur la carte Transport, puis [onLineOpened] est appelé.
+ * @param onReady appelé dès qu'il y a quelque chose à l'écran.
+ */
 @Composable
-fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null, onReady: () -> Unit) {
+fun AlerteTCLApp(openLine: String?, onLineOpened: () -> Unit, onReady: () -> Unit) {
     val context = LocalContext.current
     val store = remember { FavoritesStore(context) }
     val scope = rememberCoroutineScope()
@@ -82,7 +85,7 @@ fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null, onReady
     Box {
         // Chargée à la fin de l'accueil, pour être prête quand il la découvre
         if (isAppReady) Box(if (introSteps.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}) {
-            Tabs(initialRoute, openLine.takeIf { introSteps.isEmpty() }, store)
+            Tabs(openLine.takeIf { introSteps.isEmpty() }, onLineOpened, store)
         }
         if (introSteps.isNotEmpty()) IntroOverlay(
             introSteps, onLastStep = { isAppReady = true },
@@ -96,29 +99,28 @@ fun AlerteTCLApp(initialRoute: String? = null, openLine: String? = null, onReady
 
 /** Les quatre onglets et leur barre. */
 @Composable
-private fun Tabs(initialRoute: String?, openLine: String?, store: FavoritesStore) {
+private fun Tabs(openLine: String?, onLineOpened: () -> Unit, store: FavoritesStore) {
     val nav = rememberNavController()
     val backStackEntry = nav.currentBackStackEntryAsState().value
     val velovForecastNew = showsVelovForecastBadge(store)
     val currentRoute = backStackEntry?.destination?.route
 
-    // Deep-link: switch tab on incoming route. En démo, « velov… » ouvre l'onglet Vélo'v, « ville » celui d'« Autour de moi ».
-    LaunchedEffect(initialRoute) {
-        val target = initialRoute
-            ?: com.alertetcl.shared.util.DemoShowcase.current?.let { demo ->
-                when {
-                    demo.startsWith("velov") -> "velov"
-                    demo == "ville" -> "ville"
-                    demo == "info" -> "about"
-                    else -> null
-                }
-            }
-            ?: return@LaunchedEffect
-        if (tabs.any { it.route == target }) {
-            nav.navigate(target) {
-                launchSingleTop = true
-                popUpTo(nav.graph.startDestinationId) { saveState = true }
-            }
+    val show: (String) -> Unit = { tab ->
+        nav.navigate(tab) {
+            launchSingleTop = true
+            restoreState = true
+            popUpTo(nav.graph.startDestinationId) { saveState = true }
+        }
+    }
+    // Une notification touchée ouvre la page de sa ligne sur la carte Transport, quel que soit l'onglet affiché
+    LaunchedEffect(openLine) { if (openLine != null) show("live") }
+    // En démo, « velov… » ouvre l'onglet Vélo'v, « ville » celui d'« Autour de moi »
+    LaunchedEffect(Unit) {
+        val demo = com.alertetcl.shared.util.DemoShowcase.current ?: return@LaunchedEffect
+        when {
+            demo.startsWith("velov") -> show("velov")
+            demo == "ville" -> show("ville")
+            demo == "info" -> show("about")
         }
     }
 
@@ -141,13 +143,7 @@ private fun Tabs(initialRoute: String?, openLine: String?, store: FavoritesStore
                         NavigationBarItem(
                             selected = currentRoute == tab.route ||
                                        backStackEntry?.destination?.hierarchy?.any { it.route == tab.route } == true,
-                            onClick = {
-                                nav.navigate(tab.route) {
-                                    launchSingleTop = true
-                                    restoreState = true
-                                    popUpTo(nav.graph.startDestinationId) { saveState = true }
-                                }
-                            },
+                            onClick = { show(tab.route) },
                             icon = {
                                 BadgedBox(badge = { if (tab.route == "velov" && velovForecastNew) NewBadge() }) {
                                     Icon(tab.icon, contentDescription = tab.label)
@@ -165,7 +161,7 @@ private fun Tabs(initialRoute: String?, openLine: String?, store: FavoritesStore
             startDestination = "live",
             modifier = Modifier.fillMaxSize()
         ) {
-            composable("live")    { LiveMapScreen(openLine) }
+            composable("live")    { LiveMapScreen(openLine, onLineOpened) }
             composable("velov")   { VelovScreen() }
             composable("ville")   { CityScreen() }
             composable("about")   { AboutScreen() }

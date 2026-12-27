@@ -62,9 +62,10 @@ class AlertWorker(
             PackageManager.PERMISSION_GRANTED) return
 
         val alert = pending.alert
-        // Toucher la notification ouvre la page de la ligne, sur la carte Transport.
+        // Toucher la notification ouvre la page de la ligne, dans l'application déjà ouverte s'il y en a une : sans quoi une seconde se
+        // posait dessus, avec sa carte.
         val intent = Intent(ctx, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_INITIAL_ROUTE, "live")
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(MainActivity.EXTRA_LINE, LinesHub.lineOf(alert))
         val pendingIntent = PendingIntent.getActivity(
             ctx, pending.key.hashCode(), intent,

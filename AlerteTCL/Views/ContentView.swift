@@ -1,5 +1,39 @@
+import Combine
 import SwiftUI
 import Shared
+
+/// Ce qui est ouvert par-dessus les onglets. Le téléphone ne montre qu'une feuille à la fois, et celle d'un autre onglet reste devant : un
+/// lien reçu les ferme avant d'ouvrir ce qu'il demande.
+@MainActor
+enum OpenSheets {
+    /// Le lien reçu, dit à chaque écran.
+    fileprivate static let closing = PassthroughSubject<WidgetLink, Never>()
+
+    /// Ferme ce qui était resté ouvert. Une seconde au plus : ni la fiche demandée, si elle est déjà ouverte, ni une question du téléphone
+    /// ne se ferment.
+    static func close(for link: WidgetLink) async {
+        guard isAnyOpen else { return }
+        closing.send(link)
+        for _ in 0..<20 where isAnyOpen { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    private static var isAnyOpen: Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return windows.contains { $0.rootViewController?.presentedViewController != nil }
+    }
+}
+
+extension View {
+    /// Ferme les feuilles de cet écran quand un lien arrive, sauf celle qu'il demande. D'un coup : personne ne les voit partir.
+    @MainActor
+    func closesSheets(_ close: @escaping (WidgetLink) -> Void) -> some View {
+        onReceive(OpenSheets.closing) { link in
+            var atOnce = Transaction()
+            atOnce.disablesAnimations = true
+            withTransaction(atOnce) { close(link) }
+        }
+    }
+}
 
 struct ContentView: View {
     /// Gardé sans être observé : une lecture des alertes ne redessine pas les onglets, seulement les vues qui les montrent.
@@ -75,21 +109,20 @@ struct ContentView: View {
                 break
             }
         }
-        .onReceive(
-            NotificationCenter.default.publisher(for: NSNotification.Name("OpenAlertDetail"))
-                .receive(on: RunLoop.main)
-        ) { notification in
-            // Une notification d'alerte ouvre la page de sa ligne.
-            selectedTab = 0
-            let info = notification.userInfo
-            let line = [info?["lineCli"], info?["lineId"]].compactMap { $0 as? String }.first { !$0.isEmpty }
-            linesLink = line.map(LinesLink.line) ?? .hub
+    }
+
+    /// Un lien ouvre ce qu'il demande une fois fermé ce qui était resté ouvert.
+    private func route(_ link: WidgetLink?) {
+        guard let link else { return }
+        deepLink = nil
+        Task {
+            await OpenSheets.close(for: link)
+            open(link)
         }
     }
 
     /// Chaque lien ouvre son onglet et laisse la vue concernée finir le travail quand ses données sont là.
-    private func route(_ link: WidgetLink?) {
-        guard let link else { return }
+    private func open(_ link: WidgetLink) {
         switch link {
         case .stop(let id):
             selectedTab = 0
@@ -97,6 +130,9 @@ struct ContentView: View {
         case .traffic:
             selectedTab = 0
             linesLink = .hub
+        case .line(let line):
+            selectedTab = 0
+            linesLink = .line(line)
         case .velov:
             selectedTab = 1
             velovLink = link
@@ -107,7 +143,6 @@ struct ContentView: View {
             selectedTab = 3
             showWidgets = true
         }
-        deepLink = nil
     }
 }
 

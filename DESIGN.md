@@ -496,7 +496,7 @@ relais par son nom. « Station Vélo'v » (petit, moyen, écran verrouillé) sui
 par défaut, ou une station fixée. « Travaux autour de moi » (petit, moyen, grand) montre la carte du
 système autour de la position avec les chantiers dessinés comme dans l'application, et la liste des
 plus proches ; sans position, le centre de Lyon. Toucher un widget ouvre la fiche correspondante dans
-l'application.
+l'application, et une ligne perturbée de « Trafic sur mes lignes » sa page, à la place de ce qui y était resté ouvert.
 
 Dans l'application, la galerie « Widgets » (onglet Info, carte « Sur l'écran d'accueil ») montre chaque
 widget rendu avec des données d'exemple, ses tailles, et la façon de le régler ; la feuille « Ajouter au
@@ -645,7 +645,7 @@ de service), « Perturbation » (retards et déviations importantes), « Informa
 travaux prévus). Suivre une ligne (la cloche de sa page) est un abonnement (`LineSubscriptions`) :
 la ligne entre dans « Mes lignes » et ses alertes deviennent des notifications, avec le choix des types
 d'alertes dans la feuille « Notifications ». Les lignes favorites (l'étoile) ne servent qu'aux filtres
-de la carte. Toucher une notification ouvre la page de sa ligne. Les dates des alertes s'écrivent par
+de la carte. Toucher une notification ouvre la page de sa ligne, à la place de ce qui était resté ouvert. Les dates des alertes s'écrivent par
 `AlertDates` (« Il y a 12 min », « 14:30 », « 15 sept. », « Jusqu'au 16 sept. à 06:00 »).
 
 ## Coupures du réseau

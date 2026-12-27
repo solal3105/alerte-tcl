@@ -104,6 +104,8 @@ enum WidgetLink: Equatable {
     case works(String?)
     /// Feuille du trafic sur la carte Transport.
     case traffic
+    /// Page d'une ligne, sur la même carte (nom affiché aux voyageurs).
+    case line(String)
     /// Galerie des widgets, dans l'onglet Info.
     case widgets
 
@@ -111,6 +113,7 @@ enum WidgetLink: Equatable {
 
     private static let parkingIdPattern = /^[A-Za-z0-9_-]{1,64}$/
     private static let worksIdPattern = /^[A-Za-z0-9_.-]{1,64}$/
+    private static let linePattern = /^[A-Za-z0-9]{1,16}$/
 
     var url: URL {
         let path: String
@@ -120,6 +123,7 @@ enum WidgetLink: Equatable {
         case .velov(let id): path = "velov/\(id)"
         case .works(let id): path = id.map { "travaux/\($0)" } ?? "travaux"
         case .traffic: path = "trafic"
+        case .line(let line): path = "ligne/\(line)"
         case .widgets: path = "widgets"
         }
         // Les identifiants sont validés à la construction ; l'adresse est donc toujours formée.
@@ -148,6 +152,9 @@ enum WidgetLink: Equatable {
             }
         case "trafic":
             self = .traffic
+        case "ligne":
+            guard let argument, (try? Self.linePattern.wholeMatch(in: argument)) != nil else { return nil }
+            self = .line(argument)
         case "widgets":
             self = .widgets
         default:

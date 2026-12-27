@@ -462,8 +462,8 @@ Horaires) : recherche d'une ligne ou d'un arrêt, « Mes lignes » (les lignes s
 les abonnements `LineSubscriptions` ; l'étoile des favoris ne sert qu'aux filtres), « Coupures annoncées »
 et toutes les lignes, puis la page de chaque ligne (état, coupures, alertes, horaires par sens, à venir,
 cloche). Sans les alertes de TCL (`TrafficNews` : pas de réseau, ou lues il y a plus d'une heure), aucune ligne ne se dit circuler
-normalement : l'état est inconnu et s'écrit ainsi. Une ligne en pointillés touchée sur la carte ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
-extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
+normalement : l'état est inconnu et s'écrit ainsi. Une ligne en pointillés touchée sur la carte ouvre la même page, une notification aussi (iOS `NotificationService.touchedLink`, Android
+extra `MainActivity.EXTRA_LINE`) : la demande est gardée jusqu'à ce que la carte soit là, et servie une seule fois. Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
 `LinesHubTest`) et de `NetworkCuts` ; vues : `LinesHubViews.swift` et `LinePageView.swift` sur iOS,
 `ui/lines/` sur Android ; règles dans `DESIGN.md` (« Lignes et horaires »).
 
@@ -527,7 +527,9 @@ de l'application (`WidgetBoardRender`, en debug seulement), avec les six widgets
 Côté app, `WidgetBridge` publie arrêts, abonnements et couleurs
 puis recharge les chronologies ; `WidgetViews.swift` porte la feuille « Ajouter au widget » (multi-sens),
 la galerie (onglet Info, aperçus rendus avec les vraies vues) et la liste des arrêts enregistrés. Les
-liens des widgets ouvrent la fiche de l'arrêt, du parking, de la station, du chantier, le trafic ou la
-galerie (`WidgetLink`, routé par `ContentView`). La position des widgets exige `NSWidgetWantsLocation`
+liens des widgets ouvrent la fiche de l'arrêt, du parking, de la station, du chantier, la page d'une ligne, le trafic ou la
+galerie (`WidgetLink`, routé par `ContentView`, comme une notification touchée). iOS ne montre qu'une feuille à la fois, et celle d'un
+autre onglet reste devant : un lien ferme d'abord ce qui était resté ouvert (`OpenSheets`), et tout écran qui ouvre des feuilles porte
+`closesSheets`. La position des widgets exige `NSWidgetWantsLocation`
 dans l'Info.plist de l'extension. L'adresse du relais est `ProxyEndpoint.baseURL` (mise à jour par
 `deploy.sh`). Quand le direct annonce moins de deux passages (fin de service, nuit), `PassagesService` complète avec les fiches horaires théoriques (`TimetableService` de l'extension, lecture minimale du format 1 sur trois journées de service, quai reconnu par identifiant puis par nom) : le widget affiche alors « demain 05:12 » et « horaires prévus », et se recharge une heure avant le premier passage. La même fiche dit quelles courses annoncées plus courtes que la ligne sont dans le sens du widget (`sameWay`).

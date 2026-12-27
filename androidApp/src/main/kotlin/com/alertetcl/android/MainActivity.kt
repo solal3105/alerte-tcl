@@ -12,11 +12,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.alertetcl.android.ui.AlerteTCLApp
 import com.alertetcl.android.ui.theme.AlerteTCLTheme
 
 class MainActivity : ComponentActivity() {
+    /** Ligne de la notification touchée, jusqu'à ce que sa page s'ouvre. */
+    private var touchedLine by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Sous les barres du téléphone, comme Android 15 l'impose déjà
@@ -26,13 +32,14 @@ class MainActivity : ComponentActivity() {
             // pour capture d'écran, cf. DemoShowcase (parité iOS -demo).
             com.alertetcl.shared.util.DemoShowcase.current = intent?.getStringExtra("demo")
         }
-        val initialRoute = intent?.getStringExtra(EXTRA_INITIAL_ROUTE)
-        val openLine = intent?.getStringExtra(EXTRA_LINE)
+        // Refaite par le téléphone ou rouverte depuis les applications récentes, l'activité garde la demande d'origine, déjà servie
+        val isReopened = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!isReopened) touchedLine = intent.getStringExtra(EXTRA_LINE)
         var isReady = false
         setContent {
             AlerteTCLTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AlerteTCLApp(initialRoute = initialRoute, openLine = openLine, onReady = { isReady = true })
+                    AlerteTCLApp(openLine = touchedLine, onLineOpened = { touchedLine = null }, onReady = { isReady = true })
                 }
             }
         }
@@ -60,15 +67,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_INITIAL_ROUTE)?.let {
-            setIntent(intent)
-            recreate()
-        }
+        touchedLine = intent.getStringExtra(EXTRA_LINE)
     }
 
     companion object {
-        const val EXTRA_INITIAL_ROUTE = "initial_route"
-        const val EXTRA_PARKING_ID = "parking_id"
         /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification d'une alerte). */
         const val EXTRA_LINE = "line"
     }

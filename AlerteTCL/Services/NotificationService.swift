@@ -6,18 +6,29 @@ import Shared
 @MainActor
 final class NotificationService: NSObject, ObservableObject {
     static let shared = NotificationService()
-    
+
+    /// Ce que demande la notification touchée, gardé jusqu'à ce que l'application l'ouvre : au lancement, elle arrive avant les écrans.
+    @Published private(set) var touchedLink: WidgetLink?
+
     private let center = UNUserNotificationCenter.current()
     private let seenKeysKey = "notificationSeenKeys"
     /// Version 2 depuis le passage à une identité d'alerte tirée du contenu : les clés déjà vues
     /// portaient l'ancien numéro de rang, il faut donc réapprendre le silence une fois.
     private let baselineDoneKey = "notifBaselineDone.v2"
+    /// Dans une notification, le nom de sa ligne.
+    private static let lineKey = "line"
     
     private override init() {
         super.init()
-        center.delegate = self
         registerNotificationCategories()
     }
+
+    /// Écoute les notifications touchées. À appeler avant la fin du lancement : celle qui ouvre l'application n'est transmise qu'à qui
+    /// l'écoute déjà.
+    func listen() { center.delegate = self }
+
+    /// La notification touchée a été ouverte.
+    func forgetTouchedLink() { touchedLink = nil }
 
     private func registerNotificationCategories() {
         let alertCategory = UNNotificationCategory(
@@ -81,13 +92,7 @@ final class NotificationService: NSObject, ObservableObject {
         content.sound = .default
         content.categoryIdentifier = "TCL_ALERT"
         content.threadIdentifier = "tcl-alerts-\(alert.ligneCom)"
-        content.userInfo = [
-            "alertId": alert.id,
-            "lineId": alert.ligneCom,
-            "lineCli": alert.ligneCli,
-            "severity": alert.severity.displayName,
-            "type": "tcl_alert"
-        ]
+        content.userInfo = [Self.lineKey: LinesHub.shared.lineOf(alert: alert), "type": "tcl_alert"]
 
         let request = UNNotificationRequest(
             identifier: "alert-\(alert.id)-\(pending.phase.name)",
@@ -145,15 +150,6 @@ final class NotificationService: NSObject, ObservableObject {
             }
         }
     }
-    
-    // MARK: - Cleanup
-    
-    func clearAllNotifications() {
-        center.removeAllPendingNotificationRequests()
-        center.removeAllDeliveredNotifications()
-        clearBadge()
-    }
-    
 }
 
 // MARK: - UNUserNotificationCenterDelegate
@@ -164,18 +160,10 @@ extension NotificationService: @preconcurrency UNUserNotificationCenterDelegate 
         completionHandler([.banner, .sound, .badge])
     }
     
+    /// Une notification ouvre la page de sa ligne. Celles d'une version d'avant n'en disent pas le nom : elles ouvrent « Lignes et horaires ».
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let userInfo = response.notification.request.content.userInfo
-        
-        if let alertId = userInfo["alertId"] as? String {
-            AppLogger.debug("📱 Notifications: Tap sur alerte \(alertId)")
-            NotificationCenter.default.post(
-                name: NSNotification.Name("OpenAlertDetail"),
-                object: nil,
-                userInfo: userInfo
-            )
-        }
-        
+        let line = response.notification.request.content.userInfo[Self.lineKey] as? String
+        touchedLink = line.map(WidgetLink.line) ?? .traffic
         completionHandler()
     }
 }

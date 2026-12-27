@@ -180,10 +180,9 @@ struct LiveMapView: View {
         .onChange(of: linesLink) { _, link in
             guard let link else { return }
             linesLink = nil
-            selectedMergedStop = nil
-            cutLine = nil
             openLines(link)
         }
+        .closesSheets(closeSheets)
         // Le flux est aussi arrêté en arrière-plan (ci-dessous). Au retour, il ne repart que si l'onglet est affiché.
         .onChange(of: scenePhase) { oldPhase, newPhase in
             if newPhase == .background {
@@ -202,10 +201,22 @@ struct LiveMapView: View {
         #if DEBUG
         if wanted == nil, selectedMergedStop == nil { wanted = DemoShowcase.stopToOpen }
         #endif
-        guard let id = wanted, let stop = stops.first(where: { $0.stops.contains { Int($0.id) == id } }) else { return }
+        guard let id = wanted, let stop = stops.first(where: { $0.hasQuay(id) }) else { return }
         stopLink = nil
         show(stop)
         selectedMergedStop = stop
+    }
+
+    /// Ferme tout ce que la carte a ouvert, sauf la fiche de l'arrêt que demande ce lien.
+    private func closeSheets(for link: WidgetLink) {
+        if case .stop(let id) = link, selectedMergedStop?.hasQuay(id) == true { return }
+        selectedVehicle = nil
+        selectedMergedStop = nil
+        showFilters = false
+        foundStop = nil
+        showLines = false
+        cutLine = nil
+        showDataSourceErrors = false
     }
 
     /// Met la carte sur un arrêt ouvert par un lien ou par la recherche, assez près pour distinguer ses quais. D'un coup : une feuille la

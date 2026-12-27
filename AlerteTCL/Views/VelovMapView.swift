@@ -76,6 +76,10 @@ struct VelovMapView: View {
             }
         }
         .onDisappear { viewModel.onDisappear() }
+        .closesSheets { _ in
+            detail = nil
+            if trip.isSearching { trip.cancelSearch() }
+        }
         // Retour au premier plan pendant que l'onglet est affiché : recharger tout de suite.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active && viewModel.isViewActive { viewModel.onAppear() }
