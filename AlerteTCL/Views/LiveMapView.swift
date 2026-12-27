@@ -357,17 +357,17 @@ private struct PhotoFullscreenSheet: View {
 }
 
 struct VehicleDetailSheet: View {
-    let vehicle: Vehicle
-    /// La fiche suit les nouvelles positions du véhicule pendant qu'elle est ouverte (fraîcheur, retard).
-    @ObservedObject var liveViewModel: LiveVehiclesViewModel
+    /// Tel que la dernière position reçue le donne ; s'il quitte la carte, sa fiche garde la dernière connue.
+    @State private var vehicle: Vehicle
+    private let liveViewModel: LiveVehiclesViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var vehicleModel: String?
     @State private var vehiclePhotos: [URL] = []
     @State private var selectedPhoto: URL?
 
-    /// Version la plus récente du véhicule connue de l'app.
-    private var current: Vehicle {
-        liveViewModel.vehicles.first { $0.id == vehicle.id } ?? vehicle
+    init(vehicle: Vehicle, liveViewModel: LiveVehiclesViewModel) {
+        _vehicle = State(initialValue: vehicle)
+        self.liveViewModel = liveViewModel
     }
 
     /// Couleur officielle de la ligne du véhicule : toute la fiche s'y accorde.
@@ -393,6 +393,11 @@ struct VehicleDetailSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Fermer") { dismiss() }
                         .fontWeight(.medium)
+                }
+            }
+            .task {
+                for await vehicles in liveViewModel.$vehicles.values {
+                    if let latest = vehicles.first(where: { $0.id == vehicle.id }) { vehicle = latest }
                 }
             }
             .task {
@@ -597,8 +602,8 @@ struct VehicleDetailSheet: View {
     private var freshnessRow: some View {
         if vehicle.recordedAt != nil {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let age = current.positionAge ?? 0
-                let freshness = current.positionFreshness
+                let age = vehicle.positionAge ?? 0
+                let freshness = vehicle.positionFreshness
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Circle()
