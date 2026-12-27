@@ -10,6 +10,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondError
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +46,17 @@ class ParkingViewModelTest {
         assertNotNull(viewModel.errorMessage.first { it != null })
         viewModel.isLoading.first { !it }
         advanceUntilIdle()
+    }
+
+    /** Une demande que la bibliothèque du réseau annule d'elle-même est une panne : la barre resterait sinon pour toujours. */
+    @Test
+    fun aRequestLostOnTheWayEndsTheLoading() = runTest {
+        val lost = HttpClient(MockEngine { throw CancellationException("Perdue en route") }) { install(HttpTimeout) }
+        val viewModel = ParkingViewModel(parkingService = ParkingService(lost))
+        viewModel.setType(ParkingType.BIKE)
+        viewModel.loadInRegion(GeoRegion(LatLng(45.76, 4.85), 0.01, 0.01)).join()
+        assertNotNull(viewModel.errorMessage.value)
+        assertFalse(viewModel.isLoading.value)
     }
 
     @Test
