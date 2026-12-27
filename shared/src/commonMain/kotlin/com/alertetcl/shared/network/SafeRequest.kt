@@ -15,9 +15,13 @@ suspend inline fun <T> runRethrowingCancellation(wrap: (Throwable) -> ApiError, 
         throw wrap(e)
     }
 
-/** Requête réseau : re-lance l'annulation, convertit tout autre échec en [ApiError.NetworkError]. */
+/** Si la requête a échoué parce que le téléphone n'a pas de réseau. */
+@PublishedApi
+internal expect fun isOffline(error: Throwable): Boolean
+
+/** Requête réseau : re-lance l'annulation, convertit tout autre échec en [ApiError.Offline] ou en [ApiError.NetworkError]. */
 suspend inline fun <T> safeRequest(block: () -> T): T =
-    runRethrowingCancellation({ ApiError.NetworkError(it) }, block)
+    runRethrowingCancellation({ if (isOffline(it)) ApiError.Offline else ApiError.NetworkError(it) }, block)
 
 /** Décodage de réponse : re-lance l'annulation, convertit tout autre échec en [ApiError.DecodingError]. */
 suspend inline fun <T> safeDecode(block: () -> T): T =

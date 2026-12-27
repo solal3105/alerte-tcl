@@ -22,10 +22,12 @@ enum class DataOutage(val message: String, val title: String = "Données tempora
         internal fun of(error: String, hour: Int): DataOutage {
             fun says(vararg words: String) = words.any { error.contains(it, ignoreCase = true) }
             return when {
+                // Le téléphone n'a pas de réseau : même la nuit, aucun serveur n'y est pour rien
+                says("connexion internet", "internet connection") -> OFFLINE
                 hour >= 22 || hour < 6 -> NIGHT
-                says("504", "timeout", "timed out") -> SLOW
                 says("500", "502", "503") -> MAINTENANCE
-                says("connection", "connexion", "network", "réseau") -> OFFLINE
+                // Pas de réponse, ou trop lente : « La requête a expiré », « Impossible de se connecter au serveur »…
+                says("504", "timed out", "expiré", "network", "réseau", "server", "serveur") -> SLOW
                 else -> UNKNOWN
             }
         }
