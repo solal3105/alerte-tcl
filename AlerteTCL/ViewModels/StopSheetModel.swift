@@ -20,12 +20,6 @@ final class StopSheetModel: ObservableObject {
         sheet = answers.sheet()
     }
 
-    /// Le bout de chaque ligne, qui donne aussi les sens où rien n'est annoncé.
-    func readTermini() async {
-        answers.terminiAnswered(termini: (try? await LineTermini.shared.all()) ?? [:])
-        show()
-    }
-
     /// De nouvelles positions : seules celles des lignes de l'arrêt passent au module partagé.
     func vehiclesMoved(_ vehicles: [Vehicle]) {
         let lines = Set(stop.allLines)
@@ -33,10 +27,15 @@ final class StopSheetModel: ObservableObject {
         show()
     }
 
-    /// Chaque quai s'affiche dès qu'il répond : l'attente perçue est celle du plus rapide, pas du plus lent.
+    /// Chaque quai s'affiche dès qu'il répond : l'attente perçue est celle du plus rapide, pas du plus lent. Le bout de chaque ligne donne
+    /// aussi les sens où rien n'est annoncé ; il est gardé d'une fois sur l'autre : le redemander ne coûte rien, et il revient avec le réseau.
     func refresh() async {
         answers.startRefresh()
         await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor [self] in
+                answers.terminiAnswered(received: (try? await LineTermini.shared.all()) ?? [:])
+                show()
+            }
             for quay in stopIds.map(\.int32Value) {
                 group.addTask { @MainActor [self] in
                     let received = try? await TransitStopService.companion.shared.fetchPassagesForStop(stopId: quay)

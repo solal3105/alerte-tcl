@@ -351,7 +351,6 @@ struct MergedStopDetailSheet: View {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
-        .task { await model.readTermini() }
         .onChange(of: liveVM.vehicles, initial: true) { _, vehicles in model.vehiclesMoved(vehicles) }
         #if DEBUG
         .onReceive(model.$sheet) { sheet in

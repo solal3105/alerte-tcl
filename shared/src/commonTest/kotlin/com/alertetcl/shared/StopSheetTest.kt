@@ -133,6 +133,28 @@ class StopSheetTest {
     }
 
     @Test
+    fun theLineEndsComeBackWithTheNetwork() {
+        // Ouverte sans réseau, la fiche ne sait même pas quels sens passent ici
+        val answers = guillotiere()
+        answers.terminiAnswered(emptyMap())
+        listOf(13, 23).forEach { answers.quayAnswered(it, null) }
+        assertEquals(StopNotice.FAILED, answers.sheet().notice)
+        answers.retry()
+        assertEquals(StopNotice.LOADING, answers.sheet().notice)
+        // La nuit, les quais n'annoncent rien : tant que les bouts de ligne manquent, ce n'est pas qu'aucun passage ne vient
+        answers.terminiAnswered(emptyMap())
+        listOf(13, 23).forEach { answers.quayAnswered(it, emptyList()) }
+        assertEquals(StopNotice.FAILED, answers.sheet().notice)
+        answers.startRefresh()
+        answers.terminiAnswered(termini)
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+        assertEquals(listOf("C12|A", "C12|R"), answers.timetablesToAsk().map { it.key })
+        // Et une réponse incomplète n'en retire aucun
+        answers.terminiAnswered(mapOf("C13|A" to "Ailleurs"))
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+    }
+
+    @Test
     fun aTimetableIsAskedOnceThenAgainOnlyIfItNeverCame() {
         val answers = guillotiere().atNight(13, 23)
         assertEquals(listOf("C12|A", "C12|R"), answers.timetablesToAsk().map { it.key })

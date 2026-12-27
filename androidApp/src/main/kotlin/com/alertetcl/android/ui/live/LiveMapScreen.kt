@@ -1511,21 +1511,22 @@ private fun MergedStopDetailSheet(
     val answers = remember(stop.id) { StopSheetAnswers(stop.nom, stop.stops.associate { it.id to it.desserte }) }
     var received by remember(answers) { mutableIntStateOf(0) }
     val sheet = remember(answers, received) { answers.sheet() }
-    LaunchedEffect(answers) {
-        answers.terminiAnswered(LineTermini.all())
-        received++
-    }
     LaunchedEffect(answers, vehicles) {
         answers.vehiclesMoved(vehicles)
         received++
     }
     // Toutes les 30 s tant que la fiche est ouverte, et tout de suite à la demande. Chaque quai s'affiche dès qu'il répond : l'attente
-    // perçue est celle du plus rapide, pas du plus lent.
+    // perçue est celle du plus rapide, pas du plus lent. Les bouts de ligne sont gardés d'une fois sur l'autre : les redemander ne coûte
+    // rien, et ils reviennent avec le réseau.
     var refreshes by remember(answers) { mutableIntStateOf(0) }
     LaunchedEffect(answers, refreshes) {
         while (true) {
             answers.startRefresh()
             coroutineScope {
+                launch {
+                    answers.terminiAnswered(LineTermini.all())
+                    received++
+                }
                 for (quay in stop.stops) launch {
                     val passages = try {
                         TransitStopService.shared.fetchPassagesForStop(quay.id)

@@ -87,6 +87,7 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
     /** « Réessayer » : la fiche dit de nouveau qu'elle charge, jusqu'aux prochaines réponses. */
     fun retry() {
         silent.clear()
+        termini = termini?.ifEmpty { null }
         directions -= failed
         startRefresh()
     }
@@ -101,10 +102,14 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
         if (passages.put(stopId, received) != received) groups = null
     }
 
-    /** Les bouts de ligne (« ligne|A » ou « ligne|R » → terminus), vides si le réseau ne les a pas donnés. */
-    fun terminiAnswered(termini: Map<String, String>) {
-        this.termini = termini
-        groups = null
+    /**
+     * Les bouts de ligne (« ligne|A » ou « ligne|R » → terminus), demandés avec les quais. [received] est vide quand le réseau ne les a
+     * pas donnés, et parfois incomplet : ceux qu'on connaît restent.
+     */
+    fun terminiAnswered(received: Map<String, String>) {
+        val known = termini.orEmpty() + received
+        if (known != termini) groups = null
+        termini = known
     }
 
     /**
@@ -136,11 +141,13 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
         val groups = groups()
         val shown = groups.filter(::isShown)
         val isReading = groups.any { it.key !in directions }
+        // Sans les bouts de ligne, rien ne dit quels sens passent ici
+        val isOffline = silent.isNotEmpty() || termini?.isEmpty() == true
         val notice = when {
             groups.any { it.passages.isNotEmpty() } -> null
             termini == null || stopIds.any { it !in passages && it !in silent } -> StopNotice.LOADING
-            // Le réseau manque : il ne reste à montrer que les horaires prévus déjà lus
-            silent.isNotEmpty() && shown.none { directions[it.key]?.timetable != null } -> if (isReading) StopNotice.LOADING else StopNotice.FAILED
+            // Il ne reste à montrer que les horaires prévus déjà lus
+            isOffline && shown.none { directions[it.key]?.timetable != null } -> if (isReading) StopNotice.LOADING else StopNotice.FAILED
             shown.isNotEmpty() -> null
             isReading -> StopNotice.LOADING
             groups.isNotEmpty() -> StopNotice.ARRIVAL_ONLY
