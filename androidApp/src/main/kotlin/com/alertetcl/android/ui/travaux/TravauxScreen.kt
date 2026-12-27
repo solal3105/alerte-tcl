@@ -60,7 +60,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,14 +84,19 @@ import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
+import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.models.TravauxImportance
 import com.alertetcl.shared.models.TravauxNatureChantier
+import com.alertetcl.shared.models.TravauxType
 import com.alertetcl.shared.viewmodels.TravauxViewModel
 import com.google.gson.JsonObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -101,16 +105,19 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
-private const val POLY_SRC     = "travaux-poly-src"
-private const val OUTLINE_SRC  = "travaux-outline-src"
-private const val MARKERS_SRC  = "travaux-markers-src"
-private const val POLY_LAYER   = "travaux-poly-layer"
+private const val AREAS_SRC = "travaux-areas-src"
+private const val MARKERS_SRC = "travaux-markers-src"
+private const val AREAS_LAYER = "travaux-areas-layer"
 private const val OUTLINE_LAYER = "travaux-outline-layer"
 private const val MARKERS_LAYER = "travaux-markers-layer"
+
+/** Ce qui fait l'aspect d'un chantier sur la carte : la couleur de son avancement, son type et la gêne qu'il cause. */
+private data class TravauxLook(val colorHex: String, val type: TravauxType, val importance: TravauxImportance) {
+    val key: String get() = "travaux_${colorHex}_${type}_$importance"
+}
 
 /** Carte des chantiers, ouverte depuis l'accueil de l'onglet « Autour de moi », sous [header] (la capsule de retour). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,7 +135,6 @@ fun TravauxScreen(header: @Composable () -> Unit) {
 
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
-    var currentZoom by remember { mutableDoubleStateOf(12.5) }
     val isDark = isSystemInDarkTheme()
     var isSatellite by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -169,7 +175,6 @@ fun TravauxScreen(header: @Composable () -> Unit) {
                             .target(LatLng(45.764043, 4.835659))
                             .zoom(12.5)
                             .build()
-                        map.addOnCameraIdleListener { currentZoom = map.cameraPosition.zoom }
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val pt = PointF(screen.x, screen.y)
@@ -226,86 +231,50 @@ fun TravauxScreen(header: @Composable () -> Unit) {
         }
     }
 
-    // Update polygons + markers on style/travaux change
+    // L'emprise et le repère de chaque chantier, préparés hors du fil de l'interface. Une image par aspect : des centaines de chantiers
+    // en partagent quelques dizaines.
     LaunchedEffect(mapStyle, filteredTravaux) {
         val style = mapStyle ?: return@LaunchedEffect
-        val tx = filteredTravaux
-
-        val now = System.currentTimeMillis() / 1000L
-        val polyFeatures = tx.flatMap { t ->
-            val colorHex = AppColors.travauxProgress(t.completionPercentage(now))
-            t.polygons.mapNotNull { ring ->
-                if (ring.size < 3) null
-                else {
-                    val outer = ring.map { c -> Point.fromLngLat(c.longitude, c.latitude) }
-                    val props = JsonObject().apply {
-                        addProperty("id", t.id)
-                        addProperty("fill", colorHex)
-                    }
-                    Feature.fromGeometry(Polygon.fromLngLats(listOf(outer)), props)
-                }
-            }
+        val now = System.currentTimeMillis() / 1000
+        val looks = filteredTravaux.map { TravauxLook(AppColors.travauxProgress(it.completionPercentage(now)), it.type, it.importance) }
+        val missing = looks.distinct().filter { style.getImage(it.key) == null }
+        val (areas, markers, images) = withContext(Dispatchers.Default) {
+            val shown = filteredTravaux.zip(looks)
+            Triple(
+                FeatureCollection.fromFeatures(shown.flatMap { (travaux, look) -> areaFeatures(travaux, look) }),
+                FeatureCollection.fromFeatures(shown.map { (travaux, look) -> markerFeature(travaux, look) }),
+                missing.associate { it.key to travauxMarkerBitmap(it) }
+            )
         }
-        val outlineFeatures = tx.flatMap { t ->
-            val colorHex = AppColors.travauxProgress(t.completionPercentage(now))
-            t.polygons.mapNotNull { ring ->
-                if (ring.size < 3) null
-                else {
-                    val pts = ring.map { c -> Point.fromLngLat(c.longitude, c.latitude) }
-                    val props = JsonObject().apply { addProperty("stroke", colorHex) }
-                    Feature.fromGeometry(LineString.fromLngLats(pts), props)
-                }
-            }
+        // Le style a pu être remplacé (thème, satellite) pendant la préparation
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        images.forEach { (key, bitmap) -> style.addImage(key, bitmap) }
+        val source = style.getSourceAs<GeoJsonSource>(AREAS_SRC)
+        if (source != null) {
+            source.setGeoJson(areas)
+            style.getSourceAs<GeoJsonSource>(MARKERS_SRC)?.setGeoJson(markers)
+            return@LaunchedEffect
         }
-        val markerFeatures = tx.map { t ->
-            val pct = t.completionPercentage(now)
-            val colorHex = AppColors.travauxProgress(pct)
-            val iconId = "travaux_${t.id}"
-            if (style.getImage(iconId) == null)
-                style.addImage(iconId, travauxMarkerBitmap(colorHex, t.type.iconKey, t.importance))
-            val props = JsonObject().apply {
-                addProperty("id", t.id)
-                addProperty("icon", iconId)
-            }
-            Feature.fromGeometry(Point.fromLngLat(t.centroid.longitude, t.centroid.latitude), props)
+        style.addSource(GeoJsonSource(AREAS_SRC, areas))
+        val fill = FillLayer(AREAS_LAYER, AREAS_SRC).withProperties(PropertyFactory.fillColor(Expression.get("color")), PropertyFactory.fillOpacity(0.35f))
+        val outline = LineLayer(OUTLINE_LAYER, AREAS_SRC).withProperties(
+            PropertyFactory.lineColor(Expression.get("color")),
+            PropertyFactory.lineWidth(3f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+        )
+        for (layer in listOf(fill, outline)) {
+            layer.setMinZoom(MapStyle.ZOOM_WORK_AREAS.toFloat())
+            style.addLayer(layer)
         }
-
-        if (style.getSource(POLY_SRC) == null) {
-            style.addSource(GeoJsonSource(POLY_SRC, FeatureCollection.fromFeatures(polyFeatures)))
-            style.addLayer(FillLayer(POLY_LAYER, POLY_SRC).withProperties(
-                PropertyFactory.fillColor(org.maplibre.android.style.expressions.Expression.get("fill")),
-                PropertyFactory.fillOpacity(0.35f)
-            ))
-        } else style.getSourceAs<GeoJsonSource>(POLY_SRC)?.setGeoJson(FeatureCollection.fromFeatures(polyFeatures))
-
-        if (style.getSource(OUTLINE_SRC) == null) {
-            style.addSource(GeoJsonSource(OUTLINE_SRC, FeatureCollection.fromFeatures(outlineFeatures)))
-            style.addLayer(LineLayer(OUTLINE_LAYER, OUTLINE_SRC).withProperties(
-                PropertyFactory.lineColor(org.maplibre.android.style.expressions.Expression.get("stroke")),
-                PropertyFactory.lineWidth(3f),
-                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
-            ))
-        } else style.getSourceAs<GeoJsonSource>(OUTLINE_SRC)?.setGeoJson(FeatureCollection.fromFeatures(outlineFeatures))
-
-        if (style.getSource(MARKERS_SRC) == null) {
-            style.addSource(GeoJsonSource(MARKERS_SRC, FeatureCollection.fromFeatures(markerFeatures)))
-            style.addLayer(SymbolLayer(MARKERS_LAYER, MARKERS_SRC).withProperties(
-                PropertyFactory.iconImage(org.maplibre.android.style.expressions.Expression.get("icon")),
-                PropertyFactory.iconAllowOverlap(true),
-                PropertyFactory.iconIgnorePlacement(true),
-                PropertyFactory.iconAnchor("bottom"),
-                PropertyFactory.iconSize(1f)
-            ))
-        } else style.getSourceAs<GeoJsonSource>(MARKERS_SRC)?.setGeoJson(FeatureCollection.fromFeatures(markerFeatures))
-    }
-
-    // Show polygons only when zoomed in enough (iOS parity)
-    LaunchedEffect(mapStyle, currentZoom) {
-        val style = mapStyle ?: return@LaunchedEffect
-        val vis = if (currentZoom > 13.0) Property.VISIBLE else Property.NONE
-        style.getLayer(POLY_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(OUTLINE_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+        style.addSource(GeoJsonSource(MARKERS_SRC, markers))
+        style.addLayer(SymbolLayer(MARKERS_LAYER, MARKERS_SRC).withProperties(
+            PropertyFactory.iconImage(Expression.get("icon")),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+            PropertyFactory.iconSize(1f)
+        ))
     }
 
     if (showFilterSheet) {
@@ -666,10 +635,25 @@ private fun drawImageVectorOnCanvas(
     canvas.restore()
 }
 
-/** Marker iso iOS : disque coloré (progression) + icône vectorielle type + badge importance en haut-droite. */
-private fun travauxMarkerBitmap(colorHex: String, typeIconKey: String, importance: TravauxImportance): Bitmap {
+private fun areaFeatures(travaux: Travaux, look: TravauxLook): List<Feature> = travaux.polygons.filter { it.size >= 3 }.map { ring ->
+    Feature.fromGeometry(
+        Polygon.fromLngLats(listOf(ring.map { Point.fromLngLat(it.longitude, it.latitude) })),
+        JsonObject().apply { addProperty("color", look.colorHex) }
+    )
+}
+
+private fun markerFeature(travaux: Travaux, look: TravauxLook): Feature = Feature.fromGeometry(
+    Point.fromLngLat(travaux.centroid.longitude, travaux.centroid.latitude),
+    JsonObject().apply {
+        addProperty("id", travaux.id)
+        addProperty("icon", look.key)
+    }
+)
+
+/** Le repère d'un chantier, comme sur iOS : le disque de son avancement, le pictogramme de son type, et la gêne en haut à droite. */
+private fun travauxMarkerBitmap(look: TravauxLook): Bitmap {
     val s = 80; val cx = s / 2f; val cy = s / 2f
-    val baseColor = AndroidColor.parseColor(colorHex)
+    val baseColor = AndroidColor.parseColor(look.colorHex)
     val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     val mainR = 26f
@@ -678,9 +662,9 @@ private fun travauxMarkerBitmap(colorHex: String, typeIconKey: String, importanc
         color = AndroidColor.WHITE; style = Paint.Style.STROKE; strokeWidth = 3f
     })
     // Icône Material centrée dans le disque (22px)
-    drawImageVectorOnCanvas(canvas, typeImageVector(typeIconKey), cx, cy, 22f, AndroidColor.WHITE)
+    drawImageVectorOnCanvas(canvas, typeImageVector(look.type.iconKey), cx, cy, 22f, AndroidColor.WHITE)
     // Badge importance en haut-droite (identique iOS)
-    when (importance) {
+    when (look.importance) {
         TravauxImportance.TRES_PERTURBANT -> {
             val br = 11f; val bx = cx + 18f; val by = cy - 18f
             canvas.drawCircle(bx, by, br, Paint(Paint.ANTI_ALIAS_FLAG).apply {

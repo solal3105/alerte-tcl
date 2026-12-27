@@ -7,6 +7,8 @@ import kotlin.math.pow
 /** Style des tracés de lignes sur la carte, identique sur iOS et Android. */
 object MapStyle {
     // ── Grille de zoom (niveaux de carte, identiques sur les deux plateformes) ──
+    /** À partir de ce zoom, un chantier montre son emprise (sur iOS, l'écran compte trois kilomètres de haut). */
+    const val ZOOM_WORK_AREAS = 13.0
     /** En dessous, chaque véhicule n'est qu'un point coloré ; au-dessus, un disque avec le numéro de ligne et sa flèche. */
     const val ZOOM_VEHICLE_BODY = 13.5
     /** À partir de ce zoom, les arrêts (et, dans l'onglet Parkings, les stations) apparaissent. */
