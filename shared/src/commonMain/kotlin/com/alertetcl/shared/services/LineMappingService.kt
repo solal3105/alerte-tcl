@@ -5,62 +5,38 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
-import com.alertetcl.shared.util.AppLogger
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.Clock
 import kotlinx.serialization.Serializable
 
 /**
- * Charge et met en cache le mapping code opérationnel SIRI → nom commercial TCL.
- * Source : endpoint /line-mapping du proxy (construit depuis code_ligne GeoServer).
- * Exemple : "3082" → "213", "4252" → "C202"
+ * Le nom commercial des lignes que le flux SIRI désigne par un code interne : « 3082 » pour la 213, « 4252 » pour la C202. Le relais le lit
+ * dans les tracés de Grand Lyon (`code_ligne`). Les véhicules attendent cette table pour se montrer.
  */
 class LineMappingService {
     private val client = HttpClientProvider.client
     private val url = NetworkConfiguration.PROXY_BASE_URL + "/line-mapping"
+    private val names = KeptTable("codes-lignes.txt", fetch = ::download)
 
-    private val mutex = Mutex()
-    private var cache: Pair<Map<String, String>, Long>? = null
-    private val cacheValidity = 86_400L
+    /** Code interne → nom commercial. */
+    @Throws(Exception::class)
+    suspend fun loadMapping(): Map<String, String> = MISSING_FROM_TRACES + names.get()
 
-    suspend fun loadMapping(): Map<String, String> {
-        mutex.withLock { cache }?.let { (data, ts) ->
-            if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
+    private suspend fun download(): Map<String, String> {
+        val resp = safeRequest {
+            client.get(url) { timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 } }
         }
-        return try {
-            val resp = safeRequest {
-                client.get(url) {
-                    timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
-                }
-            }
-            if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-            // Merge static fallbacks pour les lignes absentes de GeoServer
-            val mapping = safeDecode { staticFallback + resp.body<LineMappingResponse>().mapping }
-            mutex.withLock { cache = mapping to Clock.System.now().epochSeconds }
-            AppLogger.debug("LineMappingService: ${mapping.size} entrées chargées")
-            mapping
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            AppLogger.warn("LineMappingService: impossible de charger le mapping — ${e.message}")
-            // Retourne le cache périmé si disponible, sinon map vide
-            mutex.withLock { cache }?.first ?: emptyMap()
-        }
+        if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
+        return safeDecode { resp.body<LineMappingResponse>().mapping }
     }
 
     companion object {
         val shared = LineMappingService()
 
-        /** Codes absents de GeoServer mais connus — mapping statique de dernier recours. */
-        private val staticFallback: Map<String, String> = mapOf(
-            "7601" to "N1"   // Navigone N1 (bateau-bus Confluences)
-        )
+        /** Le Navigône N1 n'a pas de tracé dans ces couches. */
+        private val MISSING_FROM_TRACES = mapOf("7601" to "N1")
     }
 }
 

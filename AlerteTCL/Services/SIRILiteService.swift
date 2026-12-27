@@ -19,10 +19,6 @@ actor SIRILiteService {
         return Dictionary(stops.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }()
 
-    // Le mapping code_ligne SIRI → nom commercial est chargé dynamiquement
-    // depuis l'endpoint /line-mapping du proxy (construit depuis code_ligne GeoServer).
-    // Pré-chargé avant chaque fetch de véhicules et passé au parser.
-
     // Regex patterns (pré-compilés une fois)
     private static let lineNameRegex: NSRegularExpression =
         (try? NSRegularExpression(pattern: "::([^:]+):SYTRAL", options: [])) ?? NSRegularExpression()
@@ -111,7 +107,7 @@ actor SIRILiteService {
         
         do {
             let siriResponse = try Self.jsonDecoder.decode(SIRIResponse.self, from: data)
-            let lineMapping = await LineCodeMappingService.shared.loadMapping()
+            let lineMapping = (try? await LineMappingService.companion.shared.loadMapping()) ?? [:]
             let vehicles = parseVehicleData(siriResponse, lineMapping: lineMapping)
             
             #if DEBUG

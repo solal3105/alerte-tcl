@@ -12,7 +12,6 @@ import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.platform.BundledResources
-import com.alertetcl.shared.util.AppLogger
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -21,9 +20,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.Clock
 import kotlinx.serialization.Serializable
 
 /** Les lignes de [fetch] et leurs tracés, gardées sur le téléphone dans [file]. */
@@ -49,9 +45,7 @@ class BusLineService {
     private val baseURL = NetworkConfiguration.PROXY_BASE_URL + "/bus-lines"
 
     private val lines = keptLines("traces-bus.txt", fetch = ::download)
-    private val mutex = Mutex()
-    private var terminusCache: Pair<Map<String, String>, Long>? = null
-    private val cacheValidity = 86_400L
+    private val termini = KeptTable("bouts-bus.txt", fetch = ::downloadTermini)
 
     /** Toutes les lignes de bus et leurs tracés, gardés sur le téléphone. */
     @Throws(Exception::class)
@@ -62,21 +56,18 @@ class BusLineService {
             trace.properties.ligne?.let { NetworkLine(it, isTram = false, trace.geometry.coordinates) }
         }.joined()
 
-    /** Returns a map of `"${ligne}|A"` / `"${ligne}|R"` → terminus name.
-     *  Uses the /bus-termini proxy endpoint (geometry-stripped, ≈50 KB vs 22 MB). */
+    /** Le terminus de chaque sens, `"ligne|A"` / `"ligne|R"`, gardé sur le téléphone. */
     @Throws(Exception::class)
-    suspend fun fetchLineTermini(): Map<String, String> {
-        mutex.withLock { terminusCache }?.let { (data, ts) ->
-            if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
-        }
-        val url = NetworkConfiguration.PROXY_BASE_URL + "/bus-termini"
+    suspend fun fetchLineTermini(): Map<String, String> = termini.get()
+
+    private suspend fun downloadTermini(): Map<String, String> {
         val resp = safeRequest {
-            client.get(url) {
+            client.get(NetworkConfiguration.PROXY_BASE_URL + "/bus-termini") {
                 timeout { requestTimeoutMillis = NetworkConfiguration.HEAVY_TIMEOUT_SECONDS * 1000 }
             }
         }
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val termini = safeDecode {
+        return safeDecode {
             resp.body<BusTerminiResponse>().features
                 .mapNotNull { feature ->
                     val ligne = feature.properties.ligne ?: return@mapNotNull null
@@ -91,10 +82,6 @@ class BusLineService {
                 }
                 .toMap()
         }
-
-        mutex.withLock { terminusCache = termini to Clock.System.now().epochSeconds }
-        AppLogger.debug("BusLineService termini: ${termini.size} entries")
-        return termini
     }
 
     companion object {

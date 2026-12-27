@@ -107,6 +107,10 @@ ceux qui ne changent rien à moins d'un mètre. Ne pas les ranger autrement : un
 Grand Lyon envoie dans le flux SIRI des codes internes (`code_ligne`) au lieu des noms commerciaux affichés aux voyageurs.
 Le mapping est chargé dynamiquement depuis `/line-mapping` (proxy), construit à partir de l'attribut `code_ligne` des datasets GeoServer.
 
+Pour le construire, le relais relit chaque fois les 22 Mo de tracés, et les véhicules l'attendaient à chaque lancement. `LineMappingService`
+(module partagé, le même pour iOS et Android) le garde donc sur le téléphone, comme les terminus des bus (`/bus-termini`) que la fiche d'un
+arrêt attend : `KeptTable`, testé, redemandé au bout de deux jours, et une réponse incomplète ne fait oublier aucun code déjà connu.
+
 Note : SYTRAL n'implémente pas LinesDiscovery. Les seuls services SIRI disponibles sont :
 - VehicleMonitoring (positions temps réel)
 - EstimatedTimetables (horaires estimés)
