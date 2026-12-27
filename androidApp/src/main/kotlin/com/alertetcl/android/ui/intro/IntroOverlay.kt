@@ -62,6 +62,7 @@ import com.alertetcl.shared.design.WelcomeStage
 import com.alertetcl.shared.models.IntroProgress
 import com.alertetcl.shared.models.IntroStep
 import com.alertetcl.shared.models.TimetableIndex
+import com.alertetcl.shared.services.LineMappingService
 import com.alertetcl.shared.services.TimetableService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -82,6 +83,8 @@ fun IntroOverlay(steps: List<IntroStep>, onLastStep: () -> Unit, onFinish: () ->
 
     // Les lignes du réseau se chargent pendant la première page : la suivante les montre aussitôt
     LaunchedEffect(Unit) { runCatching { TimetableService.shared.fetchIndex() } }
+    // Et leurs codes : au premier lancement, les véhicules les attendraient pour se montrer
+    LaunchedEffect(Unit) { runCatching { LineMappingService.shared.loadMapping() } }
     LaunchedEffect(isOpen && progress.isLast, progress.isOver) {
         if (!progress.isOver) {
             if (!isOpen || !progress.isLast) return@LaunchedEffect

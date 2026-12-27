@@ -53,6 +53,8 @@ struct IntroView: View {
             .frame(width: width, height: height)
             .ignoresSafeArea()
         }
+        // Les codes des lignes : au premier lancement, les véhicules les attendraient pour se montrer
+        .task { _ = try? await LineMappingService.companion.shared.loadMapping() }
         .task(id: isOpen && progress.isLast) {
             guard isOpen, progress.isLast else { return }
             try? await Task.sleep(for: .milliseconds(900))

@@ -366,8 +366,8 @@ quelle hauteur sa carte met notre position (`mapCenter`) : le repère (`WelcomeP
 téléphone qui a déjà répondu à la question de la position ne voit pas cet écran. Pour annoncer une nouvelle version : changer
 le texte de `IntroStep.NEWS` et augmenter la révision. Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les
 notifications ne sont demandées qu'à ce moment-là et sur la cloche d'une ligne, la position sur son écran et sur le bouton de
-recentrage. La carte se charge sous le dernier écran (`onLastStep`), jamais avant : elle ralentirait la scène. Seule la liste des lignes est demandée dès l'ouverture, pour être là quand on y
-arrive.
+recentrage. La carte se charge sous le dernier écran (`onLastStep`), jamais avant : elle ralentirait la scène. Seules la liste des lignes,
+qu'une page montre, et la table de leurs codes, que les premiers véhicules attendent, sont demandées dès l'ouverture.
 
 ### Fiches horaires théoriques (GTFS)
 

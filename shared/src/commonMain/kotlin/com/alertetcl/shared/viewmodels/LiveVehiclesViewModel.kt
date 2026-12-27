@@ -25,7 +25,8 @@ import kotlinx.datetime.Clock
 class LiveVehiclesViewModel(
     private val service: SiriLiteService = SiriLiteService.shared,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** Tout de suite : au lancement, la demande part sans attendre que le premier écran, avec sa carte, soit dessiné. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _vehicles = MutableStateFlow<List<Vehicle>>(emptyList())
     val vehicles: StateFlow<List<Vehicle>> = _vehicles.asStateFlow()
