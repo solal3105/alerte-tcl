@@ -50,6 +50,7 @@ import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.StopNotice
+import com.alertetcl.shared.models.StopSheet
 import com.alertetcl.shared.models.StopSheetAnswers
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.network.PhoneNetwork
@@ -149,7 +150,7 @@ internal fun StopSheet(
                 { Icon(Icons.AutoMirrored.Filled.Accessible, "Accessible en fauteuil roulant", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp)) }
             } else null
         )
-        if (lines.size >= LINES_WITH_SHORTCUTS) {
+        if (lines.size >= StopSheet.LINES_WITH_SHORTCUTS) {
             LineShortcuts(lines.map { it.line }, onSelect = { index -> scope.launch { list.animateScrollToItem(index) } })
         }
         // Seules les cartes à l'écran existent et suivent l'heure : un grand pôle en compte une vingtaine.
@@ -181,9 +182,7 @@ internal fun StopSheet(
     }
 }
 
-/** À partir de ce nombre de lignes, la fiche les rappelle en haut : on y trouve la sienne sans tout parcourir. */
-private const val LINES_WITH_SHORTCUTS = 4
-
+/** Les lignes de l'arrêt : toucher un badge mène à sa carte. */
 @Composable
 private fun LineShortcuts(lines: List<String>, onSelect: (Int) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 13.dp), modifier = Modifier.fillMaxWidth()) {

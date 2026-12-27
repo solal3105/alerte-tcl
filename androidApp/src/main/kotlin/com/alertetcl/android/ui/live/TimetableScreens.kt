@@ -290,7 +290,7 @@ private fun StopsScreen(line: String, direction: TimetableDirectionSummary, onSe
         null -> LoadingBox("Chargement de la ligne…")
         else -> result.fold(
             onSuccess = { timetable ->
-                val accent = lineColor(timetable.line)
+                val lineColor = colorFromHex(LineColors.routeStrokeHex(timetable.line))
                 val trimmed = query.trim()
                 val groups = timetable.stopGroups
                 val indexes = groups.indices.filter { trimmed.isEmpty() || groups[it].name.contains(trimmed, ignoreCase = true) }
@@ -307,7 +307,7 @@ private fun StopsScreen(line: String, direction: TimetableDirectionSummary, onSe
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ListedStop(
-                                if (isEnd) TrackStop.LISTED_END else TrackStop.LISTED, accent, MaterialTheme.colorScheme.surface,
+                                TrackStop.listed(isEnd, isYours = false), lineColor, MaterialTheme.colorScheme.surface,
                                 comesFrom = stopIndex > 0 && trimmed.isEmpty(), goesOn = stopIndex < groups.lastIndex && trimmed.isEmpty()
                             )
                             Text(
@@ -588,7 +588,7 @@ private fun DayChip(label: String, target: LocalDate, selected: LocalDate, timet
 
 @Composable
 private fun TripScreen(timetable: LineTimetable, tripIndex: Int, highlightedStopIndex: Int) {
-    val accent = lineColor(timetable.line)
+    val lineColor = colorFromHex(LineColors.routeStrokeHex(timetable.line))
     val calls = remember(timetable, tripIndex) { timetable.calls(tripIndex) }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -599,21 +599,20 @@ private fun TripScreen(timetable: LineTimetable, tripIndex: Int, highlightedStop
             )
             SectionLabel("Arrêts desservis", Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp))
         }
-        items(calls, key = { it.position }) { call -> TripCallRow(call, accent, call.stopIndex == highlightedStopIndex, isFirst = call.position == 0, isLast = call.position == calls.lastIndex) }
+        items(calls, key = { it.position }) { call -> TripCallRow(call, lineColor, call.stopIndex == highlightedStopIndex, isFirst = call.position == 0, isLast = call.position == calls.lastIndex) }
     }
 }
 
 @Composable
-private fun TripCallRow(call: TimetableCall, accent: Color, highlighted: Boolean, isFirst: Boolean, isLast: Boolean) {
-    val color = if (highlighted) accent else MaterialTheme.colorScheme.onSurface
-    val stop = if (highlighted) TrackStop.LISTED_YOURS else if (isFirst || isLast) TrackStop.LISTED_END else TrackStop.LISTED
+private fun TripCallRow(call: TimetableCall, lineColor: Color, highlighted: Boolean, isFirst: Boolean, isLast: Boolean) {
+    val color = if (highlighted) lineColor else MaterialTheme.colorScheme.onSurface
     Row(modifier = Modifier.padding(horizontal = 20.dp).listedStop(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             call.time, fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = color,
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.width(56.dp)
         )
-        ListedStop(stop, accent, MaterialTheme.colorScheme.surface, comesFrom = !isFirst, goesOn = !isLast)
+        ListedStop(TrackStop.listed(isEnd = isFirst || isLast, isYours = highlighted), lineColor, MaterialTheme.colorScheme.surface, comesFrom = !isFirst, goesOn = !isLast)
         Text(
             call.stop.name, style = MaterialTheme.typography.bodyMedium, color = color,
             fontWeight = if (highlighted || isFirst || isLast) FontWeight.SemiBold else FontWeight.Normal,

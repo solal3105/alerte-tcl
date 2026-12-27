@@ -5,6 +5,11 @@ class StopSheet internal constructor(val rows: List<StopRow>, val notice: StopNo
     /** Une carte par ligne : celles que l'usager suit d'abord, puis les autres, dans l'ordre des modes. */
     fun lines(followed: List<String>): List<StopLine> =
         rows.groupBy { it.group.line }.map { (line, rows) -> StopLine(line, rows) }.sortedBy { it.line !in followed }
+
+    companion object {
+        /** À partir de ce nombre de lignes, la fiche les rappelle en haut : on y trouve la sienne sans tout parcourir. */
+        const val LINES_WITH_SHORTCUTS = 4
+    }
 }
 
 /** Une ligne à un arrêt, avec tous ses sens. */

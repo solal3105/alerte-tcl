@@ -81,6 +81,8 @@ enum class TrackStop(val size: Double, val border: Double) {
         const val LIST_RAIL = 4.0
         const val LIST_WIDTH = 20.0
         const val LIST_ROW = 44.0
+
+        fun listed(isEnd: Boolean, isYours: Boolean): TrackStop = if (isYours) LISTED_YOURS else if (isEnd) LISTED_END else LISTED
     }
 }
 

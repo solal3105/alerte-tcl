@@ -26,7 +26,6 @@ class VehicleJourney private constructor(
     /** Il n'y a rien avant [last] : c'est le départ de sa course. */
     internal val isLeaving: Boolean get() = start != null
 
-
     /** Le bout de la course ; null quand c'est déjà [next]. */
     val terminus: JourneyStop? = following.lastOrNull()
 
