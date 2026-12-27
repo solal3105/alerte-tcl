@@ -54,7 +54,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 retire de l'application publiée ce dont elle ne se sert pas et raccourcit les noms, ce que la Play Console demande
+            // d'ici février 2027. Les bibliothèques (sérialisation, Ktor, MapLibre, Play Billing, WorkManager) apportent leurs propres
+            // règles de conservation ; les nôtres sont dans proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
