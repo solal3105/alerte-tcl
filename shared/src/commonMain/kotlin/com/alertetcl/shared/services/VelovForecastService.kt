@@ -18,6 +18,7 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import com.alertetcl.shared.platform.readLocalFile
 import com.alertetcl.shared.platform.writeLocalFile
 import com.alertetcl.shared.util.AppLogger
@@ -236,7 +237,7 @@ class VelovForecastService {
 
     private suspend fun fetchText(url: String, timeoutSeconds: Long): String {
         val response = safeRequest {
-            client.get(url) { timeout { requestTimeoutMillis = timeoutSeconds * 1000 } }
+            client.get(url) { timeout { within(timeoutSeconds) } }
         }
         if (response.status != HttpStatusCode.OK) throw ApiError.HttpError(response.status.value)
         return safeRequest { response.bodyAsText() }

@@ -6,6 +6,7 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -31,7 +32,7 @@ class PlaceSearchService {
                 parameter("q", query)
                 parameter("index", "address,poi")
                 parameter("limit", LIMIT)
-                timeout { requestTimeoutMillis = NetworkConfiguration.FAST_TIMEOUT_SECONDS * 1000 }
+                timeout { within(NetworkConfiguration.FAST_TIMEOUT_SECONDS) }
             }
         }
         if (response.status != HttpStatusCode.OK) throw ApiError.HttpError(response.status.value)

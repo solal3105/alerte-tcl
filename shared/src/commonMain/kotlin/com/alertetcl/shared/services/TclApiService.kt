@@ -3,19 +3,13 @@ package com.alertetcl.shared.services
 import com.alertetcl.shared.models.AlertIdentity
 import com.alertetcl.shared.models.TCLAlert
 import com.alertetcl.shared.models.TransportMode
-import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
-import com.alertetcl.shared.network.NetworkConfiguration
+import com.alertetcl.shared.network.askRelay
 import com.alertetcl.shared.network.dto.AlertsApiResponse
 import com.alertetcl.shared.network.safeDecode
-import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.parseIsoEpoch
 import io.ktor.client.call.body
-import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
-import io.ktor.client.statement.HttpResponse
-import io.ktor.http.HttpStatusCode
 import kotlinx.datetime.Clock
 
 /**
@@ -23,29 +17,12 @@ import kotlinx.datetime.Clock
  */
 class TclApiService {
 
-    private val endpoint = NetworkConfiguration.PROXY_BASE_URL + "/alerts"
     private val client = HttpClientProvider.client
 
     suspend fun fetchAlerts(): List<TCLAlert> {
         // Mode démo : alertes simulées pour capture d'écran, cf. DemoShowcase.
         if (com.alertetcl.shared.util.DemoShowcase.isAlertsCase) return com.alertetcl.shared.util.DemoShowcase.alerts()
-        val response: HttpResponse = try {
-            safeRequest {
-                client.get(endpoint) {
-                    timeout { requestTimeoutMillis = NetworkConfiguration.FAST_TIMEOUT_SECONDS * 1000 }
-                }
-            }
-        } catch (e: ApiError.NetworkError) {
-            AppLogger.error("TclApiService: erreur réseau", e.cause)
-            throw e
-        }
-
-        when (response.status) {
-            HttpStatusCode.OK -> { /* continue */ }
-            HttpStatusCode.Unauthorized -> throw ApiError.Unauthorized
-            else -> throw ApiError.HttpError(response.status.value)
-        }
-
+        val response = client.askRelay("/alerts")
         val now = Clock.System.now().epochSeconds
         val alerts = safeDecode {
             response.body<AlertsApiResponse>().values.map { dto ->

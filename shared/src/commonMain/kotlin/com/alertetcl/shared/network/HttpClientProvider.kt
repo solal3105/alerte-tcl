@@ -28,9 +28,9 @@ object HttpClientProvider {
             install(ContentNegotiation) { json(json) }
             install(UserAgent) { agent = NetworkConfiguration.USER_AGENT }
             install(HttpTimeout) {
-                requestTimeoutMillis = NetworkConfiguration.HEAVY_TIMEOUT_SECONDS * 1000
-                connectTimeoutMillis = NetworkConfiguration.FAST_TIMEOUT_SECONDS * 1000
-                socketTimeoutMillis  = NetworkConfiguration.HEAVY_TIMEOUT_SECONDS * 1000
+                within(NetworkConfiguration.HEAVY_TIMEOUT_SECONDS)
+                // Android refrappe à la porte d'un serveur après une, trois et sept secondes, puis plus avant la quinzième : autant repartir
+                connectTimeoutMillis = 8_000
             }
             install(Logging) {
                 level = LogLevel.NONE

@@ -23,7 +23,7 @@ internal suspend inline fun <reified Feature, Item : Any> HttpClient.wholeLayer(
     do {
         val response = safeRequest {
             get(if (read == 0) firstPage else "$firstPage&startIndex=$read") {
-                timeout { requestTimeoutMillis = NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS * 1000 }
+                timeout { within(NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS) }
             }
         }
         if (response.status != HttpStatusCode.OK) throw ApiError.HttpError(response.status.value)

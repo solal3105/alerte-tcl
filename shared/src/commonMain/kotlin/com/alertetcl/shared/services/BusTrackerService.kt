@@ -3,6 +3,7 @@ package com.alertetcl.shared.services
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -31,7 +32,7 @@ class BusTrackerService {
         return try {
             val resp = safeRequest {
                 client.get("$baseURL?networkId=$networkId&number=$fleetNumber") {
-                    timeout { requestTimeoutMillis = 8_000L }
+                    timeout { within(8) }
                 }
             }
             if (resp.status != HttpStatusCode.OK) return null

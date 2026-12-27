@@ -264,6 +264,14 @@ boucle attend donc toujours sa réponse avant sa pause : redemandée avant, elle
 l'écran (chantiers, arceaux, alertes, coupures) se redemande de même tant qu'il n'est pas venu, et de moins en moins souvent quand c'est
 le serveur qui ne répond pas : `untilAnswered`, sur les deux plateformes, au rythme de `RetryPace` (module partagé, testé).
 
+Dans un tunnel, le téléphone croit souvent encore capter, et les demandes se taisent au lieu d'échouer. Les routes en direct du relais
+passent donc par `askRelay` (module partagé, testé ; `NetworkConfiguration.askRelay` pour les demandes propres à iOS) : le relais répondant
+toujours, son silence dit que le réseau manque, et l'application aussi. Toute demande prend sa durée avec `within`, qui laisse au serveur
+moins de temps pour se taire que pour répondre : c'est à ce silence qu'OkHttp reconnaît une connexion devenue muette. Avec une durée plus
+courte que le silence permis, il la gardait, et toutes les demandes suivantes s'y perdaient (reproduit le 27 décembre 2026). Une liste en
+direct que le réseau n'a pas donnée garde ses derniers passages, et ne dit jamais que rien n'est annoncé (`LiveDepartures`,
+`StopSheetAnswers`).
+
 Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais des `Map` de SwiftUI : celles-ci montent une vue
 entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
 l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères

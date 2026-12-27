@@ -11,6 +11,7 @@ import com.alertetcl.shared.network.dto.LineTraceFeature
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.network.wholeLayer
+import com.alertetcl.shared.network.within
 import com.alertetcl.shared.platform.BundledResources
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
@@ -63,7 +64,7 @@ class BusLineService {
     private suspend fun downloadTermini(): Map<String, String> {
         val resp = safeRequest {
             client.get(NetworkConfiguration.PROXY_BASE_URL + "/bus-termini") {
-                timeout { requestTimeoutMillis = NetworkConfiguration.HEAVY_TIMEOUT_SECONDS * 1000 }
+                timeout { within(NetworkConfiguration.HEAVY_TIMEOUT_SECONDS) }
             }
         }
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)

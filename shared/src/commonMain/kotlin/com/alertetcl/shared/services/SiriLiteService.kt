@@ -8,20 +8,15 @@ import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.LivePolling
-import com.alertetcl.shared.network.NetworkConfiguration
+import com.alertetcl.shared.network.askRelay
 import com.alertetcl.shared.network.dto.MonitoredCallDto
 import com.alertetcl.shared.network.dto.SIRIResponse
 import com.alertetcl.shared.network.safeDecode
-import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.parseDurationSeconds
 import com.alertetcl.shared.util.parseIsoEpoch
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
-import io.ktor.client.statement.HttpResponse
-import io.ktor.http.HttpStatusCode
 
 /** Positions reçues, et délai annoncé par le relais avant sa copie suivante (cf. [LivePolling]). */
 data class VehicleBatch(val vehicles: List<Vehicle>, val refreshInMs: Long?)
@@ -31,8 +26,6 @@ data class VehicleBatch(val vehicles: List<Vehicle>, val refreshInMs: Long?)
  * Le proxy convertit le XML SIRI en JSON.
  */
 class SiriLiteService(private val client: HttpClient = HttpClientProvider.client) {
-
-    private val endpoint = NetworkConfiguration.PROXY_BASE_URL + "/vehicles"
 
     /** Provider de noms d'arrêts GTFS — chargé via le bundle natif. */
     var stopNameLookup: (String) -> String? = { null }
@@ -57,16 +50,7 @@ class SiriLiteService(private val client: HttpClient = HttpClientProvider.client
                 else        -> return VehicleBatch(DemoShowcase.vehicles(), null)
             }
         }
-        val response: HttpResponse = safeRequest {
-            client.get(endpoint) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.FAST_TIMEOUT_SECONDS * 1000 }
-            }
-        }
-
-        if (response.status != HttpStatusCode.OK) {
-            throw ApiError.HttpError(response.status.value)
-        }
-
+        val response = client.askRelay("/vehicles")
         val lineMapping = LineMappingService.shared.loadMapping()
         return VehicleBatch(
             safeDecode { parseVehicles(response.body(), lineMapping) },

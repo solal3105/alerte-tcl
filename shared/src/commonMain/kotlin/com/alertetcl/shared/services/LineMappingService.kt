@@ -5,6 +5,7 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -26,7 +27,7 @@ class LineMappingService {
 
     private suspend fun download(): Map<String, String> {
         val resp = safeRequest {
-            client.get(url) { timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 } }
+            client.get(url) { timeout { within(NetworkConfiguration.SHARED_TIMEOUT_SECONDS) } }
         }
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
         return safeDecode { resp.body<LineMappingResponse>().mapping }

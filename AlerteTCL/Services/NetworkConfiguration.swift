@@ -71,6 +71,17 @@ enum NetworkConfiguration {
         throw ServiceError.offline
     }
 
+    /// La réponse du relais à `request`, une de ses routes en direct (`liveRoute`). Il en donne toujours une en quelques secondes, quitte à
+    /// dire que Grand Lyon se tait : sans réponse, c'est donc le réseau qui manque, même si le téléphone croit encore capter.
+    static func askRelay(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await data(for: request)
+        } catch let error as URLError where error.code == .timedOut {
+            PhoneNetwork.shared.lost()
+            throw ServiceError.offline
+        }
+    }
+
     /// Attend avant de redemander quelque chose : trois secondes au plus tant que le réseau manque (`PhoneNetwork`, module partagé).
     static func pause(milliseconds: Int64) async {
         try? await Task.sleep(for: .milliseconds(PhoneNetwork.shared.pauseMs(ms: milliseconds)))

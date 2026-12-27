@@ -10,6 +10,7 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -83,7 +84,7 @@ class TimetableService {
     private suspend inline fun <reified T> fetchJson(url: String): T {
         val resp = safeRequest {
             client.get(url) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
+                timeout { within(NetworkConfiguration.SHARED_TIMEOUT_SECONDS) }
             }
         }
         when (resp.status) {

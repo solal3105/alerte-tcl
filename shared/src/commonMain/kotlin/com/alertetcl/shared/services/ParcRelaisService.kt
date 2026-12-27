@@ -7,10 +7,12 @@ import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
+import com.alertetcl.shared.network.askRelay
 import com.alertetcl.shared.network.dto.ParcRelaisRealtimeResponse
 import com.alertetcl.shared.network.dto.ParcRelaisStaticResponse
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import com.alertetcl.shared.util.AppLogger
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
@@ -24,8 +26,7 @@ import kotlinx.datetime.Clock
 class ParcRelaisService {
 
     private val client = HttpClientProvider.client
-    private val staticUrl   = NetworkConfiguration.PROXY_BASE_URL + "/parc-relais?f=application/json&limit=100&sortby=gid"
-    private val realtimeUrl = NetworkConfiguration.PROXY_BASE_URL + "/parc-relais-tr?f=application/json&limit=100&sortby=gid"
+    private val staticUrl = NetworkConfiguration.PROXY_BASE_URL + "/parc-relais?f=application/json&limit=100&sortby=gid"
 
     private val mutex = Mutex()
     private var cachedStatic: List<Parking>? = null
@@ -74,7 +75,7 @@ class ParcRelaisService {
     private suspend fun fetchStatic(): List<Parking> {
         val resp = safeRequest {
             client.get(staticUrl) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
+                timeout { within(NetworkConfiguration.SHARED_TIMEOUT_SECONDS) }
             }
         }
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
@@ -106,12 +107,7 @@ class ParcRelaisService {
     }
 
     private suspend fun fetchRealtimeMap(): Map<String, Int> {
-        val resp = safeRequest {
-            client.get(realtimeUrl) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
-            }
-        }
-        if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
+        val resp = client.askRelay("/parc-relais-tr?f=application/json&limit=100&sortby=gid")
         return safeDecode {
             resp.body<ParcRelaisRealtimeResponse>().features.mapNotNull { f ->
                 val d = f.properties.nbTotPlaceDispo ?: return@mapNotNull null

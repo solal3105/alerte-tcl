@@ -132,7 +132,7 @@ actor ParcRelaisService {
 
     private func fetchRealtimeMap() async throws -> [String: Int] {
         guard let url = URL(string: realtimeURL) else { throw ServiceError.invalidURL }
-        let (data, _) = try await NetworkConfiguration.data(for: NetworkConfiguration.request(url: url, timeout: NetworkConfiguration.sharedTimeout))
+        let (data, _) = try await NetworkConfiguration.askRelay(NetworkConfiguration.request(url: url, timeout: NetworkConfiguration.sharedTimeout))
         let resp = try JSONDecoder().decode(ParcRelaisRealtimeResponse.self, from: data)
         var map: [String: Int] = [:]
         for feature in resp.features {
