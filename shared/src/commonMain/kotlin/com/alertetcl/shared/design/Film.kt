@@ -6,13 +6,24 @@ package com.alertetcl.shared.design
  *
  * @param pixelWidth sa largeur sur [pixelHeight], en pixels ; elle se montre à [DENSITY] pixels par point.
  * @param loopsFrom quand il recommence, il repart de cet instant, en secondes.
+ * @param answersFrom quand on le touche, il repart de cet instant ; nul : il ne réagit pas.
+ * @param hasNight faux quand il est le même de jour et de nuit.
  */
-enum class Film(val key: String, private val pixelWidth: Int, private val pixelHeight: Int, val loopsFrom: Double = 0.0) {
+enum class Film(
+    val key: String, private val pixelWidth: Int, private val pixelHeight: Int,
+    val loopsFrom: Double = 0.0, val answersFrom: Double? = null, val hasNight: Boolean = true
+) {
     /**
      * Le tram de l'icône se réveille, en bondit et nous salue, puis il attend : seule cette attente recommence. L'image fixe
      * est celle de l'icône, de jour ; la scène de l'accueil le place ([WelcomePicture]).
      */
     WELCOME("accueil", 1152, 1152, loopsFrom = 6.3),
+
+    /**
+     * En haut de la page « À propos » ([AboutOpening]), le tram de l'icône se réveille et nous salue, puis il attend. Il fait
+     * toujours jour dans l'icône.
+     */
+    ABOUT("apropos", 1040, 880, loopsFrom = 4.75, answersFrom = 0.6, hasNight = false),
 
     /** Il se gare en marche arrière et frôle le panneau, qui fait un tour sur lui-même. */
     PARKING("parking", 416, 304),
