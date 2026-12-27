@@ -4,6 +4,7 @@ import com.alertetcl.shared.vehicle3d.LedSign
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 class LedSignTest {
     private val width = 40
@@ -20,7 +21,7 @@ class LedSignTest {
         val number = LedSign("C3", null).whole
         val start = long.at(0.0, width)
         assertEquals(long.whole.take(width), start, "d'abord le début du texte")
-        for (tenth in 0..100) {
+        for (tenth in 0..50) {
             val shown = long.at(tenth / 10.0, width)
             assertEquals(width, shown.size)
             assertEquals(number, shown.take(number.size))
@@ -29,11 +30,12 @@ class LedSignTest {
     }
 
     @Test
-    fun theDestinationComesBackToItsStart() {
-        val start = long.at(0.0, width)
-        // Une pause, un tour complet, et la revoilà en place
-        val back = (24..200).first { long.at(it / 10.0 + 2.0, width) == start && long.at(it / 10.0, width) != start }
-        assertEquals(start, long.at(back / 10.0 + 2.3, width), "elle se repose à chaque tour")
+    fun theDestinationScrollsOnceThenLeavesTheNumberAlone() {
+        val moments = List(200) { long.at(it / 26.0, width) }
+        val over = moments.indexOf(long.still(width))
+        assertEquals(LedSign("C3", null).whole, moments[over])
+        assertTrue(moments[over - 2].drop(LedSign("C3", null).whole.size).count { it != 0 } <= 2, "la destination est partie avant que le numéro soit seul")
+        assertEquals(1, moments.drop(over).distinct().size, "plus rien ne bouge")
     }
 
     @Test

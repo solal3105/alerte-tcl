@@ -95,12 +95,12 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
     )
 
     private fun drawVehicle(frame: Frame) {
-        glUseProgram(programs.vehicle)
         glEnable(GL_DEPTH_TEST)
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
         bind(0, lightMap)
         bind(1, images.getValue(ModelImage.PAINT))
         frame.draws.forEachIndexed { i, draw ->
+            glUseProgram(if (draw.state.isCut) programs.lid else programs.vehicle)
             bindBlock(frame, i)
             draw.image?.let { bind(2, images.getValue(it)) }
             apply(draw.state)
@@ -140,6 +140,7 @@ internal class VehicleRenderer(model: Model3D, mouthIndices: ByteArray, private 
     /** Les programmes du module partagé, compilés une fois pour tous les véhicules d'un même contexte OpenGL. */
     class Programs {
         val vehicle = program(VehicleShader.glslVertex, VehicleShader.glslFragment, VehicleShader.textures)
+        val lid = program(VehicleShader.glslVertex, VehicleShader.glslLidFragment, VehicleShader.textures)
         val shadow = program(VehicleShader.glslShadowVertex, VehicleShader.glslShadowFragment, VehicleShader.shadowTextures)
         val finish = program(VehicleShader.glslFinishVertex, VehicleShader.glslFinishFragment, listOf("uImage"))
     }

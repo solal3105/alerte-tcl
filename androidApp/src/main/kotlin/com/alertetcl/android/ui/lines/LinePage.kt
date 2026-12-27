@@ -99,7 +99,9 @@ internal fun LinePage(
     // Une alerte déjà lue comme coupure est dans son bloc, avec son message.
     val lineAlerts = remember(news, blocks, line, nowEpoch) { LinesHub.lineAlerts(news.alerts, line, blocks.map { it.cut.id }.toSet(), nowEpoch) }
     val transportLine = LineRegistry.line(line)
+    // L'index peut arriver après la page, ouverte d'une notification : c'est lui qui dit que le C13 est un trolleybus.
     val summary = rememberTimetableIndex()?.line(line)
+    val vehicle = VehicleModel.ofLine(line)
     val askNotifications = rememberNotificationRequest()
     var showOptions by remember { mutableStateOf(false) }
     if (DemoShowcase.current == "alertes-options") LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); showOptions = true }
@@ -130,7 +132,7 @@ internal fun LinePage(
         val current = blocks.firstOrNull { it.phase == NetworkCuts.Phase.NOW }
         if (current == null) {
             LineNews(
-                line, isDisrupted = state.isDisrupted,
+                vehicle, isDisrupted = state.isDisrupted,
                 Modifier.padding(horizontal = 16.dp).openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -147,7 +149,7 @@ internal fun LinePage(
             val showOnMap = if (block.phase != NetworkCuts.Phase.NOW && NetworkCuts.previewCut(block.cut, nowEpoch) != null) {
                 { onShowCut(block.cut) }
             } else null
-            Box(Modifier.padding(horizontal = 16.dp)) { CutLineBlock(block, hasVehicle = block === current, onShowOnMap = showOnMap) }
+            Box(Modifier.padding(horizontal = 16.dp)) { CutLineBlock(block, vehicle.takeIf { block === current }, onShowOnMap = showOnMap) }
         }
         lineAlerts.ongoing.forEach { TCLAlertCard(it, isUpcoming = false, nowEpoch = nowEpoch) }
         if (summary != null && summary.directions.isNotEmpty()) {
@@ -222,10 +224,10 @@ private fun FollowButton(followed: Boolean, onFollow: () -> Unit, onChoose: () -
 
 /** Ce qui se passe sur une ligne et, à côté, son véhicule : content quand elle circule, embêté quand elle est perturbée. */
 @Composable
-internal fun LineNews(line: String, isDisrupted: Boolean, modifier: Modifier = Modifier, text: @Composable () -> Unit) {
+internal fun LineNews(vehicle: VehicleModel, isDisrupted: Boolean, modifier: Modifier = Modifier, text: @Composable () -> Unit) {
     PictureAndText(
         modifier, isPictureLast = true,
-        picture = { VehicleIllustration(VehicleModel.ofLine(line), VehicleDrawing.Place.LINE_PAGE, isWorried = isDisrupted) },
+        picture = { VehicleIllustration(vehicle, VehicleDrawing.Place.LINE_PAGE, isWorried = isDisrupted) },
         text = text
     )
 }

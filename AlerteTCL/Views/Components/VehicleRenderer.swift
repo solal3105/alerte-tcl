@@ -173,9 +173,10 @@ extension VehicleRenderer {
             let solid = try VehicleRenderer.pipeline(library, "vehicle", on: device)
             let hidden = try VehicleRenderer.pipeline(library, "vehicle", on: device, writesColor: false)
             let blended = try VehicleRenderer.pipeline(library, "vehicle", on: device, isBlended: true)
+            let lid = try VehicleRenderer.pipeline(library, "vehicle", pixels: "lid", on: device)
             let shadow = try VehicleRenderer.pipeline(library, "shadow", on: device, isBlended: true)
             settings = try DrawState.entries.map { state in
-                let pipeline = state == .shadow ? shadow : state.isBlended ? blended : state.writesColor ? solid : hidden
+                let pipeline = state == .shadow ? shadow : state.isCut ? lid : state.isBlended ? blended : state.writesColor ? solid : hidden
                 return try Settings(state: state, pipeline: pipeline, device: device)
             }
             finish = try VehicleRenderer.pipeline(library, "finish", on: device, isForScreen: true)
@@ -273,14 +274,14 @@ extension VehicleRenderer {
         layer.isOpaque = false
     }
 
-    /// Le programme `name`, prêt à peindre sur la toile, ou à la passer à l'écran.
+    /// Le programme `name`, prêt à peindre sur la toile, ou à la passer à l'écran ; ses pixels peuvent venir d'un autre, `pixels`.
     private static func pipeline(
-        _ library: MTLLibrary, _ name: String, on device: MTLDevice,
+        _ library: MTLLibrary, _ name: String, pixels: String? = nil, on device: MTLDevice,
         writesColor: Bool = true, isBlended: Bool = false, isForScreen: Bool = false
     ) throws -> MTLRenderPipelineState {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "\(name)Vertex")
-        descriptor.fragmentFunction = library.makeFunction(name: "\(name)Fragment")
+        descriptor.fragmentFunction = library.makeFunction(name: "\(pixels ?? name)Fragment")
         if name == "vehicle" { descriptor.vertexDescriptor = vertexLayout }
         guard let color = descriptor.colorAttachments[0] else { throw Failure.device }
         color.pixelFormat = isForScreen ? screenFormat : colorFormat

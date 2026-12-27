@@ -23,6 +23,11 @@ enum class DrawState(
     /** Dessiné même derrière ce qui est déjà là. */
     val ignoresDepth: Boolean = false,
     val stencil: Stencil = Stencil.NONE,
+    /**
+     * Ce qui dépasse d'un plan n'est pas peint. Seul dans ce cas : quand un programme peut renoncer à un point, la carte graphique
+     * calcule aussi tout ce qui est caché derrière.
+     */
+    val isCut: Boolean = false,
 ) {
     SOLID,
     WHEEL(faces = Faces.BOTH),
@@ -33,6 +38,8 @@ enum class DrawState(
     MOUTH(stencil = Stencil.INSIDE),
     GLASS_BACK(faces = Faces.BACK),
     GLASS(isBlended = true),
+    /** Une paupière, coupée au bord de son phare. */
+    LID(isCut = true),
     /** L'ombre au sol, peinte en dernier derrière tout le reste. */
     SHADOW(faces = Faces.BOTH, isBlended = true, writesDepth = false),
 }
@@ -64,10 +71,10 @@ class Frame internal constructor(
     /** Où commence le bloc du dessin de ce rang, en nombres ; celui de l'ombre suit le dernier. */
     fun blockOf(draw: Int): Int = 4 * (ShaderLayout.FRAME_SIZE + draw * ShaderLayout.DRAW_SIZE)
 
-    /** Vrai si on ne verrait pas la différence, à la taille d'une miniature, avec une image faite de ces données. */
+    /** Vrai si on ne verrait pas la différence avec une image faite de ces données : moins d'un quart de point. */
     internal fun looksLike(other: FloatArray?): Boolean {
         if (other == null || other.size != uniformCount) return false
         // Le cadrage et la place de l'appareil se comptent de loin : les mêmes écarts s'y voient vingt fois moins
-        return other.indices.all { abs(uniforms[it] - other[it]) < if (it / 4 <= ShaderLayout.EYE_NIGHT) 0.04f else 0.002f }
+        return other.indices.all { abs(uniforms[it] - other[it]) < (if (it / 4 <= ShaderLayout.EYE_NIGHT) 20f else 1f) / width }
     }
 }

@@ -14,6 +14,7 @@ struct LinePage: View {
     @Environment(\.showNetworkCut) private var showNetworkCut
     @State private var showOptions = false
 
+    /// L'index peut arriver après la page, ouverte d'une notification : c'est lui qui dit que le C13 est un trolleybus.
     private var summary: TimetableLineSummary? { viewModel.timetableIndex?.line(name: line) }
 
     var body: some View {
@@ -21,6 +22,7 @@ struct LinePage: View {
         let state = LinesHub.shared.state(file: viewModel.networkCuts, news: viewModel.news, line: line, nowEpoch: now)
         let blocks = NetworkCuts.shared.lineBlocks(file: viewModel.networkCuts, line: line, nowEpoch: now)
         let transportLine = TransportLine(named: line)
+        let vehicle = VehicleModel.companion.ofLine(line: line)
         // Une alerte déjà lue comme coupure est dans son bloc, avec son message.
         let lineAlerts = LinesHub.shared.lineAlerts(
             alerts: viewModel.news.alerts, line: line, shownIds: Set(blocks.map(\.cut.id)), nowEpoch: now
@@ -33,7 +35,7 @@ struct LinePage: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(state: state, transportLine: transportLine)
                 if current == nil {
-                    LineNews(line: line, isDisrupted: state.isDisrupted) {
+                    LineNews(vehicle: vehicle, isDisrupted: state.isDisrupted) {
                         VStack(alignment: .leading, spacing: 6) {
                             LineStatusTitle(sign: state.sign, title: state.status, isKnown: state.isKnown)
                             Text(LinesHub.shared.calmText(state: state))
@@ -45,7 +47,7 @@ struct LinePage: View {
                     .linesCard()
                 }
                 ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                    CutLineBlockView(block: block, hasVehicle: index == current, onShowOnMap: showOnMapAction(block, now: now))
+                    CutLineBlockView(block: block, vehicle: index == current ? vehicle : nil, onShowOnMap: showOnMapAction(block, now: now))
                         .padding(.horizontal, 16)
                 }
                 ForEach(ongoing) { alert in
@@ -187,13 +189,13 @@ struct LinePage: View {
 
 /// Ce qui se passe sur une ligne et, à côté, son véhicule : content quand elle circule, embêté quand elle est perturbée.
 struct LineNews<Words: View>: View {
-    let line: String
+    let vehicle: VehicleModel
     let isDisrupted: Bool
     @ViewBuilder let text: Words
 
     var body: some View {
         PictureAndText(isPictureLast: true) {
-            VehicleIllustration(model: VehicleModel.companion.ofLine(line: line), place: .linePage, isWorried: isDisrupted)
+            VehicleIllustration(model: vehicle, place: .linePage, isWorried: isDisrupted)
         } text: {
             text
         }

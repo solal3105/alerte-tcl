@@ -20,7 +20,7 @@
 		</dict>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Votre position est utilisée pour centrer la carte, afficher les arrêts, véhicules et parkings à proximité. Aucune donnée de localisation n'est transmise à un serveur.</string>
+	<string>Votre position est utilisée pour centrer la carte, afficher les arrêts, véhicules et parkings à proximité. Elle n'est ni enregistrée, ni envoyée à Lyon Pocket.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

@@ -4,13 +4,12 @@ import com.alertetcl.shared.models.DirectionMatching
 
 /**
  * La girouette d'un véhicule, en colonnes de sept points lumineux : le numéro de la ligne, puis la destination, qui
- * défile à côté de lui quand elle est trop longue. Le bit 0 d'une colonne est son point du haut.
+ * défile une fois à côté de lui quand elle est trop longue. Le bit 0 d'une colonne est son point du haut.
  */
 internal class LedSign(line: String, destination: String?) {
     private val number = write(line)
     private val name = destination?.let(::write).orEmpty()
     private val head = if (name.isEmpty()) number else number + blank(GAP)
-    private val loop = name + blank(LOOP_GAP)
 
     /** Tout le texte, qu'il tienne ou non. */
     val whole: List<Int> = head + name
@@ -18,18 +17,16 @@ internal class LedSign(line: String, destination: String?) {
     /** Ce qu'on lit sur une image fixe, où rien ne défile : la destination seulement si elle tient, elle aussi, dans [width] colonnes. */
     fun still(width: Int): List<Int> = if (whole.size <= width) whole else number
 
-    /** Ce que montre à l'instant [time] une girouette de [width] colonnes. */
+    /** Ce que montre une girouette de [width] colonnes, [time] secondes après l'arrivée de la destination ; trop longue, elle finit par laisser le numéro seul. */
     fun at(time: Double, width: Int): List<Int> {
-        if (whole.size <= width) return whole
-        val moving = time.mod(PAUSE + loop.size / SPEED) - PAUSE
-        val first = maxOf(0.0, moving * SPEED).toInt()
-        return head + List(maxOf(0, width - head.size)) { loop[(first + it) % loop.size] }
+        val first = maxOf(0.0, (time - PAUSE) * SPEED).toInt()
+        if (whole.size <= width || first >= name.size) return still(width)
+        return head + List(maxOf(0, width - head.size)) { name.getOrElse(first + it) { 0 } }
     }
 
     private companion object {
-        /** Colonnes éteintes entre le numéro et la destination, puis entre la fin de celle-ci et son retour. */
+        /** Colonnes éteintes entre le numéro et la destination. */
         const val GAP = 5
-        const val LOOP_GAP = 14
 
         /** Le début de la destination reste [PAUSE] secondes en place, puis défile de [SPEED] colonnes par seconde. */
         const val PAUSE = 2.4
