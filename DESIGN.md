@@ -153,9 +153,8 @@ immobile et centrée sur la position, sous un voile qui s'épaissit vers le bas 
 chacune avec le tram de l'icône dans une petite scène (« Mascotte »), une par entrée de `CityTile` (module partagé, dans
 l'ordre de l'énumération) : « Parkings voiture », « Arceaux vélos » et « Places deux-roues motorisés », deux par rangée, une
 tuile seule sur sa rangée prenant toute la largeur, puis « Travaux » en pleine largeur. Les Vélo'v n'y sont plus : ils ont
-leur onglet (refonte du 1er décembre 2026, voir « Vélo'v »). Chaque tuile porte son titre, une ligne descriptive
-(`CityTile.title` / `subtitle`) et, quand la donnée est là, le chiffre du moment en couleur : places libres, chantiers en
-cours (`CityOverview.liveLine`, chargé par `CityOverviewService`, chaque source indépendante).
+leur onglet (refonte du 1er décembre 2026, voir « Vélo'v »). Chaque tuile porte son titre et une ligne descriptive
+(`CityTile.title` / `subtitle`).
 
 Une tuile ouvre la carte correspondante (parkings ou chantiers). Sur iOS elle est poussée dans une
 `NavigationStack` : bouton de retour système, geste de balayage, titre de la tuile en ligne, barre

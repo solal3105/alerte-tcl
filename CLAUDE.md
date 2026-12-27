@@ -204,7 +204,7 @@ Quatre onglets : Transport, Vélo'v, Autour de moi, Info (route Android `ville`,
 Accueil = la ville immobile en fond (sur iOS une simple image, `CitySnapshot` : une carte vivante garderait sa mémoire tant que
 l'application est ouverte) + tuiles de verre (`CityTile`, module partagé : trois types de
 stationnement et les chantiers, textes `title`/`subtitle`, et un film de la mascotte, voir « Films de la
-mascotte ») avec les chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
+mascotte »). Puis la carte choisie
 (`ParkingMapView(parkingType:)` / `TravauxMapView` ; `ParkingScreen(type)` / `TravauxScreen`) : iOS la
 pousse dans une `NavigationStack` (retour système), Android pose une capsule de retour et un
 `BackHandler`. Style verre partagé : `glassSurface` + `MapGlassButton` (iOS, `GlassStyle.swift`),
