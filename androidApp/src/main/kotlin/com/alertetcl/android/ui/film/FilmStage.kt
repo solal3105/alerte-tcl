@@ -54,8 +54,17 @@ internal class FilmStage(
     }
 
     private fun startAgain() {
-        player?.seekTo((loopsFrom * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
+        seek(loopsFrom)
         player?.start()
+    }
+
+    /** On le touche : s'il n'est pas déjà occupé, il réagit, à partir de cet instant du film, en secondes. */
+    fun touch(answersFrom: Double) {
+        handler.post { attempt { if ((player?.currentPosition ?: 0) >= loopsFrom * 1000) seek(answersFrom) } }
+    }
+
+    private fun seek(moment: Double) {
+        player?.seekTo((moment * 1000).toLong(), MediaPlayer.SEEK_CLOSEST)
     }
 
     /** Il commence, ou reprend où il en était. */

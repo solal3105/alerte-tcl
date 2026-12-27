@@ -80,4 +80,5 @@ listés dans `DemoShowcase` et les captures de référence dans `captures-tests/
 
 ## Licence
 
-Code ouvert, usage personnel bienvenu sans restriction (voir `LICENSE`).
+Code ouvert, usage personnel bienvenu sans restriction (voir `LICENSE`). La photo de Solal, `apropos/portrait.webp`, est de Marie
+Allenou, pour Rue89Lyon : elle n'est pas à réutiliser.
