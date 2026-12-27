@@ -60,8 +60,8 @@ final class AnimatedVehicle: Identifiable {
 
         lastVehicle = vehicle
 
-        // Bruit < 1 m → ignorer
-        if dist < 1 { return }
+        // Sous un mètre, c'est le bruit du GPS : il garde sa place, et le cap qu'on lui connaît
+        if dist < 1, targetBearing != 0 || vehicle.bearing == 0 { return }
 
         // Handoff fluide : partir de la position interpolée actuelle. Un saut de plus de 500 m est une téléportation
         // (erreur GPS probable) : le véhicule y est tout de suite, comme avec « Réduire les animations ».

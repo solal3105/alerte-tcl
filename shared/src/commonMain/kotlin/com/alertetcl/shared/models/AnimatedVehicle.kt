@@ -28,8 +28,8 @@ class AnimatedVehicle(initial: Vehicle, now: Double) {
         val distance = fastDistance2D(here.position, newVehicle.coordinate)
         currentVehicle = newVehicle
         lastUpdateAt = now
-        // Sous un mètre, c'est le bruit du GPS : il garde sa place
-        if (distance < NOISE_METERS) return
+        // Sous un mètre, c'est le bruit du GPS : il garde sa place, et le cap qu'on lui connaît
+        if (distance < NOISE_METERS && (target.bearing != 0.0 || newVehicle.bearing == 0.0)) return
         val isJump = distance > JUMP_METERS
         target = StreetRide.Place(newVehicle.coordinate, newVehicle.bearing)
         source = if (isJump) target else here

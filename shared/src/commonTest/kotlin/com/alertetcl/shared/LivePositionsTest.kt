@@ -46,6 +46,8 @@ class LivePositionsTest {
         assertEquals("Dernier arrêt atteint : Bellecour A. Poncet", bus.knownStop?.line)
         assertEquals("2 min de retard", bus.delayText)
         assertEquals(200.0, bus.bearing)
+        // TCL écrit 0 le plein nord : ce n'est pas un cap inconnu
+        assertEquals(360.0, vehicle("C21", stop = 11518, destination = 50455, bearing = 0).bearing)
     }
 
     @Test

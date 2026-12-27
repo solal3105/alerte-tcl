@@ -53,6 +53,12 @@ class HeadingsTest {
         assertEquals(90.0, of(at(2.0, 0.0), at(300.0, 0.0)), absoluteTolerance = 0.5)
     }
 
+    @Test
+    fun dueNorthIsAHeadingLikeAnother() {
+        assertEquals(listOf(360.0, 360.0, 270.0, 90.0), listOf(0.0, 360.0, -90.0, 450.0).map { Headings.known(it) })
+        assertEquals(360.0, of(at(0.0, 0.0), at(0.0, 300.0)))
+    }
+
     /** 359,9 degrés est aussi près du nord que 0,1. */
     private fun turnedFromNorth(bearing: Double) = if (bearing > 180) bearing - 360 else bearing
 }

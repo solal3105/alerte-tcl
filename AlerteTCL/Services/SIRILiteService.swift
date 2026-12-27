@@ -161,7 +161,7 @@ actor SIRILiteService {
                 id: stableId,
                 latitude: latitude,
                 longitude: longitude,
-                bearing: journey.Bearing ?? headings.of(
+                bearing: journey.Bearing.map(Headings.companion.known(degrees:)) ?? headings.of(
                     id: stableId, place: LatLng(latitude: latitude, longitude: longitude),
                     goals: stops.places(refs: [stopRef, destinationRef].compactMap { $0 })
                 ),

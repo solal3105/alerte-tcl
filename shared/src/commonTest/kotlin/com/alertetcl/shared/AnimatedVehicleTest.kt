@@ -83,6 +83,9 @@ class AnimatedVehicleTest {
         assertEquals(200.0, vehicle.placeAt(10.0).bearing)
         vehicle.updateWith(bus(60.0, bearing = 0.0), streets = null, now = 20.0)
         assertEquals(0.0, vehicle.placeAt(20.0).bearing)
+        // À quai, son cap n'est parfois connu qu'une fois les arrêts chargés : il le prend sans attendre d'avancer
+        vehicle.updateWith(bus(60.0, bearing = 120.0), streets = null, now = 40.0)
+        assertEquals(120.0, vehicle.placeAt(40.0).bearing)
     }
 
     @Test

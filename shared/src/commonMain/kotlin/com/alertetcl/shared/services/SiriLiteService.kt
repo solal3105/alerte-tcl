@@ -92,7 +92,8 @@ class SiriLiteService(private val client: HttpClient = HttpClientProvider.client
                 id = vehicleId,
                 latitude = lat,
                 longitude = lon,
-                bearing = journey.Bearing ?: headings.of(vehicleId, LatLng(lat, lon), stops.places(listOfNotNull(stopRef, destinationRef))),
+                bearing = journey.Bearing?.let { Headings.known(it) }
+                    ?: headings.of(vehicleId, LatLng(lat, lon), stops.places(listOfNotNull(stopRef, destinationRef))),
                 lineRef = lineRef,
                 lineName = lineName,
                 vehicleType = type,

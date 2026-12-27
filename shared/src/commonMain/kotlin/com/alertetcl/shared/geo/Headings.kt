@@ -28,14 +28,20 @@ class Headings {
         return bearing
     }
 
-    private companion object {
+    companion object {
         /** En deçà, en mètres, il n'a pas avancé : c'est le bruit du GPS. */
-        const val STILL = 20.0
+        private const val STILL = 20.0
 
         /** Au-delà, sa position précédente date d'une autre course, ou d'avant une longue pause de l'application. */
-        const val LOST = 1000.0
+        private const val LOST = 1000.0
 
         /** En deçà, il est à cet arrêt. */
-        const val AT_STOP = 60.0
+        private const val AT_STOP = 60.0
+
+        /**
+         * Un cap que l'on connaît, de 0 exclu à 360 : partout dans l'application, 0 est celui qu'on ne connaît pas, alors que TCL écrit
+         * ainsi le plein nord, vers où va un véhicule sur soixante.
+         */
+        fun known(degrees: Double): Double = degrees.mod(360.0).let { if (it == 0.0) 360.0 else it }
     }
 }

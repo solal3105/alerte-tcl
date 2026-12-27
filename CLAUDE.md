@@ -133,6 +133,9 @@ que le véhicule n'en est pas parti. C'est donc l'absence de cap qui dit lequel 
 déplacement, ou leur prochain arrêt tant qu'on ne les a pas vus bouger. Le tout est dans le module partagé, testé (`LivePositionsTest`,
 `HeadingsTest`, `StopApproachTest`).
 
+Dans l'application, un cap de 0 est un cap inconnu : le véhicule n'a ni flèche, ni 3D quand on le suit. Or TCL écrit 0 le plein nord, vers
+où va un véhicule sur soixante. Tout cap connu, lu ou calculé, passe donc par `Headings.known`, qui l'écrit 360.
+
 TCL cite ses arrêts et ses terminus par leur identifiant. Leurs noms se lisent dans la liste que le téléphone garde (`StopFinder`,
 « Tracés et arrêts gardés sur le téléphone »), jamais dans une liste livrée avec l'application : quand TCL refait un arrêt, ses quais
 changent d'identifiant, et une liste de trois mois ne nommait plus le terminus d'une course sur vingt.

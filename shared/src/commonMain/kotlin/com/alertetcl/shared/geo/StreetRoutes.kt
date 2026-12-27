@@ -111,7 +111,7 @@ class StreetRide internal constructor(
     fun at(elapsed: Double): Place {
         val done = smoothstep(0.0, duration, elapsed)
         val along = from + (to - from) * done
-        return Place((street.at(along) + beside * (1 - done)).toLatLng(), (street.bearing(along) + turn + 360) % 360)
+        return Place((street.at(along) + beside * (1 - done)).toLatLng(), Headings.known(street.bearing(along) + turn))
     }
 
     /** @param bearing son cap, en degrés depuis le nord. */
@@ -132,7 +132,7 @@ class StreetRide internal constructor(
          */
         fun bearing(from: Double, to: Double, elapsed: Double): Double {
             if (from == 0.0 || to == 0.0 || elapsed >= TURN) return to
-            return (from + turn(from, to) * smoothstep(0.0, TURN, elapsed)).mod(360.0)
+            return Headings.known(from + turn(from, to) * smoothstep(0.0, TURN, elapsed))
         }
     }
 }
@@ -151,7 +151,7 @@ internal class Flat(val x: Double, val y: Double) {
     fun distanceTo(other: Flat) = hypot(other.x - x, other.y - y)
 
     /** Le cap de qui avance ainsi vers l'est et vers le nord, en degrés depuis le nord. */
-    val bearing: Double get() = (atan2(x, y) * 180 / PI + 360) % 360
+    val bearing: Double get() = Headings.known(atan2(x, y) * 180 / PI)
 
     fun toLatLng() = LatLng(y / METERS_NORTH, x / METERS_EAST)
 }
