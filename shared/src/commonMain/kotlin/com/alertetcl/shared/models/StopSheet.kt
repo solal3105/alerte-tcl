@@ -1,7 +1,22 @@
 package com.alertetcl.shared.models
 
-/** Ce que montre la fiche d'un arrêt : une carte par sens d'une ligne, ou la raison pour laquelle elle n'en montre aucune. */
-class StopSheet internal constructor(val rows: List<StopRow>, val notice: StopNotice?)
+/** Ce que montre la fiche d'un arrêt : les sens de ses lignes, ou la raison pour laquelle elle n'en montre aucun. */
+class StopSheet internal constructor(val rows: List<StopRow>, val notice: StopNotice?) {
+    /** Une carte par ligne : celles que l'usager suit d'abord, puis les autres, dans l'ordre des modes. */
+    fun lines(followed: List<String>): List<StopLine> =
+        rows.groupBy { it.group.line }.map { (line, rows) -> StopLine(line, rows) }.sortedBy { it.line !in followed }
+}
+
+/** Une ligne à un arrêt, avec tous ses sens. */
+class StopLine internal constructor(val line: String, val rows: List<StopRow>) {
+    /** La coupure qui touche tous ses sens : elle ne se dit qu'une fois, au bas de la carte. */
+    fun cut(cuts: List<NetworkCuts.StopCut>): NetworkCuts.StopCut? = rows.map { it.notice(cuts) }.distinct().singleOrNull()
+
+    /** Celle qui n'en touche qu'un, à dire sous ce sens. */
+    fun cut(row: StopRow, cuts: List<NetworkCuts.StopCut>): NetworkCuts.StopCut? = row.notice(cuts).takeIf { cut(cuts) == null }
+
+    private fun StopRow.notice(cuts: List<NetworkCuts.StopCut>) = NetworkCuts.noticeFor(cuts, line, group.directionCode)
+}
 
 /** Ce que la fiche d'un arrêt écrit quand elle n'a aucun sens à montrer. */
 enum class StopNotice(val title: String, val detail: String? = null) {
@@ -14,7 +29,7 @@ enum class StopNotice(val title: String, val detail: String? = null) {
 /** Un sens d'une ligne à un arrêt, tel que sa fiche le montre. */
 class StopRow internal constructor(
     val group: PassageGroup,
-    /** Ce qu'écrit sa carte quand il n'a aucun passage à montrer. */
+    /** Ce qui s'écrit quand il n'a aucun passage à montrer. */
     val noPassage: String,
     private val direction: StopDirection?,
     private val vehicles: List<Vehicle>

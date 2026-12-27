@@ -21,7 +21,14 @@ data class ApproachingVehicle(
      * encore à quelle heure il passera. [StopBoard] ne le rattache à aucun passage.
      */
     val waitingAtStart: Boolean = false
-)
+) {
+    /** Ce qu'il lui reste avant l'arrêt de l'usager : « Votre arrêt est le suivant », « Encore 2 arrêts avant le vôtre ». */
+    val remaining: String get() = when (stopsBefore) {
+        0 -> "Votre arrêt est le suivant"
+        1 -> "Encore 1 arrêt avant le vôtre"
+        else -> "Encore $stopsBefore arrêts avant le vôtre"
+    }
+}
 
 /**
  * Où est mon bus : croise les positions SIRI (un arrêt, son horaire prévu, le retard) avec la fiche horaire

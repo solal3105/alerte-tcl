@@ -71,20 +71,15 @@ data class PassageStatus(
     }
 
     /** « jusqu'à Debourg » pour une course qui s'arrête avant le terminus, « vers St Germain Gare » pour une course de l'autre branche. */
-    internal val destinationNote: String? get() = shortDestination?.let { if (isBranch) "vers $it" else "jusqu'à $it" }
-
-    /** Heure courte pour « Ensuite » : « 23:35 », « demain 05:12 ». */
-    fun shortTime(): String = if (isTomorrow) "${PassageTexts.TOMORROW} ${time()}" else time()
+    val destinationNote: String? get() = shortDestination?.let { if (isBranch) "vers $it" else "jusqu'à $it" }
 
     /**
      * Où est le véhicule par rapport à l'arrêt de l'usager, compté depuis le dernier arrêt qu'il a
-     * atteint : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant », « Dernier arrêt atteint :
+     * atteint : « Dernier arrêt atteint : Génovéfains, votre arrêt est le suivant », « Dernier arrêt atteint :
      * Choulans, encore 2 arrêts avant le vôtre ». Null sans véhicule reconnu.
      */
-    val location: String? get() {
-        val approach = approach ?: return null
-        val remaining = PassageTexts.remaining(approach.stopsBefore)
-        return approach.lastStopName?.let { "${VehicleTexts.LAST_STOP} : $it, $remaining" } ?: remaining.replaceFirstChar { it.uppercase() }
+    val location: String? get() = approach?.run {
+        lastStopName?.let { name -> "${VehicleTexts.LAST_STOP} : $name, ${remaining.replaceFirstChar { it.lowercase() }}" } ?: remaining
     }
 }
 
@@ -96,28 +91,9 @@ object PassageTexts {
     const val APPROACHING = "À l'approche"
     const val SCHEDULED = "prévu"
     const val TOMORROW = "demain"
-    const val LAST_OF_DAY = "Dernier passage"
-    const val THEN = "Ensuite"
-    const val LAST = "dernier"
     const val READING_TIMETABLE = "Chargement des horaires…"
     const val NONE_ANNOUNCED = "Aucun passage annoncé pour l'instant."
     const val NONE_PLANNED = "Aucun passage prévu aujourd'hui ni demain."
-
-    /** Ce qu'il reste au véhicule avant l'arrêt de l'usager : « le vôtre est le suivant », « encore 2 arrêts avant le vôtre ». */
-    fun remaining(stopsBefore: Int): String = when (stopsBefore) {
-        0 -> "le vôtre est le suivant"
-        1 -> "encore 1 arrêt avant le vôtre"
-        else -> "encore $stopsBefore arrêts avant le vôtre"
-    }
-
-    /**
-     * La petite ligne à côté du gros texte d'une carte : l'heure exacte, où va la course si elle ne va pas
-     * au terminus, « Dernier passage ». Null quand il n'y a rien à ajouter.
-     */
-    fun headlineDetail(board: LineBoard, nowEpochMs: Long): String? {
-        val first = board.first ?: return null
-        return joined(first.caption(nowEpochMs), first.destinationNote, LAST_OF_DAY.takeIf { board.firstIsLast })
-    }
 
     /** Un passage de la liste « En direct » d'une fiche horaire : l'heure exacte, où va la course si elle ne va pas au terminus, où est le véhicule. */
     fun rowDetail(status: PassageStatus, nowEpochMs: Long): String? = joined(status.caption(nowEpochMs), status.destinationNote, status.location)
@@ -125,10 +101,20 @@ object PassageTexts {
     /** Sur une ligne ou deux : avec une espace insécable, le point ne commence jamais la seconde. */
     private fun joined(vararg parts: String?): String? = parts.filterNotNull().joinToString("\u00A0· ").ifEmpty { null }
 
-    /** « Ensuite 23:35 · dernier 00:12 », « Dernier 00:12 », null quand il n'y a rien après le premier passage. */
-    fun thenLine(board: LineBoard): String? {
-        val last = board.lastDeparture?.let { "$LAST ${it.shortTime()}" }
-        if (board.following.isEmpty()) return last?.replaceFirstChar { it.uppercase() }
-        return "$THEN ${(board.following.map { it.shortTime() } + listOfNotNull(last)).joinToString(" · ")}"
+    /**
+     * Ce qui vient après le premier passage : « puis 23:20 et 23:35 », « puis 23:35, dernier à 00:12 », « dernier passage, puis demain 05:12 et
+     * 05:30 ». Null quand il n'y a rien.
+     */
+    fun afterwards(board: LineBoard): String? {
+        val last = board.lastDeparture?.let { "dernier à ${it.time()}" }
+        val next = board.following.take(if (last == null) 2 else 1)
+        // « demain » ne s'écrit que devant le premier passage du lendemain
+        val tomorrow = next.firstOrNull { it.isTomorrow }.takeIf { board.first?.isTomorrow != true }
+        val times = next.map { if (it === tomorrow) "$TOMORROW ${it.time()}" else it.time() }
+        return listOfNotNull(
+            "dernier passage".takeIf { board.firstIsLast },
+            times.ifEmpty { null }?.joinToString(" et ", prefix = "puis "),
+            last
+        ).joinToString().ifEmpty { null }
     }
 }
