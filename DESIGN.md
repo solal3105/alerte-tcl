@@ -136,7 +136,8 @@ su, et ce qui est affiché ne s'en va pas :
   prévus (la nuit, un quai qui tarde ne les retient pas) ;
 - un quai qui répond ne change que ses propres passages, et un quai que le réseau lâche garde les derniers ;
 - un sens sans passage dit « Chargement des horaires… » tant que son quai ou sa fiche horaire n'a pas répondu, puis « Aucun passage
-  prévu aujourd'hui ni demain. », ou « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas ;
+  prévu aujourd'hui ni demain. », « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas, ou « Impossible de charger les
+  passages. » si le réseau ne l'a pas donnée ;
 - un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché, ni une course qui y finit au milieu d'autres qui en
   repartent : TCL annonce les arrivées comme les départs, mais personne n'y monte (`leavesFor`). Tant que la fiche horaire n'est pas lue,
   leur destination, au nom de l'arrêt, les laisse deviner : une carte ou un passage peut venir un instant plus tard, jamais s'en aller ;

@@ -198,6 +198,26 @@ class StopSheetTest {
     }
 
     @Test
+    fun aTimetableTheNetworkDroppedIsNotAnEmptyOne() {
+        // Le quai dit que rien n'est annoncé, la fiche horaire n'est pas venue : demain, des bus passent peut-être
+        val answers = guillotiere().atNight(13, 23)
+        answers.timetablesToAsk().forEach { answers.timetableFailed(it.key) }
+        assertEquals(StopNotice.FAILED, answers.sheet().notice)
+        // On le dit jusqu'à ce qu'elle réponde, même redemandée
+        answers.startRefresh()
+        assertEquals(listOf("C12|A", "C12|R"), answers.timetablesToAsk().map { it.key })
+        assertEquals(StopNotice.FAILED, answers.sheet().notice)
+        answers.timetableAnswered("C12|A", toSaxe)
+        fun texts() = answers.sheet().rows.map { it.noPassage }
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, StopNotice.FAILED.title), texts())
+        // « Réessayer » se voit aussitôt
+        answers.retry()
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, PassageTexts.READING_TIMETABLE), texts())
+        answers.timetableAnswered("C12|R", null)
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, PassageTexts.NONE_ANNOUNCED), texts())
+    }
+
+    @Test
     fun theLineEndsComeBackWithTheNetwork() {
         // Ouverte sans réseau, la fiche ne sait même pas quels sens passent ici
         val answers = guillotiere()
