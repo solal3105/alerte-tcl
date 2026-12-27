@@ -105,6 +105,7 @@
 		D3D17F350DCA9C6B8D1FB706 /* IntroPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D07F350DCA9C6B8D1FB706 /* IntroPictures.swift */; };
 		D3D17E3B5D0DA5804225F5D0 /* PictureAndText.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D07E3B5D0DA5804225F5D0 /* PictureAndText.swift */; };
 		D3D1D121A5FEC0C32170866D /* MapLoadingOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0D121A5FEC0C32170866D /* MapLoadingOverlay.swift */; };
+		D3D1732C470F45225C8AF8BA /* StopSheetModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0732C470F45225C8AF8BA /* StopSheetModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -245,6 +246,7 @@
 		D3D07F350DCA9C6B8D1FB706 /* IntroPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntroPictures.swift; sourceTree = "<group>"; };
 		D3D07E3B5D0DA5804225F5D0 /* PictureAndText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureAndText.swift; sourceTree = "<group>"; };
 		D3D0D121A5FEC0C32170866D /* MapLoadingOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLoadingOverlay.swift; sourceTree = "<group>"; };
+		D3D0732C470F45225C8AF8BA /* StopSheetModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopSheetModel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -371,6 +373,7 @@
 				AAA00019 /* AlertViewModel.swift */,
 				AAA00029 /* LiveVehiclesViewModel.swift */,
 				A1000045 /* TransitStopViewModel.swift */,
+				D3D0732C470F45225C8AF8BA /* StopSheetModel.swift */,
 			);
 			path = ViewModels;
 			sourceTree = "<group>";
@@ -696,6 +699,7 @@
 				D3D17F350DCA9C6B8D1FB706 /* IntroPictures.swift in Sources */,
 				D3D17E3B5D0DA5804225F5D0 /* PictureAndText.swift in Sources */,
 				D3D1D121A5FEC0C32170866D /* MapLoadingOverlay.swift in Sources */,
+				D3D1732C470F45225C8AF8BA /* StopSheetModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

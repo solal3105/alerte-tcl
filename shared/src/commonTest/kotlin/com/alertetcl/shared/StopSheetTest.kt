@@ -1,0 +1,181 @@
+package com.alertetcl.shared
+
+import com.alertetcl.shared.models.LineTimetable
+import com.alertetcl.shared.models.Passage
+import com.alertetcl.shared.models.PassageTexts
+import com.alertetcl.shared.models.StopInfo
+import com.alertetcl.shared.models.StopNotice
+import com.alertetcl.shared.models.StopSheet
+import com.alertetcl.shared.models.StopSheetAnswers
+import com.alertetcl.shared.models.TimetableStop
+import com.alertetcl.shared.models.Vehicle
+import com.alertetcl.shared.models.VehicleType
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Ce que montre la fiche d'un arrêt pendant que ses quais, puis ses fiches horaires, répondent. */
+class StopSheetTest {
+    // Mardi 15 septembre 2026, 14:00:00 à Lyon.
+    private val nowMs = 1_789_473_600_000L
+
+    /** La C12 va de Perrache à Saxe par Guillotière, et en revient par les quais d'en face. */
+    private fun timetable(direction: String, stops: List<TimetableStop>, pattern: List<Int> = stops.indices.toList()) = LineTimetable(
+        line = "C12", key = "C12", dir = direction, validFrom = "2026-09-14", validTo = "2026-12-01", stops = stops, patterns = listOf(pattern)
+    )
+    private val toSaxe = timetable("A", listOf(TimetableStop(10, "Perrache"), TimetableStop(13, "Guillotière"), TimetableStop(14, "Saxe")))
+    private val toPerrache = timetable("R", listOf(TimetableStop(24, "Saxe"), TimetableStop(23, "Guillotière"), TimetableStop(20, "Perrache")))
+    private val termini = mapOf("C12|A" to "Saxe", "C12|R" to "Perrache")
+
+    private fun guillotiere() = StopSheetAnswers("Guillotière", mapOf(13 to "C12:A", 23 to "C12:R"))
+    private fun saxe() = StopSheetAnswers("Saxe", mapOf(14 to "C12:A", 24 to "C12:R"))
+    private fun passage(stopId: Int, destination: String, time: String = "14:10:00") =
+        Passage(stopId = stopId, ligne = "C12", direction = destination, delaipassage = "10 min", heurepassage = "2026-09-15 $time", type = "E")
+
+    /** Tout le monde a répondu, sans aucun passage, comme la nuit. */
+    private fun StopSheetAnswers.atNight(vararg stopIds: Int) = apply {
+        terminiAnswered(termini)
+        stopIds.forEach { quayAnswered(it, emptyList()) }
+    }
+
+    private val StopSheet.ends get() = rows.map { it.group.terminus }
+    private fun StopSheet.times() = rows.associate { row -> row.group.terminus to row.group.passages.map { it.heurepassage.takeLast(8) } }
+
+    @Test
+    fun theFirstQuayWithAPassageOpensTheSheet() {
+        val answers = guillotiere()
+        assertEquals(StopNotice.LOADING, answers.sheet().notice)
+        answers.quayAnswered(13, listOf(passage(13, "Saxe")))
+        assertNull(answers.sheet().notice)
+        assertEquals(listOf("Saxe"), answers.sheet().ends)
+        // Les bouts de ligne ajoutent le sens où rien n'est encore annoncé
+        answers.terminiAnswered(termini)
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+    }
+
+    @Test
+    fun aSheetWithoutPassageWaitsForAllItsQuays() {
+        val answers = guillotiere().atNight(13)
+        assertEquals(StopNotice.LOADING, answers.sheet().notice)
+        answers.quayAnswered(23, emptyList())
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+        // Tant que la fiche horaire se lit, rien ne dit encore qu'aucun passage ne vient
+        assertEquals(listOf("Chargement des horaires…"), answers.sheet().rows.map { it.noPassage }.distinct())
+        answers.timetableAnswered("C12|A", toSaxe)
+        answers.timetableAnswered("C12|R", null)
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, PassageTexts.NONE_ANNOUNCED), answers.sheet().rows.map { it.noPassage })
+    }
+
+    @Test
+    fun aQuayThatAnswersAgainLeavesTheOthersAlone() {
+        val answers = guillotiere()
+        answers.terminiAnswered(termini)
+        answers.quayAnswered(13, listOf(passage(13, "Saxe")))
+        answers.quayAnswered(23, listOf(passage(23, "Perrache", "14:12:00")))
+        answers.startRefresh()
+        answers.quayAnswered(13, listOf(passage(13, "Saxe", "14:22:00")))
+        assertEquals(mapOf("Saxe" to listOf("14:22:00"), "Perrache" to listOf("14:12:00")), answers.sheet().times())
+        // Et celui que le réseau lâche garde ses derniers passages
+        answers.quayAnswered(23, null)
+        assertEquals(listOf("14:12:00"), answers.sheet().times()["Perrache"])
+    }
+
+    @Test
+    fun aDirectionThatOnlyArrivesHereNeverShowsUp() {
+        val answers = saxe().atNight(14, 24)
+        // Ni avant que sa fiche horaire soit lue, ni après
+        assertEquals(listOf("Perrache"), answers.sheet().ends)
+        answers.timetableAnswered("C12|A", toSaxe)
+        answers.timetableAnswered("C12|R", toPerrache)
+        assertEquals(listOf("Perrache"), answers.sheet().ends)
+        // Sauf si TCL y annonce un passage
+        answers.quayAnswered(14, listOf(passage(14, "Saxe")))
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+    }
+
+    @Test
+    fun aLoopThatComesBackHereWaitsForItsTimetable() {
+        // Elle finit à l'arrêt, mais elle en part aussi : seule sa fiche horaire le dit
+        val answers = saxe().atNight(14, 24)
+        answers.timetableAnswered("C12|A", timetable("A", listOf(TimetableStop(14, "Saxe"), TimetableStop(10, "Perrache")), pattern = listOf(0, 1, 0)))
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+        // Pareil quand la ligne n'a pas de fiche horaire : rien ne dit qu'on n'y monte pas
+        answers.timetableAnswered("C12|A", null)
+        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+    }
+
+    @Test
+    fun anEmptySheetSaysWhy() {
+        val arrival = StopSheetAnswers("Saxe", mapOf(14 to "C12:A")).atNight(14)
+        assertEquals(StopNotice.LOADING, arrival.sheet().notice)
+        arrival.timetableAnswered("C12|A", toSaxe)
+        assertEquals(StopNotice.ARRIVAL_ONLY, arrival.sheet().notice)
+        assertEquals(StopNotice.NONE_ANNOUNCED, StopSheetAnswers("Ailleurs", mapOf(1 to "215:A")).atNight(1).sheet().notice)
+    }
+
+    @Test
+    fun withoutNetworkTheSheetSaysSo() {
+        val answers = guillotiere()
+        answers.terminiAnswered(termini)
+        listOf(13, 23).forEach { answers.quayAnswered(it, null) }
+        assertEquals(StopNotice.LOADING, answers.sheet().notice)
+        answers.timetablesToAsk().forEach { answers.timetableFailed(it.key) }
+        assertEquals(StopNotice.FAILED, answers.sheet().notice)
+        // « Réessayer » se voit aussitôt
+        answers.retry()
+        assertEquals(StopNotice.LOADING, answers.sheet().notice)
+        // Une fiche horaire déjà lue suffit à montrer l'arrêt, et l'autre sens dit ce qui lui manque
+        listOf(13, 23).forEach { answers.quayAnswered(it, null) }
+        answers.timetableAnswered("C12|A", toSaxe)
+        answers.timetableFailed("C12|R")
+        assertEquals(listOf(PassageTexts.NONE_PLANNED, StopNotice.FAILED.title), answers.sheet().rows.map { it.noPassage })
+    }
+
+    @Test
+    fun aTimetableIsAskedOnceThenAgainOnlyIfItNeverCame() {
+        val answers = guillotiere().atNight(13, 23)
+        assertEquals(listOf("C12|A", "C12|R"), answers.timetablesToAsk().map { it.key })
+        assertTrue(answers.timetablesToAsk().isEmpty())
+        answers.timetableAnswered("C12|A", toSaxe)
+        answers.timetableFailed("C12|R")
+        // Pas aussitôt : sans réseau, elle se redemanderait sans fin
+        assertTrue(answers.timetablesToAsk().isEmpty())
+        answers.startRefresh()
+        assertEquals(listOf("C12|R"), answers.timetablesToAsk().map { it.key })
+    }
+
+    @Test
+    fun aDirectionItsQuayDoesNotGiveWaitsForTheLineEnds() {
+        val answers = StopSheetAnswers("Guillotière", mapOf(13 to "C12:A,C12:R"))
+        answers.quayAnswered(13, listOf(passage(13, "Saxe")))
+        assertTrue(answers.timetablesToAsk().isEmpty())
+        answers.terminiAnswered(termini)
+        assertEquals(listOf("C12|A", "C12|R"), answers.timetablesToAsk().map { it.key })
+    }
+
+    @Test
+    fun aRowShowsTheVehicleOnItsWay() {
+        // Le bus a quitté Perrache, l'arrêt suivant est Guillotière
+        val stop = StopInfo(id = "ActIV:StopArea:SP:10:SYTRAL", stopRef = "ActIV:StopArea:SP:10:SYTRAL", stopName = "Perrache")
+        val bus = Vehicle(
+            id = "bus", latitude = 45.75, longitude = 4.83, bearing = 0.0, lineRef = "", lineName = "C12", vehicleType = VehicleType.BUS,
+            destination = "Saxe", direction = "A", delay = 0, recordedAtEpoch = nowMs / 1000 - 20, lastStop = stop
+        )
+        val answers = StopSheetAnswers("Guillotière", mapOf(13 to "C12:A"))
+        answers.terminiAnswered(termini)
+        answers.quayAnswered(13, listOf(passage(13, "Saxe", "14:01:00")))
+        answers.timetableAnswered("C12|A", toSaxe)
+        fun located() = answers.sheet().rows.single().board(emptyList(), nowMs).first?.approach?.vehicle?.id
+        assertNull(located())
+        answers.vehiclesMoved(listOf(bus.copy(id = "autre", lineName = "C13"), bus))
+        // Encore au départ de sa course, il ne dit rien ; dès qu'il l'a quitté, le passage est le sien
+        assertNull(located())
+        answers.vehiclesMoved(listOf(bus.copy(lastStop = stop.copy(id = "ActIV:StopArea:SP:11:SYTRAL", stopRef = "ActIV:StopArea:SP:11:SYTRAL"))))
+        answers.timetableAnswered(
+            "C12|A",
+            timetable("A", listOf(TimetableStop(10, "Perrache"), TimetableStop(11, "Bellecour"), TimetableStop(13, "Guillotière"), TimetableStop(14, "Saxe")))
+        )
+        assertEquals("bus", located())
+    }
+}

@@ -10,11 +10,12 @@ import Shared
 /// Fiche horaire demandée depuis la carte « ligne + destination » de la fiche d'un arrêt.
 struct StopTimetableRequest: Hashable, Identifiable {
     let line: String
+    let directionCode: String?
     let destination: String
     let stopIds: [Int]
     let stopName: String
 
-    var id: String { "\(line)|\(destination)|\(stopName)" }
+    var id: String { "\(line)|\(directionCode ?? "")|\(destination)|\(stopName)" }
 }
 
 /// Ce qu'une vue d'horaires à un arrêt reçoit : une demande à résoudre, ou une fiche déjà chargée.
@@ -309,13 +310,12 @@ struct StopTimetableView: View {
         case .request(let request):
             stopName = request.stopName
             do {
-                let termini = (try? await LineTermini.shared.all()) ?? [:]
-                guard let found = try await TimetableService.companion.shared.findForStopIds(
+                guard let found = try await TimetableService.companion.shared.findForStop(
                     line: request.line,
+                    direction: request.directionCode,
                     destination: request.destination,
                     stopIds: TimetableFormat.kotlinInts(request.stopIds),
-                    stopName: request.stopName,
-                    termini: termini
+                    stopName: request.stopName
                 ) else {
                     unavailableMessage = "La ligne \(request.line) n'a pas de fiche horaire publiée."
                     return

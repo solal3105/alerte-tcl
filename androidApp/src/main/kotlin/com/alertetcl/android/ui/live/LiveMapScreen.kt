@@ -13,7 +13,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Accessible
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ArrowForward
@@ -84,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -96,6 +97,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ColorFilter
@@ -125,6 +127,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -140,19 +143,14 @@ import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkLine
-import com.alertetcl.shared.models.Passage
 import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.StopLineFocus
+import com.alertetcl.shared.models.StopNotice
+import com.alertetcl.shared.models.StopSheetAnswers
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.Vehicle
-import com.alertetcl.shared.models.LineTimetable
-import com.alertetcl.shared.models.StopApproach
-import com.alertetcl.shared.models.StopPassages
-import com.alertetcl.shared.models.StopBoard
-import com.alertetcl.shared.models.PassageGroup
 import com.alertetcl.shared.design.AppColors
-import androidx.compose.runtime.mutableStateMapOf
 import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.LineNumberText
 import com.alertetcl.android.ui.components.VehicleIllustration
@@ -187,7 +185,6 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import com.alertetcl.shared.models.MapFilterTexts
 import com.alertetcl.shared.models.LinesHub
@@ -301,7 +298,7 @@ fun LiveMapScreen(
     // Instant de lecture des coupures (secondes), avancé chaque minute : une ligne coupée ce soir passe
     // en pointillés à l'heure dite sans attendre une nouvelle lecture.
     var cutsNow by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); cutsNow = System.currentTimeMillis() / 1000 } }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); cutsNow = System.currentTimeMillis() / 1000 } }
     // Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     var cutPreview by remember { mutableStateOf<NetworkCut?>(null) }
     // Feuille « Lignes et horaires » ouverte, et sur quelle page : la capsule, une ligne coupée touchée
@@ -411,7 +408,7 @@ fun LiveMapScreen(
     // Mode démo : ouvrir automatiquement la fiche du cas demandé (parité iOS).
     if (DemoShowcase.isActive) {
         LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(6_000)
+            delay(6_000)
             DemoShowcase.touchedVehicle(DemoShowcase.current)?.let { v ->
                 vm.focusOnStop(StopLineFocus.forVehicle(v))
                 if (DemoShowcase.current?.startsWith("fiche") == true) selectedVehicle.value = v
@@ -434,7 +431,7 @@ fun LiveMapScreen(
                     val stop = DemoShowcase.mergedStop()
                     val passage = DemoShowcase.passages(stop.stops[0].id)[0]
                     selectedStop.value = stop
-                    timetableStart = TimetableStart.ForStop(passage.ligne, passage.direction, stop.stops.map { it.id }.toSet(), stop.nom)
+                    timetableStart = TimetableStart.ForStop(passage.ligne, null, passage.direction, stop.stops.map { it.id }, stop.nom)
                 }
                 "erreur401"              -> showErrorsSheet = true
                 "filtres"                -> showFilterSheet = true
@@ -624,7 +621,7 @@ fun LiveMapScreen(
             // Messages contextuels : flux vide alors que tout fonctionne, ou données figées.
             var statusNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) {
-                while (true) { kotlinx.coroutines.delay(5_000); statusNowMs = System.currentTimeMillis() }
+                while (true) { delay(5_000); statusNowMs = System.currentTimeMillis() }
             }
             if (vehiclesError == null && !isLoading && lastUpdateMs != null && vehicles.isEmpty()) {
                 StatusCapsule("TCL ne transmet aucune position en ce moment")
@@ -906,7 +903,7 @@ fun LiveMapScreen(
                                 else -> 1.0
                             }
                         }
-                        kotlinx.coroutines.delay(FRAME.seconds)
+                        delay(FRAME.seconds)
                         if (!isChanging && vehicle?.let { vm.isMoving(it, now) } != true) withTimeoutOrNull((nextStep - now - FRAME).seconds) { mapWakes.receive() }
                     }
                 } finally {
@@ -1230,7 +1227,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                         LaunchedEffect(Unit) {
                             while (true) {
                                 nowMs = System.currentTimeMillis()
-                                kotlinx.coroutines.delay(1_000)
+                                delay(1_000)
                             }
                         }
                         val age = v.positionAgeSeconds(nowMs) ?: 0L
@@ -1509,83 +1506,60 @@ private fun MergedStopDetailSheet(
     /** Coupures du réseau : les horaires prévus pendant une coupure sont retirés et la carte du sens le dit. */
     networkCuts: NetworkCutsFile?
 ) {
-    val context = LocalContext.current
-    // Terminus par ligne et sens, pour déduire le sens d'une destination affichée.
-    val termini by produceState(initialValue = emptyMap<String, String>()) { value = runCatching { LineTermini.all() }.getOrDefault(emptyMap()) }
-    // Ordre des arrêts de chaque sens affiché, chargé une fois par fiche ouverte (« où est mon bus ») ; clé `PassageGroup.key`.
-    val timetables = remember(stop.id) { mutableStateMapOf<String, LineTimetable>() }
-    val timetableLookups = remember(stop.id) { mutableSetOf<String>() }
-    var passagesKey by remember(stop.id) { mutableStateOf(0) }
-    var passagesHadError by remember(stop.id) { mutableStateOf(false) }
-    val passages = produceState<List<Passage>?>(initialValue = null, stop.id, passagesKey) {
-        passagesHadError = false
-        var anyError = false
-        // Un quai à la fois dès qu'il répond : l'attente perçue est celle du plus rapide, pas du plus lent.
-        val loaded = mutableMapOf<Int, List<Passage>>()
-        coroutineScope {
-            stop.stops.forEach { member ->
-                launch {
-                    val list = try {
-                        TransitStopService.shared.fetchPassagesForStop(member.id)
+    // Tout ce qui répond à la fiche, et ce qu'il faut en montrer (module partagé). Les réponses arrivent souvent au même instant : la
+    // fiche se refait une fois pour toutes celles d'une même image.
+    val answers = remember(stop.id) { StopSheetAnswers(stop.nom, stop.stops.associate { it.id to it.desserte }) }
+    var received by remember(answers) { mutableIntStateOf(0) }
+    val sheet = remember(answers, received) { answers.sheet() }
+    LaunchedEffect(answers) {
+        answers.terminiAnswered(LineTermini.all())
+        received++
+    }
+    LaunchedEffect(answers, vehicles) {
+        answers.vehiclesMoved(vehicles)
+        received++
+    }
+    // Toutes les 30 s tant que la fiche est ouverte, et tout de suite à la demande. Chaque quai s'affiche dès qu'il répond : l'attente
+    // perçue est celle du plus rapide, pas du plus lent.
+    var refreshes by remember(answers) { mutableIntStateOf(0) }
+    LaunchedEffect(answers, refreshes) {
+        while (true) {
+            answers.startRefresh()
+            coroutineScope {
+                for (quay in stop.stops) launch {
+                    val passages = try {
+                        TransitStopService.shared.fetchPassagesForStop(quay.id)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        anyError = true
-                        emptyList()
+                        null
                     }
-                    loaded[member.id] = list
-                    val merged = loaded.values.flatten().sortedBy { it.heurepassage }
-                    if (merged.isNotEmpty() || loaded.size == stop.stops.size) value = merged
+                    answers.quayAnswered(quay.id, passages)
+                    received++
                 }
             }
-        }
-        passagesHadError = anyError
-        if (value == null) value = emptyList()
-    }
-    // Rafraîchit les passages toutes les 30 s tant que la fiche est ouverte.
-    LaunchedEffect(stop.id) {
-        while (true) {
-            kotlinx.coroutines.delay(30_000)
-            passagesKey++
+            delay(30_000)
         }
     }
-    // Un groupe par ligne et par sens réel (module partagé) : le sens vient du quai du passage, le
-    // terminus du sens ; une rame qui s'arrête avant reste dans son sens. Les sens desservis sans
-    // passage annoncé sont présents aussi, vides, pour montrer la fiche horaire.
-    val allGroups = remember(passages.value, termini) {
-        val list = passages.value ?: return@remember emptyList<PassageGroup>()
-        StopPassages.group(list, stop.stops.associate { it.id to it.desserte }, termini)
-    }
-    LaunchedEffect(allGroups, termini) {
-        for (group in allGroups) {
-            if (!timetableLookups.add(group.key)) continue
-            launch {
-                runCatching {
-                    TimetableService.shared.findForStop(group.line, group.terminus, stop.stops.map { it.id }.toSet(), stop.nom, termini)
-                }.getOrNull()?.let { timetables[group.key] = it }
-            }
-        }
-    }
-    val timetableSnapshot: Map<String, LineTimetable> = timetables.toMap()
+    // Une lecture va au bout même si un quai répond entre-temps : seule la fermeture de la fiche l'interrompt.
+    val readings = rememberCoroutineScope()
     val stopIds = remember(stop.id) { stop.stops.map { it.id } }
-    // Position de l'arrêt dans la fiche de chaque sens.
-    val stopIndexes = remember(timetableSnapshot) {
-        timetableSnapshot.mapValues { (_, timetable) -> timetable.stopIndexes(stopIds.toSet(), stop.nom) }
-    }
-    // Un sens qui ne fait qu'arriver ici (terminus) n'est pas affiché : personne n'y monte.
-    val groupedPassages = remember(allGroups, timetableSnapshot) {
-        allGroups.filter { group ->
-            val timetable = timetableSnapshot[group.key]
-            group.passages.isNotEmpty() || timetable == null || !StopBoard.isArrivalOnly(timetable, stopIds, stop.nom)
+    LaunchedEffect(answers, received) {
+        for (group in answers.timetablesToAsk()) readings.launch {
+            try {
+                val timetable = TimetableService.shared.findForStop(group.line, group.directionCode, group.terminus, stopIds, stop.nom)
+                answers.timetableAnswered(group.key, timetable)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                answers.timetableFailed(group.key)
+            }
+            received++
         }
-    }
-    val approaches = remember(vehicles, timetableSnapshot) {
-        val nowMs = System.currentTimeMillis()
-        timetableSnapshot.mapValues { (_, timetable) -> StopApproach.approaching(vehicles, timetable, stopIds, stop.nom, nowMs) }
     }
     // L'état de chaque passage se recalcule chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); nowMs = System.currentTimeMillis() } }
+    LaunchedEffect(Unit) { while (true) { delay(1000); nowMs = System.currentTimeMillis() } }
     val minute by remember { derivedStateOf { nowMs / 60_000 } }
     val stopCuts = remember(networkCuts, minute) {
         NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, minute * 60)
@@ -1607,81 +1581,65 @@ private fun MergedStopDetailSheet(
                         if (stop.pmr) Icon(Icons.Filled.Accessible, "Accessible PMR", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
                     }
                 }
-                IconButton(onClick = { passagesKey++ }) {
+                IconButton(onClick = { refreshes++ }) {
                     Icon(Icons.Filled.Refresh, "Rafraîchir les passages", tint = Tokens.accent, modifier = Modifier.size(20.dp))
                 }
             }
         }
-        when {
-            passages.value == null -> item {
-                StopSheetNotice {
-                    androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                    Text("Chargement des passages…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        sheet.notice?.let { notice ->
+            item {
+                StopSheetNotice(notice, onRetry = {
+                    answers.retry()
+                    received++
+                    refreshes++
+                })
             }
-            passagesHadError && groupedPassages.isEmpty() -> item {
-                StopSheetNotice {
-                    Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
-                    Text("Impossible de charger les passages", fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { passagesKey++ }) { Text("Réessayer") }
-                }
-            }
-            groupedPassages.isEmpty() -> item {
-                StopSheetNotice {
-                    Icon(Icons.Filled.AccessTime, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
-                    Text("Aucune ligne connue", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        "Nous ne savons pas encore quelles lignes passent ici. Réessayez dans un instant.",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-            }
-            else -> items(groupedPassages, key = { it.key }) { group ->
-                val timetable = timetableSnapshot[group.key]
-                val board = remember(group, approaches, timetable, stopCuts, nowMs) {
-                    StopBoard.board(
-                        group, approaches[group.key].orEmpty(), timetable, stopIndexes[group.key].orEmpty(), nowMs,
-                        cutWindows = NetworkCuts.windowsAt(stopCuts, group.line, group.directionCode)
-                    )
-                }
-                LineBoardCard(
-                    board = board,
-                    nowMs = nowMs,
-                    timetableKnown = timetable != null,
-                    onLocate = { status -> status.approach?.let { a -> vehicles.firstOrNull { it.id == a.vehicle.id }?.let(onLocateVehicle) } },
-                    onShowOnMap = {
-                        onFocus(
-                            StopLineFocus(
-                                line = group.line,
-                                direction = group.directionCode,
-                                destination = group.terminus,
-                                stopName = stop.nom,
-                                latitude = stop.latitude,
-                                longitude = stop.longitude
-                            )
+        }
+        items(sheet.rows, key = { it.group.key }) { row ->
+            val group = row.group
+            LineBoardCard(
+                board = remember(row, stopCuts, nowMs) { row.board(stopCuts, nowMs) },
+                nowMs = nowMs,
+                noPassage = row.noPassage,
+                onLocate = { status -> status.approach?.let { a -> vehicles.firstOrNull { it.id == a.vehicle.id }?.let(onLocateVehicle) } },
+                onShowOnMap = {
+                    onFocus(
+                        StopLineFocus(
+                            line = group.line,
+                            direction = group.directionCode,
+                            destination = group.terminus,
+                            stopName = stop.nom,
+                            latitude = stop.latitude,
+                            longitude = stop.longitude
                         )
-                    },
-                    onShowTimetable = {
-                        onTimetable(TimetableStart.ForStop(group.line, group.terminus, stopIds.toSet(), stop.nom))
-                    },
-                    cut = NetworkCuts.noticeFor(stopCuts, group.line, group.directionCode)
-                )
-            }
+                    )
+                },
+                onShowTimetable = { onTimetable(TimetableStart.ForStop(group.line, group.directionCode, group.terminus, stopIds, stop.nom)) },
+                cut = NetworkCuts.noticeFor(stopCuts, group.line, group.directionCode)
+            )
         }
     }
 }
 
-/** Ce qui tient lieu de passages au milieu de la fiche : attente, erreur ou rien à montrer. */
+/** Ce qui tient lieu de passages au milieu de la fiche : l'attente, ou la raison pour laquelle il n'y a rien à montrer. */
 @Composable
-private fun StopSheetNotice(content: @Composable ColumnScope.() -> Unit) {
+private fun StopSheetNotice(notice: StopNotice, onRetry: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content
-    )
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        when (notice) {
+            StopNotice.LOADING -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+            StopNotice.FAILED -> Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
+            StopNotice.ARRIVAL_ONLY -> Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, tint = color, modifier = Modifier.size(36.dp))
+            StopNotice.NONE_ANNOUNCED -> Icon(Icons.Filled.AccessTime, null, tint = color, modifier = Modifier.size(36.dp))
+        }
+        Text(notice.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = color)
+        notice.detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = color, textAlign = TextAlign.Center) }
+        if (notice == StopNotice.FAILED) TextButton(onClick = onRetry) { Text("Réessayer") }
+    }
 }
 
 /**
@@ -1693,7 +1651,7 @@ private fun StopSheetNotice(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: () -> Unit, onClose: () -> Unit) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); nowMs = System.currentTimeMillis() } }
+    LaunchedEffect(Unit) { while (true) { delay(1000); nowMs = System.currentTimeMillis() } }
     val lineColor = colorFromHex(LineColors.backgroundHex(focus.line))
     val lineText = colorFromHex(LineColors.textHex(focus.line))
     Row(

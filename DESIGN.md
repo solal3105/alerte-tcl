@@ -118,8 +118,20 @@ Sur iOS, « Ajouter au widget » suit les cartes.
 
 Chaque couleur a un seul sens : la palette de la ligne pour son badge et sa mini-ligne, le vert pour le
 direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire. La ponctualité « À l'heure »
-est grise. Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`)
-et un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché.
+est grise. Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
+
+Les quais d'un arrêt, les bouts de ligne et la fiche horaire de chaque sens répondent chacun de leur côté. `StopSheetAnswers` (module
+partagé, testé) reçoit leurs réponses et dit quoi montrer ; les deux plateformes demandent et dessinent. Rien ne s'écrit avant d'être
+su, et ce qui est affiché ne s'en va pas :
+
+- la fiche s'ouvre au premier passage reçu ; un quai qui répond ne change que ses propres passages, et un quai que le réseau lâche
+  garde les derniers ;
+- un sens sans passage dit « Chargement des horaires… » tant que sa fiche horaire se lit, puis « Aucun passage prévu aujourd'hui ni
+  demain. », ou « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas ;
+- un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché. Tant que sa fiche horaire n'est pas lue, son terminus, au nom
+  de l'arrêt, le laisse deviner : une carte peut venir un instant plus tard, jamais s'en aller ;
+- quand il n'y a aucun sens à montrer, la fiche dit pourquoi (`StopNotice`) : on ne fait qu'arriver à cet arrêt, aucun passage n'est
+  annoncé, ou le réseau manque, avec « Réessayer ».
 
 Dans la grille horaire du jour, le départ suivi porte le même état : un départ ne se grise qu'une fois
 le bus passé (le premier passage à venir est rattaché à sa course), à défaut deux minutes après son

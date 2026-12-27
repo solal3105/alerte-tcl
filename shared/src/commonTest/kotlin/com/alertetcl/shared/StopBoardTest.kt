@@ -233,15 +233,6 @@ class StopBoardTest {
         val empty = StopBoard.board(group(emptyList()), emptyList(), null, emptyList(), at(0.0))
         assertNull(empty.first)
         assertNull(PassageTexts.headlineDetail(empty, at(0.0)))
-        assertEquals(PassageTexts.NONE_ANNOUNCED, PassageTexts.noPassage(timetableKnown = false))
-        assertEquals(PassageTexts.NONE_PLANNED, PassageTexts.noPassage(timetableKnown = true))
-    }
-
-    @Test
-    fun theEndOfTheLineOnlyArrives() {
-        assertTrue(StopBoard.isArrivalOnly(timetable, listOf(14), "Saxe"))
-        assertFalse(StopBoard.isArrivalOnly(timetable, listOf(13), "Guillotière"))
-        assertFalse(StopBoard.isArrivalOnly(timetable, listOf(999), "Ailleurs"))
     }
 
     @Test

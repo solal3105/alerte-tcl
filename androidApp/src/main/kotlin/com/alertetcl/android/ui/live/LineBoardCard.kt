@@ -79,8 +79,8 @@ internal fun vehicleTypeIcon(type: VehicleType): ImageVector = when (type) {
 internal fun LineBoardCard(
     board: LineBoard,
     nowMs: Long,
-    /** Fiche horaire connue : sans passage, on sait alors que rien n'est prévu. */
-    timetableKnown: Boolean,
+    /** Ce qui s'écrit quand aucun passage n'est à montrer. */
+    noPassage: String,
     onLocate: (PassageStatus) -> Unit,
     onShowOnMap: () -> Unit,
     onShowTimetable: () -> Unit,
@@ -101,10 +101,7 @@ internal fun LineBoardCard(
             }
             Column(modifier = Modifier.padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (first == null) {
-                    Text(
-                        PassageTexts.noPassage(timetableKnown),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(noPassage, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     return@Column
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

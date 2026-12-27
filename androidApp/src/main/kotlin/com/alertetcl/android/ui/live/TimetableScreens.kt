@@ -112,7 +112,7 @@ sealed class TimetableStart {
     data class ForDirection(val line: String, val direction: TimetableDirectionSummary) : TimetableStart()
 
     /** Depuis la carte « ligne + destination » de la fiche d'un arrêt. */
-    data class ForStop(val line: String, val destination: String, val stopIds: Set<Int>, val stopName: String) : TimetableStart()
+    data class ForStop(val line: String, val directionCode: String?, val destination: String, val stopIds: List<Int>, val stopName: String) : TimetableStart()
 }
 
 private sealed class TimetableScreen {
@@ -225,13 +225,12 @@ private fun ResolvingScreen(request: TimetableStart.ForStop, onResolved: (LineTi
     LaunchedEffect(attempt) {
         message = null
         try {
-            val termini = LineTermini.all()
-            val timetable = TimetableService.shared.findForStop(request.line, request.destination, request.stopIds, request.stopName, termini)
+            val timetable = with(request) { TimetableService.shared.findForStop(line, directionCode, destination, stopIds, stopName) }
             if (timetable == null) {
                 message = "La ligne ${request.line} n'a pas de fiche horaire publiée."
                 return@LaunchedEffect
             }
-            val indexes = timetable.stopIndexes(request.stopIds, request.stopName)
+            val indexes = timetable.stopIndexes(request.stopIds.toSet(), request.stopName)
             if (indexes.isEmpty()) {
                 message = "L'arrêt ${request.stopName} n'apparaît pas dans la fiche horaire de la ligne ${request.line} vers ${request.destination}."
                 return@LaunchedEffect

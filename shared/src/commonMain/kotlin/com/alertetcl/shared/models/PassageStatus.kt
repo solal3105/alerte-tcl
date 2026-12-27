@@ -101,6 +101,7 @@ object PassageTexts {
     const val LAST_OF_DAY = "Dernier passage"
     const val THEN = "Ensuite"
     const val LAST = "dernier"
+    const val READING_TIMETABLE = "Chargement des horaires…"
     const val NONE_ANNOUNCED = "Aucun passage annoncé pour l'instant."
     const val NONE_PLANNED = "Aucun passage prévu aujourd'hui ni demain."
 
@@ -110,9 +111,6 @@ object PassageTexts {
         1 -> "encore 1 arrêt avant le vôtre"
         else -> "encore $stopsBefore arrêts avant le vôtre"
     }
-
-    /** Un sens sans passage : rien de prévu quand la fiche horaire est connue, sinon rien d'annoncé. */
-    fun noPassage(timetableKnown: Boolean): String = if (timetableKnown) NONE_PLANNED else NONE_ANNOUNCED
 
     /**
      * La petite ligne à côté du gros texte d'une carte : l'heure exacte, « jusqu'à Debourg » pour une

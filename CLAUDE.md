@@ -150,6 +150,9 @@ pas la refaire à partir de la couche actuelle.
 la fiche d'arrêt, la grille horaire et la carte ; aucune vue, iOS comme Android, ne recalcule un délai de son côté ni n'affiche le `delaipassage` texte de TCL. Un
 véhicule n'est montré que rattaché à un passage annoncé, jamais avec un chiffre à lui (demande de Solal
 du 30 septembre 2026). Règles dans `DESIGN.md` (« Prochains passages d'un arrêt »).
+La fiche d'un arrêt attend des dizaines de réponses, dans n'importe quel ordre : `StopSheetAnswers` (module partagé, testé) les reçoit
+et dit quoi montrer. Ne pas refaire ce tri dans une vue : sur Android, chaque quai qui répondait interrompait la lecture des fiches
+horaires, et la fiche écrivait « aucun passage » avant de les avoir lues.
 `StopApproach` (module partagé) croise les positions SIRI (dernier arrêt atteint, jamais le prochain ; heure
 prévue ; retard) avec la fiche horaire du sens pour donner, à un arrêt, le nombre d'arrêts restants et une arrivée estimée
 (horaire prévu de la course corrigé du retard). L'âge de la position reste affiché. Le suivi d'un bus
@@ -349,6 +352,9 @@ Le proxy les relaie sous `/horaires/index.json` et `/horaires/lignes/<CLÉ>/<A|R
 Format et conventions (sens A/R, minutes ≥ 1440 après minuit) : `horaires/README.md`.
 Logique partagée : `TimetableService` / `LineTimetable` (KMP), consommés directement par iOS
 (framework `Shared` lié par la phase Xcode « Module partagé Kotlin », cf. `KMP_MIGRATION.md`).
+L'index n'est demandé qu'une fois, quel que soit le nombre d'écrans qui l'attendent (`SharedRequest`). Le sens d'une carte de la
+fiche d'un arrêt est celui de son quai (`directionOf`) : une course qui s'arrête avant le bout de sa ligne ne nomme aucun des deux, et
+recevait parfois les horaires de l'autre.
 Les bouts de ligne (`LineTermini`) viennent aussi des fiches : ne pas demander les tracés des trams pour lire leurs noms. Un quai
 que sa fiche ne connaît pas s'y retrouve par son nom avec `DirectionMatching.sameName` ; `namesMatch`, plus large, ne sert qu'aux
 bouts de ligne : tous les arrêts d'une commune commencent par son nom, et « Champagne Lanessan » montrait les heures de cinq arrêts.

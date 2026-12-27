@@ -96,9 +96,8 @@ struct LiveMapView: View {
         }
         .sheet(item: $selectedMergedStop) { mergedStop in
             MergedStopDetailSheet(
-                mergedStop: mergedStop, liveVM: viewModel, onFocus: focusOnStop,
-                onLocateVehicle: { vehicle in focusOnApproach(vehicle: vehicle, stop: mergedStop) },
-                networkCuts: alertViewModel.networkCuts
+                mergedStop: mergedStop, liveVM: viewModel, networkCuts: alertViewModel.networkCuts, onFocus: focusOnStop,
+                onLocateVehicle: { vehicle in focusOnApproach(vehicle: vehicle, stop: mergedStop) }
             )
             .environment(\.liveVehicles, viewModel.vehicles)
             .presentationDetents(stopSheetDetents)

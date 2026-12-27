@@ -178,13 +178,6 @@ object StopBoard {
         return result.sortedWith(compareBy({ rank(it.phase) }, { it.arrivalEpoch })).take(limit)
     }
 
-    /**
-     * Vrai quand ce sens ne fait qu'arriver à l'arrêt (terminus) : la fiche d'arrêt ne l'affiche pas,
-     * personne n'y monte. Faux tant que la fiche ne connaît pas l'arrêt.
-     */
-    fun isArrivalOnly(timetable: LineTimetable, stopIds: List<Int>, stopName: String?): Boolean =
-        timetable.isArrivalOnly(timetable.stopIndexes(stopIds.toSet(), stopName))
-
     /** La grille du jour [departures] (journée de service en cours) lue avec les passages à venir [upcoming]. */
     fun grid(departures: List<TimetableDeparture>, upcoming: List<PassageStatus>, nowEpochMs: Long): TimetableGridState {
         val first = upcoming.firstOrNull { !it.isTomorrow }

@@ -5,8 +5,10 @@ import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.StopLineFocus
+import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableKeys
+import com.alertetcl.shared.models.TimetableLineSummary
 import com.alertetcl.shared.models.TimetableTime
 import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.models.Vehicle
@@ -171,6 +173,20 @@ class TimetableTest {
         assertEquals("A", DirectionMatching.siriDirectionCode("outbound"))
         assertEquals("R", DirectionMatching.siriDirectionCode(" Inbound "))
         assertEquals("", DirectionMatching.siriDirectionCode(null))
+    }
+
+    @Test
+    fun aShortRunKeepsTheDirectionOfItsPlatform() {
+        val t4 = TimetableLineSummary(
+            line = "T4", key = "T4",
+            directions = listOf(TimetableDirectionSummary("A", "La Doua - Gaston Berger"), TimetableDirectionSummary("R", "Hôpital Feyzin Vénissieux"))
+        )
+        // Une rame qui s'arrête avant le bout de sa ligne ne nomme aucun des deux sens : son quai le donne
+        assertNull(t4.directionOf(null, "Gare Part-Dieu Villette"))
+        assertEquals("R", t4.directionOf("R", "Gare Part-Dieu Villette"))
+        assertEquals("R", t4.directionOf(null, "Hôp. Feyzin Vénissieux"))
+        // Une ligne à un seul sens n'en a pas d'autre à donner
+        assertEquals("A", t4.copy(directions = t4.directions.take(1)).directionOf("R", "Gare Part-Dieu Villette"))
     }
 
     @Test

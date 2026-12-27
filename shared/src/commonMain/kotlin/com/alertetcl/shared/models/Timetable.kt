@@ -101,7 +101,16 @@ data class TimetableLineSummary(
     val color: String = "",
     val textColor: String = "",
     val directions: List<TimetableDirectionSummary> = emptyList()
-)
+) {
+    /**
+     * Le sens d'une carte de la fiche d'un arrêt : [code], celui que sert son quai, sinon celui que désigne [destination]. Null quand elle ne
+     * le dit pas : une course qui s'arrête avant le bout de la ligne (le T4 vers « Gare Part-Dieu Villette ») ne nomme aucun des deux.
+     */
+    fun directionOf(code: String?, destination: String): String? =
+        directions.firstOrNull { it.dir == code }?.dir
+            ?: directions.singleOrNull { DirectionMatching.namesMatch(it.headsign, destination) }?.dir
+            ?: directions.singleOrNull()?.dir
+}
 
 @Serializable
 data class TimetableDirectionSummary(

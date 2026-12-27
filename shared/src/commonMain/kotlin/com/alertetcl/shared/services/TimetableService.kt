@@ -1,6 +1,5 @@
 package com.alertetcl.shared.services
 
-import com.alertetcl.shared.models.DirectionMatching
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.LineRegistry
 import com.alertetcl.shared.models.LineTimetable
@@ -9,6 +8,7 @@ import com.alertetcl.shared.models.TimetableKeys
 import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
+import com.alertetcl.shared.network.SharedRequest
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
 import io.ktor.client.call.body
@@ -38,21 +38,24 @@ class TimetableService {
     private var indexFetchedAt = 0L
     private val lineCache = mutableMapOf<String, LineTimetable>()
 
+    /** Au lancement, plusieurs écrans le demandent à la fois, et la fiche d'un grand arrêt une fois par ligne et par sens. */
+    private val indexRequest = SharedRequest {
+        freshIndex() ?: fetchJson<TimetableIndex>("$baseUrl/index.json").also { index ->
+            LinePalette.apply(index)
+            LineRegistry.apply(index)
+            mutex.withLock {
+                if (cachedIndex?.generatedAt != index.generatedAt) lineCache.clear()
+                cachedIndex = index
+                indexFetchedAt = Clock.System.now().epochSeconds
+            }
+        }
+    }
+
     @Throws(Exception::class)
-    suspend fun fetchIndex(): TimetableIndex {
-        mutex.withLock {
-            val cached = cachedIndex
-            if (cached != null && Clock.System.now().epochSeconds - indexFetchedAt < INDEX_VALIDITY_SECONDS) return cached
-        }
-        val index: TimetableIndex = fetchJson("$baseUrl/index.json")
-        LinePalette.apply(index)
-        LineRegistry.apply(index)
-        mutex.withLock {
-            if (cachedIndex?.generatedAt != index.generatedAt) lineCache.clear()
-            cachedIndex = index
-            indexFetchedAt = Clock.System.now().epochSeconds
-        }
-        return index
+    suspend fun fetchIndex(): TimetableIndex = freshIndex() ?: indexRequest.get()
+
+    private suspend fun freshIndex(): TimetableIndex? = mutex.withLock {
+        cachedIndex?.takeIf { Clock.System.now().epochSeconds - indexFetchedAt < INDEX_VALIDITY_SECONDS }
     }
 
     /** Fiche d'une ligne dans un sens ("A" / "R"). [ApiError.NotFound] si la ligne n'a pas de fiche. */
@@ -67,43 +70,15 @@ class TimetableService {
     }
 
     /**
-     * Fiche correspondant à une carte « ligne + destination » de la fiche d'un arrêt.
-     * Le sens est déduit des terminus GeoServer, sinon du nom de destination de l'index,
-     * sinon de l'arrêt lui-même (le sens qui le dessert). Null si la ligne n'a pas de fiche.
+     * Fiche correspondant à une carte « ligne + sens » de la fiche d'un arrêt ([PassageGroup]) : le sens [direction] de son quai, sinon
+     * celui que désigne [destination], sinon le premier qui dessert l'arrêt. Null si la ligne n'a pas de fiche.
      */
-    /** Variante Swift : identifiants d'arrêts en liste. */
     @Throws(Exception::class)
-    suspend fun findForStopIds(
-        line: String,
-        destination: String,
-        stopIds: List<Int>,
-        stopName: String,
-        termini: Map<String, String>
-    ): LineTimetable? = findForStop(line, destination, stopIds.toSet(), stopName, termini)
-
-    @Throws(Exception::class)
-    suspend fun findForStop(
-        line: String,
-        destination: String,
-        stopIds: Set<Int>,
-        stopName: String,
-        termini: Map<String, String>
-    ): LineTimetable? {
+    suspend fun findForStop(line: String, direction: String?, destination: String, stopIds: List<Int>, stopName: String): LineTimetable? {
         val summary = fetchIndex().line(line) ?: return null
-        val available = summary.directions.map { it.dir }
-        if (available.isEmpty()) return null
-
-        DirectionMatching.resolveDirection(line, destination, termini)
-            ?.takeIf { it in available }
-            ?.let { return fetchLine(summary.line, it) }
-
-        summary.directions.singleOrNull { DirectionMatching.namesMatch(it.headsign, destination) }
-            ?.let { return fetchLine(summary.line, it.dir) }
-
-        if (available.size == 1) return fetchLine(summary.line, available[0])
-
-        val candidates = available.map { fetchLine(summary.line, it) }
-        return candidates.firstOrNull { it.stopIndexes(stopIds, stopName).isNotEmpty() } ?: candidates.first()
+        summary.directionOf(direction, destination)?.let { return fetchLine(summary.line, it) }
+        val candidates = summary.directions.map { fetchLine(summary.line, it.dir) }
+        return candidates.firstOrNull { it.stopIndexes(stopIds.toSet(), stopName).isNotEmpty() } ?: candidates.firstOrNull()
     }
 
     /** Télécharge et lit hors du fil de l'interface : l'index pèse plus de 150 Ko, et il arrive pendant l'animation de l'accueil. */
