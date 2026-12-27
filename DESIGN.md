@@ -108,7 +108,8 @@ titre, ou celui de la branche quand toutes les courses de l'arrêt y vont, liens
   annoncée ou seulement prévue, « Dernier passage » le cas échéant, sur deux lignes s'il le faut : où
   s'arrête une course se lit toujours en entier. Un bus encore garé au départ de sa course n'est rattaché
   à aucun passage (il n'est pas parti : l'annonce TCL fait foi) ;
-- devant, la source : point vert qui pulse pour le direct, horloge grise pour l'horaire prévu ;
+- devant, la source : point vert qui pulse pour le direct (à une quinzaine d'images par seconde : il bat tant que la fiche reste ouverte),
+  horloge grise pour l'horaire prévu ;
 - quand le véhicule est reconnu, une mini-ligne (les derniers arrêts avant le vôtre, le dessin de
   profil du véhicule dessus) et une phrase : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant · À l'heure », « Dernier
   arrêt atteint : Choulans, encore 2 arrêts avant le vôtre ». L'âge de la position ne

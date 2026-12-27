@@ -1,10 +1,5 @@
 package com.alertetcl.android.ui.live
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,11 +27,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LongState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.VehicleProfile
+import com.alertetcl.android.ui.components.rememberNow
+import com.alertetcl.android.ui.components.rememberReducedMotion
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.LineBoard
 import com.alertetcl.android.ui.cuts.CutNoticeRow
@@ -61,9 +58,14 @@ import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
+import kotlin.math.PI
+import kotlin.math.cos
 
 /** Nombre d'arrêts dessinés au plus sur la mini-ligne ; au-delà, elle commence par « … ». */
 private const val MINI_LINE_STOPS = 3
+
+/** Le temps que met le point du direct à pâlir et à revenir. */
+private const val BEAT_MS = 1_800L
 
 internal fun vehicleTypeIcon(type: VehicleType): ImageVector = when (type) {
     VehicleType.BUS, VehicleType.TROLLEY -> Icons.Filled.DirectionsBus
@@ -178,14 +180,12 @@ internal fun VehicleStatusLines(lead: String?, vehicle: Vehicle, nowMs: Long) {
     }
 }
 
-/** Point vert qui pulse : passage suivi en direct. */
+/** Le point vert du direct. Il bat à une quinzaine d'images par seconde : à soixante, une fiche laissée ouverte occupait le téléphone sans arrêt. */
 @Composable
 private fun LiveDot() {
-    val pulse by rememberInfiniteTransition(label = "direct").animateFloat(
-        initialValue = 1f, targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "direct"
-    )
-    Box(Modifier.size(9.dp).alpha(pulse).background(Tokens.success, CircleShape))
+    val beat: LongState? = if (rememberReducedMotion()) null else rememberNow(everyMs = 66)
+    val pulse = Modifier.graphicsLayer { alpha = beat?.let { 0.675f + 0.325f * cos(it.longValue % BEAT_MS * 2 * PI / BEAT_MS).toFloat() } ?: 1f }
+    Box(pulse.size(9.dp).background(Tokens.success, CircleShape))
 }
 
 /**

@@ -184,16 +184,48 @@ struct PassageHeadline: View {
     @ViewBuilder
     private var source: some View {
         if status.phase.isLive {
-            Image(systemName: "circle.fill")
-                .font(.system(size: size * 0.32))
-                .foregroundStyle(Color.appSuccess)
-                .symbolEffect(.pulse)
+            LiveDot()
+                .frame(width: size * 0.375, height: size * 0.375)
+                .accessibilityElement()
                 .accessibilityLabel("Suivi en direct")
         } else {
             Image(systemName: "clock")
                 .font(.system(size: size * 0.5, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Horaire prévu")
+        }
+    }
+}
+
+/// Le point vert du direct. Le système le fait battre à lui seul, à une quinzaine d'images par seconde : avec un effet de SwiftUI,
+/// l'application y travaillait à chaque image tant qu'une fiche restait ouverte.
+private struct LiveDot: UIViewRepresentable {
+    func makeUIView(context: Context) -> DotView {
+        let dot = DotView()
+        dot.backgroundColor = UIColor(Color.appSuccess)
+        return dot
+    }
+
+    func updateUIView(_ dot: DotView, context: Context) {}
+
+    final class DotView: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            layer.cornerRadius = bounds.height / 2
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+            let beat = CABasicAnimation(keyPath: "opacity")
+            beat.toValue = 0.35
+            beat.duration = 0.9
+            beat.autoreverses = true
+            beat.repeatCount = .infinity
+            beat.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            beat.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 15)
+            beat.isRemovedOnCompletion = false
+            layer.add(beat, forKey: "battement")
         }
     }
 }
