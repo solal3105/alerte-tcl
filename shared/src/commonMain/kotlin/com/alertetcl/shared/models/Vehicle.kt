@@ -32,6 +32,9 @@ data class StopInfo(
     /** Ce qu'il est pour le véhicule : « Dernier arrêt atteint » ou « Prochain arrêt ». */
     val title: String get() = if (isAhead) VehicleTexts.NEXT_STOP else VehicleTexts.LAST_STOP
 
+    /** Le rang du premier arrêt où le véhicule peut encore prendre quelqu'un, quand celui-ci est au rang [known] de son trajet. */
+    internal fun nextFrom(known: Int): Int = if (isAhead) known else known + 1
+
     /** Où est le véhicule, en une phrase : « Dernier arrêt atteint : Bellecour ». Null sans nom d'arrêt. */
     val line: String? get() = stopName?.let { "$title : $it" }
 
