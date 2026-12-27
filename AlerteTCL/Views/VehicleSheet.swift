@@ -301,7 +301,7 @@ private struct AboutVehicle: View {
                     }
                     Text(VehicleTexts.shared.sources(hasPhotos: !photos.isEmpty))
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                 }
             }

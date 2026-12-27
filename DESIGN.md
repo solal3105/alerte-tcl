@@ -125,8 +125,8 @@ Toucher le haut d'un sens ouvre tous ses horaires, toucher le véhicule cadre la
 qu'elle touche, ou une seule fois au bas de la carte quand elle les touche tous. Sur iOS, « Ajouter au widget » suit les cartes.
 
 Chaque couleur a un seul sens : la palette de la ligne pour son badge et sa voie, le vert pour le
-direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire. La ponctualité « À l'heure »
-est grise. Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
+direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire (« À l'heure » n'a pas de couleur).
+Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
 
 Les quais d'un arrêt, les bouts de ligne et la fiche horaire de chaque sens répondent chacun de leur côté. `StopSheetAnswers` (module
 partagé, testé) reçoit leurs réponses et dit quoi montrer ; les deux plateformes demandent et dessinent. Rien ne s'écrit avant d'être
@@ -641,7 +641,8 @@ badge ou une icône à gauche, et un bouton « Fermer » à droite. Android : `S
 (`ui/components/SheetHeader.kt`) ; iOS : barre de navigation avec le titre et un bouton « Fermer »
 ou « Annuler », sauf les fiches d'un véhicule et d'un arrêt, dont le titre est plus grand et tient sur deux lignes au besoin, avec la croix ronde
 (`CloseButton`) qui ferme aussi ce qui est posé sur une carte. Sur Android, toute feuille est une `BottomSheet` (`ui/components/BottomSheet.kt`), qui
-s'arrête sous la barre d'état et se déploie quand le clavier s'ouvre. Les feuilles à choix (options de
+s'arrête sous la barre d'état et se déploie quand le clavier s'ouvre ; son titre commence juste sous la poignée. Sur les deux plateformes, la
+croix est grise, jamais à l'accent. Les feuilles à choix (options de
 notification, filtres) s'ouvrent à leur pleine hauteur ; les fiches (véhicule, arrêt, parking, chantier)
 s'ouvrent à mi-hauteur et se déploient, sauf la fiche d'une station Vélo'v qui a une prévision
 (« Prévision Vélo'v »).

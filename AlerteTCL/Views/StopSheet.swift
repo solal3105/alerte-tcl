@@ -150,19 +150,19 @@ struct StopSheet: View {
         }
     }
 
-    /// Ajout de l'arrêt à un widget, sous les passages : l'essentiel de la fiche reste en haut.
+    /// Ajout de l'arrêt à un widget, sous les passages et sans fond : l'essentiel de la fiche reste en haut.
     private var widgetButton: some View {
         Button {
             showWidgetSheet = true
         } label: {
             Label("Ajouter au widget", systemImage: "plus.rectangle.on.rectangle")
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.appAccent)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.bordered)
-        .tint(Color.appAccent)
-        .padding(.top, 4)
+        .buttonStyle(.plain)
     }
 
     private func locate(_ approaching: Shared.Vehicle) {
