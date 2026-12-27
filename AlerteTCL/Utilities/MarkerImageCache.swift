@@ -171,10 +171,12 @@ enum MarkerImageCache {
 
     // MARK: - Caches (type-safe, purgés automatiquement en cas de pression mémoire)
 
-    private static let vehicleBodyCache: NSCache<NSString, UIImage>     = makeCache(name: "marker.vehicleBody", limit: 256)
-    private static let vehicleLabelCache: NSCache<NSString, UIImage>    = makeCache(name: "marker.vehicleLabel", limit: 256)
-    private static let bearingArrowCache: NSCache<NSString, UIImage>     = makeCache(name: "marker.arrow",       limit: 128)
-    private static let vehicleDotCache:   NSCache<NSString, UIImage>      = makeCache(name: "marker.dot",         limit: 128)
+    /// Une image par ligne, et le réseau en compte près de 700 avec les scolaires : une réserve plus petite les redessinerait sans cesse.
+    private static let lines = 1024
+    private static let vehicleBodyCache: NSCache<NSString, UIImage>     = makeCache(name: "marker.vehicleBody", limit: lines)
+    private static let vehicleLabelCache: NSCache<NSString, UIImage>    = makeCache(name: "marker.vehicleLabel", limit: lines)
+    private static let bearingArrowCache: NSCache<NSString, UIImage>     = makeCache(name: "marker.arrow",       limit: lines)
+    private static let vehicleDotCache:   NSCache<NSString, UIImage>      = makeCache(name: "marker.dot",         limit: lines)
     private static let vehicleDotHeadingCache: NSCache<NSString, UIImage> = makeCache(name: "marker.dotHeading",  limit: 16)
     private static let stopCache: NSCache<NSString, UIImage>             = makeCache(name: "marker.stop",        limit: 512)
     // Les fourchettes prévues multiplient les textes : de quoi garder toutes celles d'un glissement du curseur.
