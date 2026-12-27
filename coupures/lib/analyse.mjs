@@ -125,6 +125,9 @@ const A = "(?:à |a |au |aux |jusqu'à |jusqu’à )";
 // Un point qui suit une abréviation de nom d'arrêt (« Hôp. Feyzin », « Entrée Princ. ») ou une
 // initiale (« V. Merle ») ne termine pas la phrase.
 const FIN_DE_PHRASE = "(?<!(?:^|[\\s(\\-])(?:Hôp|Hop|St|Ste|Cat|Gal|Pl|Av|Bd|Gde|Univ|Princ|[A-Z]))\\.(?: |$)|$";
+// Des heures ou des dates, jamais des noms d'arrêts : « 20h », « 20 h 30 », « le 3 », « 1er janvier »,
+// « lundi ». Les mois s'écrivent en minuscules dans les alertes, l'arrêt « 8 Mai 1945 » non.
+const MOMENT = "(?:\\d{1,2}(?:er)? ?(?:h|:|/|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)|(?:le |les )(?:\\d|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|midi|minuit)";
 
 const MOTIFS = [
   // Les arrêts / stations de X à Y ne sont plus desservis
@@ -158,7 +161,18 @@ const MOTIFS = [
     type: "partiel",
     re: new RegExp(`circule (?:uniquement|seulement) (?:de |d'|d’|entre )(.{2,300}?)(?=${FIN_DE_PHRASE}|, (?!puis)|; | en | les | du | le | à partir| jusqu)`, "g"),
   },
+  // La ligne ne circule pas entre X et Y, de X à Y, est interrompue entre X et Y : le tronçon
+  // entre ces deux arrêts, qui restent desservis. Des heures ou des dates à leur place (« entre
+  // 20h et 22h », « de 12h à 14h ») ne sont pas un tronçon : la phrase parle de toute la ligne.
+  {
+    type: "coupe",
+    re: new RegExp(`(?:ne circul(?:e|era|eront) (?:pas|plus)|(?:est|sera) interrompue?|[Cc]irculation (?:est |sera )?interrompue|[Tt]rafic (?:est |sera )?interrompu) (?:entre |de |d'|d’)(?!${MOMENT})${NOM} (?:et |${A})(?!${MOMENT})${NOM}(?=${FIN_DE_PHRASE}|, |; | ?: | \\(| en | dans | les? | du | de \\d| dès | à partir| jusqu| pour | suite | et entre | puis )`, "g"),
+  },
 ];
+
+// La ligne roule par morceaux, dits par ce qui roule encore (« circule uniquement de X à Y ») ou
+// par le trou entre eux (« ne circule pas entre X et Y ») : le reste de la ligne roule.
+const parMorceaux = (e) => e.type === "partiel" || e.type === "coupe";
 
 // Morceaux d'une énumération « X à Y puis de Z à W ». Une seule paire peut aussi s'écrire
 // « entre X et Y ».
@@ -170,7 +184,7 @@ export function lireMorceaux(liste) {
   return un ? [[un[1], un[2]]] : [];
 }
 
-const RE_TOUTE_LIGNE = /(?:ne circule (?:pas|plus)|est interrompue?|circulation (?:est )?interrompue|trafic (?:est )?interrompu)/i;
+const RE_TOUTE_LIGNE = /(?:ne circul(?:e|era|eront) (?:pas|plus)|(?:est|sera) interrompue?|circulation (?:est |sera )?interrompue|trafic (?:est |sera )?interrompu)/i;
 // La direction se termine de préférence sur « uniquement », parce que les noms de terminus
 // contiennent souvent des points (« Bellecour A. Poncet », « Hôp. Sud »).
 const RE_DIRECTION_APRES = /^\s*,?\s*(?:(?:uniquement |seulement )?en direction (?:de |d'|d’|du )(.{2,60}?) (?:uniquement|seulement)|(dans les deux sens|dans les 2 sens))/i;
@@ -216,7 +230,7 @@ export function lireTexte(message) {
       if (occupe.some(([a, b]) => debut < b && fin > a)) continue;
       occupe.push([debut, fin]);
       const direction = directionDansMotif && m[2] ? null : directionDansMotif && m[3] ? m[3] : lireDirection(texte, debut, fin);
-      if (type === "troncon") effets.push({ type, de: m[1], a: m[2], direction });
+      if (type === "troncon" || type === "coupe") effets.push({ type, de: m[1], a: m[2], direction });
       else if (type === "partiel") {
         const morceaux = lireMorceaux(m[1]);
         if (morceaux.length) effets.push({ type, morceaux, de: morceaux[0][0], a: morceaux[0][1], direction });
@@ -226,11 +240,11 @@ export function lireTexte(message) {
       }
     }
   }
-  // « La ligne circule uniquement de X à Y » décrit tout ce qui roule encore : on la place avant
-  // les phrases qui listent les arrêts fermés, qui ne servent plus que pour un sens où elle ne se
-  // place pas.
-  effets.sort((x, y) => (y.type === "partiel") - (x.type === "partiel"));
-  if (!effets.some((e) => e.type === "partiel") && RE_TOUTE_LIGNE.test(texte)) {
+  // « La ligne circule uniquement de X à Y » ou « ne circule pas entre X et Y » dit tout ce qui
+  // roule encore : on la place avant les phrases qui listent les arrêts fermés, qui ne servent plus
+  // que pour un sens où elle ne se place pas.
+  effets.sort((x, y) => parMorceaux(y) - parMorceaux(x));
+  if (!effets.some(parMorceaux) && RE_TOUTE_LIGNE.test(texte)) {
     // « ne circule pas » sans autre précision : toute la ligne, sauf si le texte parle
     // d'un tronçon non desservi, auquel cas ce tronçon suffit.
     if (!effets.some((e) => e.type === "troncon")) effets.push({ type: "ligne" });
@@ -788,10 +802,11 @@ export function analyser(alertes, reseau, maintenant = maintenantParis()) {
       // une déviation ou une limitation : on regroupe ces arrêts par sens avant de la tracer.
       const devie = routier && /d[ée]vi[ée]|terminus/i.test(`${a.titre} ${texte}`);
       const fermesParSens = new Map();
-      // Sens où « circule uniquement » s'est placé, et coupure plutôt que déviation : une ligne qui
-      // circule en deux parties ne contourne pas le trou entre elles.
+      // Sens où la ligne s'est placée par morceaux (« circule uniquement », « ne circule pas entre »),
+      // et coupure plutôt que déviation : une ligne qui circule en deux parties ne contourne pas le
+      // trou entre elles.
       const partielPlace = new Set();
-      const enParties = effets.some((e) => e.type === "partiel");
+      const enParties = effets.some(parMorceaux);
 
       for (const e of effets) {
         for (const s of sensVers(ligne, e.direction, reseau, e.de)) {
@@ -814,6 +829,25 @@ export function analyser(alertes, reseau, maintenant = maintenantParis()) {
             // déviation, desservis : seuls X et Y sont fermés (et ceux entre eux, que le texte ne cite pas).
             const fermes = horsTrace(v, [x, y]) ? [...new Map([x, y].map((f) => [f.lieu, f])).values()] : [x, y, ...v.arrets.filter((ar) => ar.m > m1 && ar.m < m2)];
             fermer(props, v, fermes, routier && !enParties ? "deviation" : "interruption");
+          } else if (e.type === "coupe") {
+            if (partielPlace.has(s)) continue;
+            // Sur un tracé de travaux qui passe loin de X ou de Y, les arrêts entre eux sur le tracé
+            // sont ceux du détour : on ne sait pas lesquels sont fermés.
+            if (horsTrace(v, [x, y])) continue;
+            const [p, q] = x.m <= y.m ? [x, y] : [y, x];
+            if (q.m - p.m < 1) continue;
+            // X et Y restent desservis, sauf un terminus : la ligne ne va alors plus jusque-là.
+            const premier = v.arrets[0]?.m ?? 0, dernier = v.arrets.at(-1)?.m ?? v.c.at(-1);
+            const fermes = v.arrets.filter((ar) => (ar.m > p.m + 1 && ar.m < q.m - 1) || (ar.m <= premier + 1 && p.m <= premier + 1) || (ar.m >= dernier - 1 && q.m >= dernier - 1));
+            partielPlace.add(s);
+            if (fermes.length) {
+              fermer(props, v, fermes, "interruption");
+              continue;
+            }
+            // Deux arrêts voisins : rien n'est fermé, seul le tronçon entre eux ne roule pas.
+            trait(props, "interruption", v, p.m, q.m);
+            borner(props, p, q);
+            fiche.effets.push({ effet: "interruption", sens: s, entre: [p.nom, q.nom] });
           } else if (e.type === "partiel") {
             // La ligne ne roule que sur ces morceaux, dans l'ordre du parcours : tout le reste est coupé.
             const bouts = e.morceaux.map(([de, vers]) => [trouverArret(de, v, reseau, ligne), trouverArret(vers, v, reseau, ligne)]);

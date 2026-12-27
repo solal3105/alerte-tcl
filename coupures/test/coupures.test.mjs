@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { preparerReseau, analyser, identiteAlerte, lireCalendrier } from "../lib/analyse.mjs";
+import { preparerReseau, analyser, identiteAlerte, lireCalendrier, lireTexte } from "../lib/analyse.mjs";
 import { publier, memeContenu } from "../lib/publication.mjs";
 
 const lire = (nom) => JSON.parse(readFileSync(new URL(nom, import.meta.url), "utf8"));
@@ -143,6 +143,46 @@ test("plusieurs plages d'heures dans la même journée, comme un jour de grève"
   assert.deepEqual(plages("La ligne ne circule pas de 21h jusqu'à 1h.", "2026-12-27 01:30:00"), ["21:00-01:00"]);
   // « Environ » : la fin publiée reste, et le titre qui répète le texte ne double rien.
   assert.deepEqual(plages("Ne circule pas jusqu'à 12h environ. Le métro est interrompu jusqu'à 12h environ.", "2026-12-26 13:00:00"), ["04:30-13:00"]);
+});
+
+test("« ne circule pas entre X et Y » coupe le tronçon entre ces deux arrêts, pas toute la ligne", () => {
+  const seule = (ligne, mode, message) => publier(analyser([{ ligne_com: ligne, ligne_cli: ligne, mode, titre: "Incident", message, debut: "2026-11-22 10:00:00", fin: "2026-11-22 23:00:00", typeseverite: "SIGNIFICANT_DELAYS" }], reseau, MAINTENANT), "x").coupures;
+
+  const [b] = seule("B", "Métro", "Le métro B ne circule pas entre Saxe-Gambetta et Stade de Gerland en raison d'un incident. Des bus relais sont mis en place.");
+  assert.ok(b.effets.every((e) => e.effet === "interruption" && !e.toute));
+  assert.deepEqual([...new Set(noms(b))].sort(), ["Debourg", "Jean Macé", "Place Jean Jaurès"]);
+  assert.deepEqual([...new Set(b.bornes.map((x) => x.nom))].sort(), ["Saxe - Gambetta", "Stade de Gerland Le LOU"]);
+  assert.equal(b.traits.length, 1);
+  assert.ok(b.traits[0].deuxSens);
+
+  // Deux stations voisines : rien n'est fermé, seul le tronçon entre elles ne roule pas.
+  const [d] = seule("D", "Métro", "La ligne D est interrompue entre Bellecour et Guillotière Gabriel Péri.");
+  assert.equal(d.arrets.length, 0);
+  assert.equal(d.traits.length, 1);
+  assert.deepEqual([...new Set(d.bornes.map((x) => x.nom))].sort(), ["Bellecour", "Guillotière Gabriel Péri"]);
+
+  // Depuis un terminus : la ligne ne va plus jusque-là, le terminus est fermé lui aussi.
+  const [t3] = seule("T3", "Tram", "La ligne T3 ne circulera pas de Gare Part-Dieu Villette à Vaulx-en-Velin La Soie, de 21h à 23h.");
+  assert.deepEqual(t3.fenetres, [{ debut: "2026-11-22 21:00:00", fin: "2026-11-22 23:00:00" }]);
+  assert.ok(t3.effets.every((e) => e.effet === "limitation"));
+  assert.ok(noms(t3).includes("Gare Part-Dieu Villette"));
+  assert.ok(!noms(t3).includes("Vaulx-en-Velin La Soie"));
+  assert.deepEqual([...new Set(t3.bornes.map((x) => x.nom))], ["Vaulx-en-Velin La Soie"]);
+
+  // Entre ses deux terminus : toute la ligne.
+  const [c] = seule("C", "Métro", "La ligne C ne circule pas entre Hôtel de Ville et Cuire.");
+  assert.ok(c.effets.every((e) => e.toute));
+
+  // Des heures ou des dates à la place des arrêts : toute la ligne, comme avant.
+  for (const message of [
+    "La ligne C ne circule pas entre 20h et 22h.",
+    "La ligne C ne circule pas de 12h à 14h, puis de 17h30 à 22h.",
+    "La ligne C ne circulera pas entre le 3 et le 5 janvier.",
+    "La ligne C ne circule pas du lundi au vendredi.",
+  ]) assert.deepEqual(lireTexte(message).effets, [{ type: "ligne" }], message);
+  // Un arrêt dont le nom commence par un chiffre reste un arrêt.
+  assert.deepEqual(lireTexte("La ligne 67 ne circule pas entre 8 Mai 1945 et Meyzieu Z.i., dans les deux sens.").effets, [{ type: "coupe", de: "8 Mai 1945", a: "Meyzieu Z.i.", direction: null }]);
+  assert.deepEqual(lireTexte("Le tram T1 ne circule pas entre Quai Claude Bernard et Gare Part-Dieu V.Merle jusqu'à 18h.").effets, [{ type: "coupe", de: "Quai Claude Bernard", a: "Gare Part-Dieu V.Merle", direction: null }]);
 });
 
 test("deux publications qui ne diffèrent que par l'heure ont le même contenu", () => {
