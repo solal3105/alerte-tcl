@@ -113,7 +113,7 @@ fun LinesSheet(
     onShowCut: (NetworkCut) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val stack = remember(root) { mutableStateListOf(root) }
+    val stack = remember { mutableStateListOf(root) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
     val news by viewModel.news.collectAsState()

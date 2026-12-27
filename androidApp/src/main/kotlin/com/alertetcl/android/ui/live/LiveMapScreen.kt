@@ -82,6 +82,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -1079,22 +1080,25 @@ fun LiveMapScreen(
         }
     }
     linesRoot?.let { root ->
-        LinesSheet(
-            root = root,
-            viewModel = alertsVm,
-            stops = searchStops,
-            nowEpoch = cutsNow,
-            onStop = { stop ->
-                // L'arrêt trouvé par la recherche : la feuille se ferme et sa fiche s'ouvre. La carte, qu'on ne voit pas, y est déjà : y
-                // glisser la ferait dessiner tout le chemin.
-                linesRoot = null
-                mapLibreMap?.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
-                selectedStop.value = stop
-            },
-            onTimetable = { timetableStart = it },
-            onShowCut = showCut,
-            onDismiss = { linesRoot = null }
-        )
+        // Une autre page demandée par une notification est une autre feuille : elle s'ouvre par le haut
+        key(root) {
+            LinesSheet(
+                root = root,
+                viewModel = alertsVm,
+                stops = searchStops,
+                nowEpoch = cutsNow,
+                onStop = { stop ->
+                    // L'arrêt trouvé par la recherche : la feuille se ferme et sa fiche s'ouvre. La carte, qu'on ne voit pas, y est déjà : y
+                    // glisser la ferait dessiner tout le chemin.
+                    linesRoot = null
+                    mapLibreMap?.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
+                    selectedStop.value = stop
+                },
+                onTimetable = { timetableStart = it },
+                onShowCut = showCut,
+                onDismiss = { linesRoot = null }
+            )
+        }
     }
     timetableStart?.let { start ->
         TimetableDialog(start = start, vehicles = vehicles, onDismiss = { timetableStart = null })
