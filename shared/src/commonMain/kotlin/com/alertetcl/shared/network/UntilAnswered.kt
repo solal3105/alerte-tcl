@@ -27,7 +27,7 @@ class RetryPace {
  * Ce sans quoi il manque quelque chose à l'écran : [ask] est redemandé tant qu'il échoue, au rythme de [RetryPace]. Une application ouverte
  * dans le métro se complète ainsi toute seule dès la sortie.
  */
-internal suspend fun <T> untilAnswered(ask: suspend () -> T): T {
+suspend fun <T> untilAnswered(ask: suspend () -> T): T {
     val pace = RetryPace()
     while (true) {
         try {

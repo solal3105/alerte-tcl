@@ -47,6 +47,9 @@ class VehicleJourney private constructor(
     /** Vrai quand il vient de passer l'arrêt où il allait dans [before]. */
     fun follows(before: VehicleJourney): Boolean = last != null && last == before.next?.name
 
+    /** Faux tant qu'il attend à [last] l'heure de partir. */
+    fun hasLeft(nowEpochMs: Long): Boolean = start?.time(nowEpochMs) == null
+
     /** Ce qui s'écrit au-dessus de [last]. */
     fun lastTitle(nowEpochMs: Long): String = start?.time(nowEpochMs)?.let { "Départ prévu à $it" } ?: VehicleTexts.LAST_STOP
 

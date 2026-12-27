@@ -1,5 +1,6 @@
 package com.alertetcl.android.ui.live
 
+import androidx.compose.material.icons.filled.DirectionsBoat
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
@@ -15,29 +16,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.Accessible
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.FilterList
@@ -48,13 +38,10 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.HorizontalDivider
@@ -67,7 +54,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextButton
 import com.alertetcl.android.ui.components.BottomSheet
-import com.alertetcl.shared.models.PositionFreshness
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
@@ -75,7 +61,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,7 +68,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -92,12 +76,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -106,12 +87,6 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.alertetcl.shared.services.BusTrackerService
-import com.alertetcl.shared.services.WikimediaService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -121,13 +96,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
@@ -151,20 +124,14 @@ import com.alertetcl.shared.models.NetworkLine
 import com.alertetcl.shared.design.MapStyle
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.StopLineFocus
-import com.alertetcl.shared.models.StopNotice
-import com.alertetcl.shared.models.StopSheetAnswers
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.Vehicle
-import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.android.ui.components.LineBadge
-import com.alertetcl.android.ui.components.LineNumberText
 import com.alertetcl.android.ui.components.VehicleIllustration
-import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.components.rememberNow
 import com.alertetcl.android.ui.components.rememberReducedMotion
-import com.alertetcl.android.ui.vehicle3d.LiveVehicleView
 import com.alertetcl.shared.geo.LinePath
 import com.alertetcl.shared.geo.StreetRide
 import com.alertetcl.shared.geo.StreetRoutes
@@ -172,7 +139,6 @@ import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.theme.compose
 import com.alertetcl.shared.services.BusLineService
 import com.alertetcl.shared.services.TransitLineService
-import com.alertetcl.shared.services.LineTermini
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.services.TransitStopService
 import com.alertetcl.shared.vehicle3d.StageLight
@@ -199,7 +165,6 @@ import com.alertetcl.shared.models.MapFilterTexts
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
-import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.android.ui.lines.LinesCapsule
 import com.alertetcl.android.ui.lines.LinesPage
 import com.alertetcl.android.ui.lines.LinesSheet
@@ -444,9 +409,8 @@ fun LiveMapScreen(
                 }
                 "horaires-arret", "horaires-course" -> {
                     val stop = DemoShowcase.mergedStop()
-                    val passage = DemoShowcase.passages(stop.stops[0].id)[0]
                     selectedStop.value = stop
-                    timetableStart = TimetableStart.ForStop(passage.ligne, null, passage.direction, stop.stops.map { it.id }, stop.nom)
+                    timetableStart = TimetableStart.ForStop(DemoShowcase.stopLineFocus(), stop.stops.map { it.id })
                 }
                 "erreur401"              -> showErrorsSheet = true
                 "filtres"                -> showFilterSheet = true
@@ -1045,31 +1009,23 @@ fun LiveMapScreen(
         // La fiche suit les nouvelles positions tant que le véhicule est sur la carte.
         val v = filteredVehicles.find { it.id == selected.id } ?: selected
         LaunchedEffect(v) { selectedVehicle.value = v }
-        // La poignée est posée sur la fiche : le véhicule a toute la hauteur pour sauter.
-        BottomSheet(onDismiss = { selectedVehicle.value = null }, dragHandle = null) {
-            Box {
-                VehicleDetailSheet(v)
-                BottomSheetDefaults.DragHandle(Modifier.align(Alignment.TopCenter))
-            }
-        }
+        // La fiche pose elle-même sa poignée : le véhicule a toute la hauteur pour sauter.
+        val close = { selectedVehicle.value = null }
+        BottomSheet(onDismiss = close, dragHandle = null) { VehicleSheet(v, onClose = close) }
     }
     selectedStop.value?.let { stop ->
         BottomSheet(onDismiss = { selectedStop.value = null }) {
-            MergedStopDetailSheet(
+            StopSheet(
                 stop = stop,
                 vehicles = vehicles,
-                onFocus = { focus ->
-                    selectedStop.value = null
-                    vm.focusOnStop(focus)
-                    fitCameraOnFocus(mapLibreMap, focus, vehicles)
-                },
+                networkCuts = networkCuts,
                 onTimetable = { timetableStart = it },
                 onLocateVehicle = { vehicle ->
                     selectedStop.value = null
                     vm.focusOnStop(StopLineFocus.forVehicle(vehicle))
                     fitCamera(mapLibreMap, listOf(LatLng(vehicle.latitude, vehicle.longitude), LatLng(stop.latitude, stop.longitude)))
                 },
-                networkCuts = networkCuts
+                onClose = { selectedStop.value = null }
             )
         }
     }
@@ -1095,7 +1051,18 @@ fun LiveMapScreen(
         }
     }
     timetableStart?.let { start ->
-        TimetableDialog(start = start, vehicles = vehicles, onDismiss = { timetableStart = null })
+        TimetableDialog(
+            start = start,
+            vehicles = vehicles,
+            // Les véhicules de la ligne vers cet arrêt, sur la carte : les horaires et la fiche se ferment
+            onShowOnMap = { focus ->
+                timetableStart = null
+                selectedStop.value = null
+                vm.focusOnStop(focus)
+                fitCameraOnFocus(mapLibreMap, focus, vehicles)
+            },
+            onDismiss = { timetableStart = null }
+        )
     }
     if (showFilterSheet) {
         BottomSheet(onDismiss = { showFilterSheet = false }) {
@@ -1140,521 +1107,7 @@ fun LiveMapScreen(
     }
 }
 
-// ── Detail sheets ────────────────────────────────────────────────────────
-
-@Composable
-private fun VehicleDetailSheet(v: Vehicle) {
-    // Couleur officielle de la ligne du véhicule : toute la fiche s'y accorde.
-    val accentColor = colorFromHex(LineColors.backgroundHex(v.lineName))
-    val accentText = colorFromHex(LineColors.textHex(v.lineName))
-    var vehicleModel by remember { mutableStateOf<String?>(null) }
-    var vehiclePhotos by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selectedPhoto by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(v.fleetNumber) {
-        vehicleModel = v.fleetNumber?.let { BusTrackerService.shared.fetchVehicleModel(it) }
-        vehicleModel?.let { vehiclePhotos = WikimediaService.shared.fetchPhotoUrls(it) }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 24.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // ── Header card ──
-        val model = VehicleModel.of(v)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 16.dp)
-                .openCard(RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainerLow, elevation = 3.dp)
-        ) {
-            LiveVehicleView(model, v.lineName, v.destination, Modifier.padding(bottom = 10.dp))
-            Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Icône colorée 64×64
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = accentColor,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.size(64.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Icon(
-                                imageVector = vehicleTypeIcon(v.vehicleType),
-                                contentDescription = null,
-                                tint = accentText,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            LineNumberText(
-                                v.lineName,
-                                color = accentText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Textes droite
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = model.displayName.uppercase(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.5.sp
-                    )
-                    v.destination?.let { destination ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(Icons.Filled.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
-                            Text(destination, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-                    }
-                    // Pastille retard : orange seulement pour un écart (le vert est réservé au direct).
-                    val delayColor = if (v.isOffSchedule) Tokens.warning else MaterialTheme.colorScheme.onSurfaceVariant
-                    Surface(shape = RoundedCornerShape(50), color = delayColor.copy(alpha = 0.12f)) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Filled.AccessTime, null, tint = delayColor, modifier = Modifier.size(11.dp))
-                            Text(v.delayText, color = delayColor, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    // Fraîcheur de la position : âge de la dernière transmission TCL,
-                    // mis à jour chaque seconde tant que la fiche est ouverte.
-                    if (v.recordedAtEpoch != null) {
-                        val nowMs by rememberNow(1_000)
-                        val age = v.positionAgeSeconds(nowMs) ?: 0L
-                        val freshness = v.positionFreshness(nowMs)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .background(
-                                        freshness.color.compose(),
-                                        androidx.compose.foundation.shape.CircleShape
-                                    )
-                            )
-                            Text(
-                                "Position transmise par TCL il y a ${Vehicle.formattedAge(age)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (freshness == PositionFreshness.STALE) {
-                            Text(
-                                "TCL n'a rien envoyé de plus récent pour ce véhicule, sa position réelle a probablement changé.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // ── Le seul arrêt que TCL donne, sans heure : son horaire prévu ne dit pas quand le véhicule y est passé ──
-        val stop = v.knownStop
-        val stopName = stop?.stopName
-        if (stop != null && stopName != null) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 3.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-                    Text(
-                        text = stop.title.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 0.5.sp
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(accentColor.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(accentColor)
-                            )
-                        }
-                        Text(
-                            text = stopName,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 12.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // ── Véhicule ──
-        v.fleetNumber?.let { fleet ->
-            val uriHandler = LocalUriHandler.current
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shadowElevation = 3.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            ) {
-                Column {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-                        Text(
-                            text = "VÉHICULE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = accentColor.copy(alpha = 0.12f),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(vehicleTypeIcon(v.vehicleType), null, tint = accentColor, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(fleet, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                vehicleModel?.let { model ->
-                                    Text(model, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("Source : bus-tracker.fr", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                                }
-                                Text(
-                                    "Numéro de parc",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                )
-                            }
-                        }
-                    }
-                    if (vehicleModel != null) {
-                        vehicleModel?.let { model ->
-                            val encodedQuery = java.net.URLEncoder.encode("$model TCL SYTRAL", "UTF-8")
-                            if (vehiclePhotos.isEmpty()) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                                Text(
-                                    text = "Photos de ce véhicule ↗",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { try { uriHandler.openUri("https://www.google.com/search?q=$encodedQuery&tbm=isch") } catch (_: Exception) {} }
-                                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                                )
-                            }
-                        }
-                    }
-                    if (vehiclePhotos.isNotEmpty()) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        Spacer(Modifier.height(8.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(vehiclePhotos) { url ->
-                                WikimediaPhoto(
-                                    url = url,
-                                    modifier = Modifier
-                                        .width(180.dp)
-                                        .height(112.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { selectedPhoto = url }
-                                )
-                            }
-                        }
-                        Text(
-                            text = "Source : Wikimedia Commons (CC-BY-SA)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-                }
-            }
-        }
-
-        // ── Footer mis à jour ──
-        v.recordedAtEpoch?.let { epoch ->
-            val timeStr = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
-                java.time.Instant.ofEpochSecond(epoch).atZone(java.time.ZoneId.systemDefault())
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Public, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(11.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Mis à jour à $timeStr", fontSize = 10.sp, color = MaterialTheme.colorScheme.outline)
-            }
-        }
-    }
-
-    // ── Fullscreen photo viewer ──
-    selectedPhoto?.let { url ->
-        val context = LocalContext.current
-        Dialog(
-            onDismissRequest = { selectedPhoto = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-                    .clickable { selectedPhoto = null },
-                contentAlignment = Alignment.Center
-            ) {
-                WikimediaPhoto(
-                    url = url,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = "Fermer",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(16.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .clickable { selectedPhoto = null }
-                )
-            }
-        }
-    }
-}
-
-/**
- * Charge une image Wikimedia via le client Ktor partagé (même stack réseau que l'API).
- * Coil échoue sur upload.wikimedia.org depuis Android — bypass complet du réseau Coil.
- * iOS utilise URLSession directement via SwiftUI AsyncImage : comportement équivalent.
- */
-@Composable
-private fun WikimediaPhoto(url: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
-    val bitmap by produceState<ImageBitmap?>(null, url) {
-        value = withContext(Dispatchers.IO) {
-            WikimediaService.shared.fetchImageBytes(url)
-                ?.let { bytes ->
-                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        ?.asImageBitmap()
-                }
-        }
-    }
-    Box(modifier, contentAlignment = Alignment.Center) {
-        if (bitmap == null) {
-            Box(
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
-        } else {
-            Image(
-                bitmap = bitmap!!,
-                contentDescription = null,
-                contentScale = contentScale,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-    }
-}
-
-// ── Bottom-sheet helpers ─────────────────────────────────────────────────
-
-
-@Composable
-private fun MergedStopDetailSheet(
-    stop: MergedStop,
-    /** Positions des véhicules, pour « où est mon bus ». */
-    vehicles: List<Vehicle>,
-    /** Montre sur la carte les véhicules d'une ligne dans un sens (le parent applique le filtre et referme la fiche). */
-    onFocus: (StopLineFocus) -> Unit,
-    /** Ouvre la fiche horaire théorique d'une ligne à cet arrêt. */
-    onTimetable: (TimetableStart.ForStop) -> Unit,
-    /** Cadre la carte sur un véhicule en approche et l'arrêt. */
-    onLocateVehicle: (Vehicle) -> Unit,
-    /** Coupures du réseau : les horaires prévus pendant une coupure sont retirés et la carte du sens le dit. */
-    networkCuts: NetworkCutsFile?
-) {
-    // Tout ce qui répond à la fiche, et ce qu'il faut en montrer (module partagé). Les réponses arrivent souvent au même instant : la
-    // fiche se refait une fois pour toutes celles d'une même image.
-    val answers = remember(stop.id) { StopSheetAnswers(stop.nom, stop.stops.associate { it.id to it.desserte }) }
-    var received by remember(answers) { mutableIntStateOf(0) }
-    val sheet = remember(answers, received) { answers.sheet() }
-    LaunchedEffect(answers, vehicles) {
-        answers.vehiclesMoved(vehicles)
-        received++
-    }
-    // Toutes les 30 s tant que la fiche est ouverte, et tout de suite à la demande. Chaque quai s'affiche dès qu'il répond : l'attente
-    // perçue est celle du plus rapide, pas du plus lent. Les bouts de ligne sont gardés d'une fois sur l'autre : les redemander ne coûte
-    // rien, et ils reviennent avec le réseau.
-    var refreshes by remember(answers) { mutableIntStateOf(0) }
-    WhileShown(answers, refreshes) {
-        while (true) {
-            answers.startRefresh()
-            coroutineScope {
-                launch {
-                    answers.terminiAnswered(LineTermini.all())
-                    received++
-                }
-                for (quay in stop.stops) launch {
-                    val passages = try {
-                        TransitStopService.shared.fetchPassagesForStop(quay.id)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        null
-                    }
-                    answers.quayAnswered(quay.id, passages)
-                    received++
-                }
-            }
-            delay(PhoneNetwork.pauseMs(30_000))
-        }
-    }
-    // Une lecture va au bout même si un quai répond entre-temps : seule la fermeture de la fiche l'interrompt.
-    val readings = rememberCoroutineScope()
-    val stopIds = remember(stop.id) { stop.stops.map { it.id } }
-    LaunchedEffect(answers, received) {
-        for (group in answers.timetablesToAsk()) readings.launch {
-            try {
-                val timetable = TimetableService.shared.findForStop(group.line, group.directionCode, group.terminus, stopIds, stop.nom)
-                answers.timetableAnswered(group.key, timetable)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                answers.timetableFailed(group.key)
-            }
-            received++
-        }
-    }
-    // L'état de chaque passage se recalcule chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
-    val nowMs by rememberNow(1_000)
-    val minute by remember { derivedStateOf { nowMs / 60_000 } }
-    val stopCuts = remember(networkCuts, minute) {
-        NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, minute * 60)
-    }
-
-    // Seules les cartes à l'écran existent et suivent l'heure : un grand pôle en compte une trentaine.
-    LazyColumn(
-        modifier = Modifier.heightIn(max = 620.dp),
-        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // En-tête d'une ligne : le prochain passage doit rester visible sans défiler.
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stop.nom, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (stop.commune.isNotEmpty()) Text(stop.commune, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        if (stop.pmr) Icon(Icons.Filled.Accessible, "Accessible PMR", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                    }
-                }
-                IconButton(onClick = { refreshes++ }) {
-                    Icon(Icons.Filled.Refresh, "Rafraîchir les passages", tint = Tokens.accent, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-        sheet.notice?.let { notice ->
-            item {
-                StopSheetNotice(notice, onRetry = {
-                    answers.retry()
-                    received++
-                    refreshes++
-                })
-            }
-        }
-        items(sheet.rows, key = { it.group.key }) { row ->
-            val group = row.group
-            LineBoardCard(
-                board = remember(row, stopCuts, nowMs) { row.board(stopCuts, nowMs) },
-                nowMs = nowMs,
-                noPassage = row.noPassage,
-                onLocate = { status -> status.approach?.let { a -> vehicles.firstOrNull { it.id == a.vehicle.id }?.let(onLocateVehicle) } },
-                onShowOnMap = {
-                    onFocus(
-                        StopLineFocus(
-                            line = group.line,
-                            direction = group.directionCode,
-                            destination = group.terminus,
-                            stopName = stop.nom,
-                            latitude = stop.latitude,
-                            longitude = stop.longitude
-                        )
-                    )
-                },
-                onShowTimetable = { onTimetable(TimetableStart.ForStop(group.line, group.directionCode, group.terminus, stopIds, stop.nom)) },
-                cut = NetworkCuts.noticeFor(stopCuts, group.line, group.directionCode)
-            )
-        }
-    }
-}
-
-/** Ce qui tient lieu de passages au milieu de la fiche : l'attente, ou la raison pour laquelle il n'y a rien à montrer. */
-@Composable
-private fun StopSheetNotice(notice: StopNotice, onRetry: () -> Unit) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        when (notice) {
-            StopNotice.LOADING -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-            StopNotice.FAILED -> Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
-            StopNotice.ARRIVAL_ONLY -> Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, tint = color, modifier = Modifier.size(36.dp))
-            StopNotice.NONE_ANNOUNCED -> Icon(Icons.Filled.AccessTime, null, tint = color, modifier = Modifier.size(36.dp))
-        }
-        Text(notice.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = color)
-        notice.detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = color, textAlign = TextAlign.Center) }
-        if (notice == StopNotice.FAILED) TextButton(onClick = onRetry) { Text("Réessayer") }
-    }
-}
+// ── Bandeaux ────────────────────────────────────────────────────────────
 
 /**
  * Remplace le bandeau trafic quand un véhicule a été touché : son dessin, la ligne et sa destination, puis
@@ -2147,6 +1600,13 @@ private const val VEHICLE_DISC_DP = 40
 /** Espace entre le disque et l'étiquette du numéro (la flèche de cap orbite jusqu'à 27 dp du centre). */
 private const val VEHICLE_LABEL_GAP_DP = 8
 internal const val VEHICLE_LABEL_HEIGHT_DP = 14
+
+private fun vehicleTypeIcon(type: VehicleType): ImageVector = when (type) {
+    VehicleType.BUS, VehicleType.TROLLEY -> Icons.Filled.DirectionsBus
+    VehicleType.TRAM, VehicleType.FUNICULAR -> Icons.Filled.Tram
+    VehicleType.METRO -> Icons.Filled.Subway
+    VehicleType.NAVIGONE -> Icons.Filled.DirectionsBoat
+}
 
 /**
  * Pictogrammes des types de véhicule (icônes Material, en blanc) rendus une fois en bitmap dans la

@@ -61,7 +61,7 @@ class TrackRing internal constructor(val x: Double, nearness: Double) {
     private fun between(behind: Double, ahead: Double, nearness: Double) = behind + (ahead - behind) * nearness
 }
 
-/** Un arrêt dessiné sur une ligne : un anneau de [size] points, son trait de [border]. */
+/** Un arrêt dessiné sur une ligne : un anneau de [size] points, son trait de [border] ; plein quand le trait va jusqu'au milieu. */
 enum class TrackStop(val size: Double, val border: Double) {
     /** Dans la fiche d'un véhicule, celui où il va et celui qu'il a quitté. */
     AHEAD(23.0, 6.0),
@@ -69,7 +69,19 @@ enum class TrackStop(val size: Double, val border: Double) {
 
     /** Dans la fiche d'un arrêt, cet arrêt et ceux d'avant. */
     YOURS(20.0, 5.5),
-    BEFORE_YOURS(11.0, 2.5)
+    BEFORE_YOURS(11.0, 2.5),
+
+    /** Dans une liste d'arrêts : l'un d'eux, un bout de la ligne, celui de l'usager. */
+    LISTED(12.0, 3.0),
+    LISTED_END(13.0, 6.5),
+    LISTED_YOURS(17.0, 8.5);
+
+    companion object {
+        /** L'épaisseur de la ligne dans une liste, la place qu'elle y prend, et la hauteur d'une rangée. */
+        const val LIST_RAIL = 4.0
+        const val LIST_WIDTH = 20.0
+        const val LIST_ROW = 44.0
+    }
 }
 
 /**
@@ -97,6 +109,14 @@ class ApproachTrack(width: Double, stopsBefore: Int) {
         /** Le véhicule, de profil, posé sur la voie. */
         const val VEHICLE_WIDTH = 54.0
         const val VEHICLE_HEIGHT = 34.0
+
+        /** Depuis le bas du dessin : le milieu de la voie, les roues, et le haut de tout. */
+        const val AXIS = 10.0
+        const val WHEELS = 8.5
+        const val HEIGHT = WHEELS + VEHICLE_HEIGHT
+
+        /** La voie paraît peu à peu, à gauche. */
+        const val FADE_IN = 30.0
 
         /** Les arrêts dessinés avant celui de l'usager, et la part d'intervalle qui sépare le véhicule du prochain. */
         private const val MAX_STOPS = 4

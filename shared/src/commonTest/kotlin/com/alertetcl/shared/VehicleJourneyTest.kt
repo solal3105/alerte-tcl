@@ -90,8 +90,10 @@ class VehicleJourneyTest {
         val journey = journey(vehicle(stop = 1, aimed = 5, delay = -240))
         assertEquals("Arrêt A", journey.last)
         assertEquals("Départ prévu à 14:05", journey.lastTitle(nowMs))
+        assertFalse(journey.hasLeft(nowMs))
         assertEquals("Prochain arrêt à 14:07", journey.nextTitle(nowMs))
         assertEquals("Dernier arrêt atteint", journey.lastTitle(nowMs + 6 * 60_000))
+        assertTrue(journey.hasLeft(nowMs + 6 * 60_000))
         // Le Navigône donne aussi son point de départ, comme l'arrêt où il va
         val boat = journey(vehicle(stop = 1, aimed = 5, isAhead = true))
         assertEquals("Arrêt A", boat.last)
