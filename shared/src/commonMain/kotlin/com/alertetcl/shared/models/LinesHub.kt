@@ -23,23 +23,27 @@ object LinesHub {
         val line: String,
         /** « Métro C », « Bus C13 ». */
         val name: String,
-        /** Le signe de sa coupure (`NetworkCuts.sign`) ; null quand la ligne circule normalement. */
+        /** Le signe de sa coupure (`NetworkCuts.sign`) ; null quand rien n'est annoncé. */
         val sign: NetworkCuts.Sign?,
         /** « Ne circule pas », « En partie coupé », « Perturbé », « Circule normalement ». */
         val status: String,
         /** Phrase de « Mes lignes » : « Ne circule pas sur toute la ligne, jusqu'au 30 mars inclus. » */
-        val text: String
+        val text: String,
+        /** Faux quand les alertes de TCL ne sont pas arrivées ([TrafficNews.isKnown]) : autre chose peut toucher la ligne. */
+        val isKnown: Boolean
     ) {
-        /** Rien ne la perturbe en ce moment ; elle peut l'être plus tard dans la journée. */
-        val runsNormally: Boolean get() = sign == null || sign == NetworkCuts.Sign.LATER
+        /** Quelque chose la perturbe en ce moment ; une coupure de plus tard dans la journée ne compte pas. */
+        val isDisrupted: Boolean get() = sign != null && sign != NetworkCuts.Sign.LATER
     }
 
     /**
      * État de la ligne [line] : sa coupure en cours la plus grave, sinon une alerte TCL en cours que la lecture
-     * des coupures n'a pas su lire, sinon la coupure de plus tard dans la journée, sinon « Circule normalement ».
+     * des coupures n'a pas su lire, sinon la coupure de plus tard dans la journée, sinon « Circule normalement »,
+     * ce qui ne s'écrit que si les alertes de TCL sont arrivées.
      */
-    fun state(file: NetworkCutsFile?, alerts: List<TCLAlert>, line: String, nowEpoch: Long): LineState {
-        val name = NetworkCuts.lineName(line)
+    fun state(file: NetworkCutsFile?, news: TrafficNews, line: String, nowEpoch: Long): LineState {
+        val isKnown = news.isKnown(nowEpoch)
+        fun says(sign: NetworkCuts.Sign?, status: String, text: String) = LineState(line, NetworkCuts.lineName(line), sign, status, text, isKnown)
         val fresh = file != null && NetworkCuts.isFresh(file, nowEpoch)
         val timed = if (file == null || !fresh) emptyList() else NetworkCuts.all(file)
             .filter { it.ligne.equals(line, ignoreCase = true) }
@@ -51,32 +55,45 @@ object LinesHub {
             val sign = NetworkCuts.sign(cut, timing)
             val others = now.size - 1
             val more = if (others > 0) " Il y a aussi $others autre${plural(others)} perturbation${plural(others)} sur la ligne." else ""
-            return LineState(line, name, sign, NetworkCuts.status(cut, sign), NetworkCuts.cutSentence(cut, nowEpoch) + more)
+            return says(sign, NetworkCuts.status(cut, sign), NetworkCuts.cutSentence(cut, nowEpoch) + more)
         }
         // Une alerte que la lecture a placée à d'autres heures (le métro D coupé le soir) n'en dit pas plus.
         val readIds = if (file != null && fresh) NetworkCuts.all(file).map { it.id }.toSet() else emptySet()
-        val unread = alerts.filter { concerns(it, line) && it.isOngoing(nowEpoch) && it.severity != AlertSeverity.INFO && it.id !in readIds }
+        val unread = news.alerts.filter { concerns(it, line) && it.isOngoing(nowEpoch) && it.severity != AlertSeverity.INFO && it.id !in readIds }
         unread.minByOrNull { it.severity.sortOrder }?.let { alert ->
-            return LineState(line, name, NetworkCuts.Sign.DISRUPTED, "Perturbé", alertSentence(alert))
+            return says(NetworkCuts.Sign.DISRUPTED, "Perturbé", alertSentence(alert))
         }
         timed.firstOrNull { it.second.phase == NetworkCuts.Phase.LATER_TODAY }?.let { (cut, _) ->
-            return LineState(line, name, NetworkCuts.Sign.LATER, NORMAL, "$NORMAL. ${NetworkCuts.cutSentence(cut, nowEpoch)}")
+            val sentence = NetworkCuts.cutSentence(cut, nowEpoch)
+            return if (isKnown) says(NetworkCuts.Sign.LATER, NORMAL, "$NORMAL. $sentence") else says(NetworkCuts.Sign.LATER, UNKNOWN, sentence)
         }
-        return LineState(line, name, null, NORMAL, "$NORMAL.")
+        return if (isKnown) says(null, NORMAL, "$NORMAL.") else says(null, UNKNOWN, "$UNKNOWN : $NO_NEWS")
     }
 
     private const val NORMAL = "Circule normalement"
+    private const val UNKNOWN = "Trafic inconnu pour l'instant"
+    private const val NO_NEWS = "les informations de TCL ne sont pas arrivées."
 
     /** Signe de chaque ligne touchée (clé : nom en majuscules), pour la grille et la recherche. */
-    fun signs(file: NetworkCutsFile?, alerts: List<TCLAlert>, nowEpoch: Long): Map<String, NetworkCuts.Sign> {
-        val lines = (file?.let { NetworkCuts.all(it).map { cut -> cut.ligne } }.orEmpty() + alerts.map { lineOf(it) })
+    fun signs(file: NetworkCutsFile?, news: TrafficNews, nowEpoch: Long): Map<String, NetworkCuts.Sign> {
+        val lines = (file?.let { NetworkCuts.all(it).map { cut -> cut.ligne } }.orEmpty() + news.alerts.map { lineOf(it) })
             .distinctBy { it.uppercase() }
-        return lines.mapNotNull { line -> state(file, alerts, line, nowEpoch).sign?.let { line.uppercase() to it } }.toMap()
+        return lines.mapNotNull { line -> state(file, news, line, nowEpoch).sign?.let { line.uppercase() to it } }.toMap()
     }
 
     /** Phrase sous l'état en haut de la page d'une ligne, quand aucune coupure n'y est en cours (elles ont leur bloc). */
-    fun calmText(state: LineState): String =
-        if (state.sign == NetworkCuts.Sign.DISRUPTED) state.text else "Aucune perturbation en ce moment."
+    fun calmText(state: LineState): String = when {
+        state.sign == NetworkCuts.Sign.DISRUPTED -> state.text
+        !state.isKnown -> NO_NEWS.replaceFirstChar { it.uppercase() }
+        else -> "Aucune perturbation en ce moment."
+    }
+
+    /** Ce que dit « À venir » quand il n'y a rien à y mettre, sous les [blocks] de la page ; null quand l'application n'en sait rien. */
+    fun nothingAhead(state: LineState, blocks: List<NetworkCuts.LineBlock>): String? = when {
+        !state.isKnown -> null
+        blocks.any { it.phase != NetworkCuts.Phase.NOW } -> "TCL n'a rien annoncé d'autre pour cette ligne."
+        else -> "TCL n'a rien annoncé pour cette ligne."
+    }
 
     /** Alertes de TCL de la page d'une ligne, hors simples informations : en cours, puis à venir. */
     data class LineAlerts(val ongoing: List<TCLAlert>, val upcoming: List<TCLAlert>)
@@ -103,28 +120,33 @@ object LinesHub {
         LineSubscriptions.subscribedLines(subscriptions, lines).map { it.displayName }.distinctBy { it.uppercase() }
 
     /** « Mes lignes » : les lignes suivies, les plus touchées d'abord, puis dans l'ordre du réseau. */
-    fun myLines(file: NetworkCutsFile?, alerts: List<TCLAlert>, followed: List<String>, nowEpoch: Long): List<LineState> {
-        val states = sortLines(followed.distinctBy { it.uppercase() }).map { state(file, alerts, it, nowEpoch) }
+    fun myLines(file: NetworkCutsFile?, news: TrafficNews, followed: List<String>, nowEpoch: Long): List<LineState> {
+        val states = sortLines(followed.distinctBy { it.uppercase() }).map { state(file, news, it, nowEpoch) }
         return states.sortedBy { it.sign?.ordinal ?: NetworkCuts.Sign.entries.size }
     }
 
     /**
      * « Mes lignes » rangée en peu de place : chaque ligne qui a quelque chose à dire (coupée, perturbée,
      * coupée plus tard dans la journée) garde sa rangée et sa phrase ; celles qui circulent normalement
-     * tiennent toutes dans une seule rangée de badges, sous [calmText].
+     * tiennent toutes dans une seule rangée de badges, sous [calmText]. [isKnown] est faux quand l'application
+     * ne sait pas comment elles circulent, et [calmText] le dit.
      */
-    data class MyLinesSummary(val touched: List<LineState>, val calm: List<String>, val calmText: String?)
+    data class MyLinesSummary(val touched: List<LineState>, val calm: List<String>, val calmText: String?, val isKnown: Boolean)
 
     fun myLinesSummary(myLines: List<LineState>): MyLinesSummary {
         val (calm, touched) = myLines.partition { it.sign == null }
+        val isKnown = calm.all { it.isKnown }
         val text = when {
             calm.isEmpty() -> null
+            !isKnown && touched.isEmpty() -> calm.first().text
+            !isKnown && calm.size == 1 -> "Pour l'autre ligne, $NO_NEWS"
+            !isKnown -> "Pour les autres lignes, $NO_NEWS"
             touched.isEmpty() && calm.size == 1 -> "Votre ligne circule normalement."
             touched.isEmpty() -> "Toutes vos lignes circulent normalement."
             calm.size == 1 -> "L'autre ligne circule normalement."
             else -> "Les autres lignes circulent normalement."
         }
-        return MyLinesSummary(touched, calm.map { it.line }, text)
+        return MyLinesSummary(touched, calm.map { it.line }, text, isKnown)
     }
 
     /** Une ligne suivie touchée, dans la capsule de la carte. */

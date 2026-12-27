@@ -151,7 +151,6 @@ struct LinesHubView: View {
     @State private var query = ""
     @State private var searching = false
     @State private var editing = false
-    @State private var index: TimetableIndex? = TimetableService.companion.shared.currentIndex
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970)
@@ -165,7 +164,7 @@ struct LinesHubView: View {
                     allLines(signs: signs)
                 } else {
                     LinesSearchResults(
-                        results: LinesHub.shared.search(query: query, lines: index?.lines ?? [], stops: stops),
+                        results: LinesHub.shared.search(query: query, lines: viewModel.timetableIndex?.lines ?? [], stops: stops),
                         query: query,
                         signs: signs,
                         onStop: onStop
@@ -184,9 +183,7 @@ struct LinesHubView: View {
         .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always), prompt: "Ligne, arrêt ou terminus")
         .autocorrectionDisabled()
         .onChange(of: searching) { _, active in if active { detent = .large } }
-        .task {
-            if let loaded = try? await TimetableService.companion.shared.fetchIndex() { index = loaded }
-        }
+        .task { _ = try? await TimetableService.companion.shared.fetchIndex() }
     }
 
     // MARK: Mes lignes
@@ -232,7 +229,7 @@ struct LinesHubView: View {
             }
         } else {
             let summary = LinesHub.shared.myLinesSummary(myLines: viewModel.myLines(nowEpoch: now))
-            let calm = summary.calmText.map { [MyLinesRow.calm(text: $0, lines: summary.calm)] } ?? []
+            let calm = summary.calmText.map { [MyLinesRow.calm(text: $0, lines: summary.calm, isKnown: summary.isKnown)] } ?? []
             LinesGroup(summary.touched.map(MyLinesRow.touched) + calm) { row in
                 switch row {
                 case .touched(let state):
@@ -247,8 +244,8 @@ struct LinesHubView: View {
                         .padding(.leading, 16)
                     }
                     .buttonStyle(.plain)
-                case .calm(let text, let lines):
-                    CalmLinesRow(text: text, lines: lines)
+                case .calm(let text, let lines, let isKnown):
+                    CalmLinesRow(text: text, lines: lines, isKnown: isKnown)
                 }
             }
         }
@@ -286,7 +283,7 @@ struct LinesHubView: View {
 
     @ViewBuilder
     private func allLines(signs: [String: NetworkCuts.Sign]) -> some View {
-        if let index {
+        if let index = viewModel.timetableIndex {
             LinesSectionTitle(text: "Toutes les lignes") { EmptyView() }
                 .padding(.top, 14)
             ForEach(viewModel.lineSections(index: index), id: \.title) { section in
@@ -320,21 +317,22 @@ struct LinesHubView: View {
 private enum MyLinesRow {
     /// Une ligne qui a quelque chose à dire : coupée, perturbée, ou coupée plus tard dans la journée.
     case touched(LinesHub.LineState)
-    /// Toutes celles qui circulent normalement.
-    case calm(text: String, lines: [String])
+    /// Toutes celles qui circulent normalement, ou dont l'application ne sait rien.
+    case calm(text: String, lines: [String], isKnown: Bool)
 }
 
-/// Les lignes suivies qui circulent normalement, sur une seule rangée : la phrase, puis leurs badges,
+/// Les lignes suivies qui n'ont rien à dire, sur une seule rangée : la phrase, puis leurs badges,
 /// chacun ouvrant la page de sa ligne.
 private struct CalmLinesRow: View {
     let text: String
     let lines: [String]
+    let isKnown: Bool
 
     var body: some View {
         LinesRow {
-            Image(systemName: "checkmark")
+            Image(systemName: isKnown ? "checkmark" : "questionmark")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.appSuccess)
+                .foregroundStyle(isKnown ? Color.appSuccess : Color.secondary)
                 .frame(width: 36, height: 36)
                 .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         } text: {

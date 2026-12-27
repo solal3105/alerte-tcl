@@ -60,7 +60,7 @@ import com.alertetcl.shared.models.LineSubscriptions
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
-import com.alertetcl.shared.models.TCLAlert
+import com.alertetcl.shared.models.TrafficNews
 import com.alertetcl.shared.util.DemoShowcase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -146,9 +146,9 @@ internal fun LineSquareBadge(line: String, size: Dp, sign: NetworkCuts.Sign? = n
  * suivies touchées avec leur signe, et « +N » pour les autres. Le titre s'efface quand la place manque.
  */
 @Composable
-fun LinesCapsule(alerts: List<TCLAlert>, file: NetworkCutsFile?, nowEpoch: Long, onClick: () -> Unit) {
+fun LinesCapsule(news: TrafficNews, file: NetworkCutsFile?, nowEpoch: Long, onClick: () -> Unit) {
     val followed = rememberFollowedLines(rememberSubscriptions())
-    val capsule = remember(alerts, file, followed, nowEpoch) { LinesHub.capsule(LinesHub.myLines(file, alerts, followed, nowEpoch)) }
+    val capsule = remember(news, file, followed, nowEpoch) { LinesHub.capsule(LinesHub.myLines(file, news, followed, nowEpoch)) }
     val shape = RoundedCornerShape(50)
     Box(
         modifier = Modifier

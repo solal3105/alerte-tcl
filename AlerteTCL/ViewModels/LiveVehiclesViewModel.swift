@@ -126,7 +126,7 @@ final class LiveVehiclesViewModel: ObservableObject {
     /// et retire des filtres enregistrés les lignes qui n'existent plus (renumérotation du réseau).
     func loadLinePalette() async {
         do {
-            let index = try await TimetableService.companion.shared.fetchIndex()
+            let index = try await TimetableService.companion.shared.awaitIndex()
             let kept = MapFilterTexts.shared.keepKnownLines(selected: selectedLines, index: index)
             if kept != selectedLines {
                 AppLogger.debug("🧹 Filtres de lignes disparues du réseau retirés : \(selectedLines.subtracting(kept).sorted())")
@@ -196,7 +196,7 @@ final class LiveVehiclesViewModel: ObservableObject {
             let straight = StreetRoutes(traces: [])
             streetRoutes[line] = straight
             Task {
-                let ready = await Task.detached(priority: .utility) {
+                let ready = await Task.detached(priority: .userInitiated) {
                     StreetRoutes(name: line, lines: lines)
                 }.value
                 // D'autres tracés sont peut-être arrivés entre-temps

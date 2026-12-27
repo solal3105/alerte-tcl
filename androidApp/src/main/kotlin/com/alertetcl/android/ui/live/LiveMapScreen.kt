@@ -296,7 +296,7 @@ fun LiveMapScreen(
     val isLive       by vm.isLive.collectAsState()
     val lastUpdateMs by vm.lastUpdateEpochMs.collectAsState()
 
-    val alerts by alertsVm.alerts.collectAsState()
+    val trafficNews by alertsVm.news.collectAsState()
     val alertsError by alertsVm.errorMessage.collectAsState()
     val networkCuts by alertsVm.networkCuts.collectAsState()
     // Instant de lecture des coupures (secondes), avancé chaque minute : une ligne coupée ce soir passe
@@ -349,7 +349,7 @@ fun LiveMapScreen(
     // Index des fiches horaires : rafraîchit la palette officielle des couleurs de lignes.
     // ... et retire des filtres enregistrés les lignes qui n'existent plus (renumérotation du réseau).
     LaunchedEffect(Unit) {
-        val index = runCatching { TimetableService.shared.fetchIndex() }.getOrNull() ?: return@LaunchedEffect
+        val index = TimetableService.shared.awaitIndex()
         val saved = store.selectedLiveLines.first()
         val kept = MapFilterTexts.keepKnownLines(saved, index)
         if (kept != saved) store.setSelectedLiveLines(kept)
@@ -635,7 +635,7 @@ fun LiveMapScreen(
                     }
                 }
             }
-            LinesCapsule(alerts = alerts, file = networkCuts, nowEpoch = cutsNow, onClick = { linesRoot = LinesPage.Hub })
+            LinesCapsule(news = trafficNews, file = networkCuts, nowEpoch = cutsNow, onClick = { linesRoot = LinesPage.Hub })
         }
 
         // ── Bottom-right: filtres et position ─────────────────────────────

@@ -4,19 +4,17 @@ import Shared
 
 @MainActor
 final class AlertViewModel: ObservableObject {
-    @Published var alerts: [TCLAlert] = [] {
-        didSet { sharedAlerts = alerts.map(\.shared) }
-    }
-    @Published var allLines: [TransportLine] = []
+    private(set) var alerts: [TCLAlert] = []
+    /// Les mêmes pour le module partagé, avec l'heure où elles ont été lues : sans elle, rien ne dit qu'une ligne circule normalement.
+    @Published private(set) var news = TrafficNews(alerts: [], readAtEpoch: nil)
     @Published var error: String?
     /// Coupures du réseau lues dans les alertes (relais `/coupures`) ; la dernière lecture réussie reste.
     @Published private(set) var networkCuts: NetworkCutsFile?
-    /// Les alertes sous la forme du module partagé, converties une fois par lecture.
-    private(set) var sharedAlerts: [Shared.TCLAlert] = []
+    /// L'index des fiches horaires, d'où viennent les lignes du réseau : celui que le téléphone a gardé, puis celui du réseau.
+    @Published private(set) var timetableIndex: TimetableIndex?
     private var isLoading = false
-    private var lastUpdate: Date?
     /// Au-delà, en secondes, les alertes se relisent.
-    private static let refreshInterval: TimeInterval = 5 * 60
+    private static let refreshInterval: Int64 = 5 * 60
 
     // Les feuilles de lignes se redessinent à chaque nouvelle position des véhicules ou de la personne :
     // ce qu'elles montrent n'est recalculé que si les données ont changé, ou à la minute.
@@ -31,14 +29,11 @@ final class AlertViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     
     init() {
-        // Lignes du réseau lues dans l'index des fiches horaires (régénéré chaque nuit), aucune liste
-        // embarquée : une renumérotation n'attend pas une mise à jour de l'application.
-        allLines = LineRegistry.shared.current.map(TransportLine.init(shared:))
-        Task { @MainActor in
-            _ = try? await TimetableService.companion.shared.fetchIndex()
-            allLines = LineRegistry.shared.current.map(TransportLine.init(shared:))
+        TimetableService.companion.shared.onIndex = { [weak self] index in
+            Task { @MainActor in self?.timetableIndex = index }
         }
-        
+        Task { _ = try? await TimetableService.companion.shared.fetchIndex() }
+
         subscriptionService.objectWillChange
             .sink { [weak self] in
                 self?.objectWillChange.send()
@@ -48,23 +43,23 @@ final class AlertViewModel: ObservableObject {
     
     /// Lignes suivies (la cloche), sous leur nom affiché : « Mes lignes » et la capsule de la carte.
     var followedLines: [String] {
-        followedMemo.value(for: [subscriptionService.subscriptions, allLines]) {
-            LinesHub.shared.followed(subscriptions: subscriptionService.subscriptions, lines: allLines.map(\.shared))
+        followedMemo.value(for: [subscriptionService.subscriptions, timetableIndex?.generatedAt]) {
+            LinesHub.shared.followed(subscriptions: subscriptionService.subscriptions, lines: LineRegistry.shared.current)
         }
     }
 
     /// « Mes lignes » : les lignes suivies et ce qui s'y passe.
     func myLines(nowEpoch: Int64) -> [LinesHub.LineState] {
         let followed = followedLines
-        return myLinesMemo.value(for: [cutsKey, alerts, followed, nowEpoch / 60]) {
-            LinesHub.shared.myLines(file: networkCuts, alerts: sharedAlerts, followed: followed, nowEpoch: nowEpoch)
+        return myLinesMemo.value(for: [cutsKey, newsKey, followed, nowEpoch / 60]) {
+            LinesHub.shared.myLines(file: networkCuts, news: news, followed: followed, nowEpoch: nowEpoch)
         }
     }
 
     /// Le signe de chaque ligne touchée, pour la grille et la recherche.
     func lineSigns(nowEpoch: Int64) -> [String: NetworkCuts.Sign] {
-        signsMemo.value(for: [cutsKey, alerts, nowEpoch / 60]) {
-            LinesHub.shared.signs(file: networkCuts, alerts: sharedAlerts, nowEpoch: nowEpoch)
+        signsMemo.value(for: [cutsKey, newsKey, nowEpoch / 60]) {
+            LinesHub.shared.signs(file: networkCuts, news: news, nowEpoch: nowEpoch)
         }
     }
 
@@ -81,9 +76,10 @@ final class AlertViewModel: ObservableObject {
         sectionsMemo.value(for: [index.generatedAt]) { LinesHub.shared.sections(index: index) }
     }
 
-    /// Une nouvelle lecture des coupures est un nouvel objet, créé pendant que l'ancien est encore gardé :
+    /// Une nouvelle lecture des coupures ou des alertes est un nouvel objet, créé pendant que l'ancien est encore gardé :
     /// son identité suffit à la reconnaître.
     private var cutsKey: ObjectIdentifier? { networkCuts.map(ObjectIdentifier.init) }
+    private var newsKey: ObjectIdentifier { ObjectIdentifier(news) }
 
     func follow(line: String) {
         subscriptionService.subscribe(to: TransportLine(named: line))
@@ -107,7 +103,7 @@ final class AlertViewModel: ObservableObject {
         defer { isLoading = false }
 
         // Retry automatique réservé au premier chargement
-        let result = await withInitialRetry(attempts: lastUpdate == nil ? 2 : 1) {
+        let result = await withInitialRetry(attempts: news.readAtEpoch == nil ? 2 : 1) {
             try await TCLAPIService.shared.fetchAlerts()
         }
 
@@ -116,12 +112,9 @@ final class AlertViewModel: ObservableObject {
 
         switch result {
         case .success(let fetchedAlerts):
-            // Rien de nouveau, le plus souvent : les écrans n'ont pas à se redessiner
-            if fetchedAlerts != alerts { alerts = fetchedAlerts }
+            alerts = fetchedAlerts
+            news = TrafficNews(alerts: fetchedAlerts.map(\.shared), readAtEpoch: KotlinLong(value: Self.now))
             if error != nil { error = nil }
-            lastUpdate = Date()
-
-            extractLinesFromAlerts(fetchedAlerts)
 
             // Traiter les nouvelles alertes pour les notifications
             NotificationService.shared.processNewAlerts(fetchedAlerts, subscriptionService: subscriptionService)
@@ -136,8 +129,10 @@ final class AlertViewModel: ObservableObject {
     /// Relit les alertes et les coupures qui ont vieilli, ou que le réseau n'avait pas données : la carte l'appelle chaque minute.
     func refreshOutdated() async {
         if NetworkCutsService.companion.shared.isOutdated { await loadNetworkCuts() }
-        if error != nil || lastUpdate.map({ Date().timeIntervalSince($0) >= Self.refreshInterval }) == true { await loadAlerts() }
+        if error != nil || news.readAtEpoch.map({ Self.now - $0.int64Value >= Self.refreshInterval }) == true { await loadAlerts() }
     }
+
+    private static var now: Int64 { Int64(Date().timeIntervalSince1970) }
 
     /// Relit les coupures (au plus une requête par minute, cache du module partagé). Un échec garde
     /// la lecture précédente : sa fraîcheur est jugée par `NetworkCuts`, qui la retire après 6 heures.
@@ -150,42 +145,6 @@ final class AlertViewModel: ObservableObject {
         }
     }
 
-    private func extractLinesFromAlerts(_ alerts: [TCLAlert]) {
-        // Travailler sur une copie locale : toutes les mutations se font hors du
-        // @Published, puis on assigne une seule fois → un seul objectWillChange
-        // au lieu de N appels append + 1 sort qui déclenchaient N+1 re-renders.
-        var newLines = allLines
-        var existingIds = Set(newLines.map { $0.id })
-        var existingCliKeys = Set(newLines.compactMap { line -> String? in
-            guard !line.ligneCli.isEmpty else { return nil }
-            return "\(line.mode.rawValue)-\(line.ligneCli)"
-        })
-        
-        for alert in alerts {
-            let line = TransportLine(
-                ligneCom: alert.ligneCom,
-                ligneCli: alert.ligneCli,
-                mode: alert.mode
-            )
-            
-            let cliKey = line.ligneCli.isEmpty ? nil : "\(line.mode.rawValue)-\(line.ligneCli)"
-            let alreadyExists = existingIds.contains(line.id)
-                || (cliKey.map(existingCliKeys.contains) ?? false)
-            
-            if !alreadyExists {
-                newLines.append(line)
-                existingIds.insert(line.id)
-                if let cliKey = cliKey {
-                    existingCliKeys.insert(cliKey)
-                }
-            }
-        }
-        
-        guard newLines.count > allLines.count else { return }
-        newLines.sort { $0.mode.sortOrder < $1.mode.sortOrder }
-        allLines = newLines  // Assignation unique → objectWillChange déclenché une seule fois
-    }
-    
     func isSubscribed(to line: TransportLine) -> Bool {
         subscriptionService.isSubscribed(to: line)
     }

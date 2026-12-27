@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,12 +42,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,8 +76,8 @@ import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
-import com.alertetcl.shared.models.TCLAlert
 import com.alertetcl.shared.models.TimetableIndex
+import com.alertetcl.shared.models.TrafficNews
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.viewmodels.AlertsViewModel
 import kotlinx.coroutines.launch
@@ -115,7 +116,7 @@ fun LinesSheet(
     val stack = remember(root) { mutableStateListOf(root) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
-    val alerts by viewModel.alerts.collectAsState()
+    val news by viewModel.news.collectAsState()
     val file by viewModel.networkCuts.collectAsState()
     val subscriptions = rememberSubscriptions()
     val followed = rememberFollowedLines(subscriptions)
@@ -143,11 +144,11 @@ fun LinesSheet(
         key(stack.size) {
             when (page) {
                 LinesPage.Hub -> LinesHubPage(
-                    alerts = alerts, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,
+                    news = news, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,
                     onOpen = open, onSearch = expand, onStop = onStop, onUnfollow = following::unfollow
                 )
                 is LinesPage.Line -> LinePage(
-                    line = page.line, alerts = alerts, file = file, subscriptions = subscriptions, following = following,
+                    line = page.line, news = news, file = file, subscriptions = subscriptions, following = following,
                     nowEpoch = nowEpoch, onTimetable = onTimetable, onShowCut = onShowCut
                 )
                 LinesPage.Upcoming -> UpcomingCutsPage(file, followed, nowEpoch, onOpen = open)
@@ -156,12 +157,11 @@ fun LinesSheet(
     }
 }
 
-/** L'index des fiches horaires : celui déjà lu tout de suite, puis le plus récent. */
+/** L'index des fiches horaires : le dernier connu tout de suite, puis le plus récent. */
 @Composable
 internal fun rememberTimetableIndex(): TimetableIndex? {
-    val index by produceState(TimetableService.shared.currentIndex) {
-        runCatching { TimetableService.shared.fetchIndex() }.getOrNull()?.let { value = it }
-    }
+    LaunchedEffect(Unit) { runCatching { TimetableService.shared.fetchIndex() } }
+    val index by TimetableService.shared.index.collectAsState()
     return index
 }
 
@@ -170,7 +170,7 @@ internal fun rememberTimetableIndex(): TimetableIndex? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LinesHubPage(
-    alerts: List<TCLAlert>,
+    news: TrafficNews,
     file: NetworkCutsFile?,
     followed: List<String>,
     stops: List<LinesHub.SearchStop>,
@@ -182,7 +182,7 @@ private fun LinesHubPage(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val index = rememberTimetableIndex()
-    val signs = remember(file, alerts, nowEpoch) { LinesHub.signs(file, alerts, nowEpoch) }
+    val signs = remember(file, news, nowEpoch) { LinesHub.signs(file, news, nowEpoch) }
     val sections = remember(index) { index?.let { LinesHub.sections(it) }.orEmpty() }
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         OutlinedTextField(
@@ -199,7 +199,7 @@ private fun LinesHubPage(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).onFocusChanged { if (it.isFocused) onSearch() }
         )
         if (query.isBlank()) {
-            MyLines(alerts, file, followed, nowEpoch, onOpen, onUnfollow)
+            MyLines(news, file, followed, nowEpoch, onOpen, onUnfollow)
             UpcomingRow(file, followed, nowEpoch, onOpen)
             if (index == null) {
                 Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
@@ -239,7 +239,7 @@ private fun LinesHubPage(
 /** « Mes lignes » : les lignes suivies avec ce qui s'y passe, et « Modifier » pour en retirer. */
 @Composable
 private fun MyLines(
-    alerts: List<TCLAlert>,
+    news: TrafficNews,
     file: NetworkCutsFile?,
     followed: List<String>,
     nowEpoch: Long,
@@ -266,7 +266,7 @@ private fun MyLines(
         }
         return
     }
-    val states = remember(file, alerts, followed, nowEpoch) { LinesHub.myLines(file, alerts, followed, nowEpoch) }
+    val states = remember(file, news, followed, nowEpoch) { LinesHub.myLines(file, news, followed, nowEpoch) }
     if (editing) {
         LinesGroup(states) { state ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -279,7 +279,7 @@ private fun MyLines(
         return
     }
     val summary = remember(states) { LinesHub.myLinesSummary(states) }
-    val calm = summary.calmText?.let { listOf(MyLinesRow.Calm(it, summary.calm)) }.orEmpty()
+    val calm = summary.calmText?.let { listOf(MyLinesRow.Calm(it, summary.calm, summary.isKnown)) }.orEmpty()
     LinesGroup(summary.touched.map { MyLinesRow.Touched(it) } + calm) { row ->
         when (row) {
             // Le badge dit déjà quelle ligne : seule sa phrase s'écrit.
@@ -287,7 +287,7 @@ private fun MyLines(
                 onClick = { onOpen(LinesPage.Line(row.state.line)) },
                 leading = { LineSquareBadge(row.state.line, size = 36.dp, sign = row.state.sign) }
             ) { Text(row.state.text, fontSize = 14.sp) }
-            is MyLinesRow.Calm -> CalmLinesRow(row.text, row.lines, onOpen)
+            is MyLinesRow.Calm -> CalmLinesRow(row, onOpen)
         }
     }
 }
@@ -296,18 +296,21 @@ private fun MyLines(
 private sealed class MyLinesRow {
     /** Une ligne qui a quelque chose à dire : coupée, perturbée, ou coupée plus tard dans la journée. */
     class Touched(val state: LinesHub.LineState) : MyLinesRow()
-    /** Toutes celles qui circulent normalement. */
-    class Calm(val text: String, val lines: List<String>) : MyLinesRow()
+    /** Toutes celles qui circulent normalement, ou dont l'application ne sait rien. */
+    class Calm(val text: String, val lines: List<String>, val isKnown: Boolean) : MyLinesRow()
 }
 
-/** Les lignes suivies qui circulent normalement, sur une seule rangée : la phrase, puis leurs badges, chacun ouvrant la page de sa ligne. */
+/** Les lignes suivies qui n'ont rien à dire, sur une seule rangée : la phrase, puis leurs badges, chacun ouvrant la page de sa ligne. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CalmLinesRow(text: String, lines: List<String>, onOpen: (LinesPage) -> Unit) {
-    LinesRow(onClick = null, leading = { LinesRowIcon(Icons.Filled.Check, tint = Tokens.success) }) {
-        Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun CalmLinesRow(row: MyLinesRow.Calm, onOpen: (LinesPage) -> Unit) {
+    LinesRow(
+        onClick = null,
+        leading = { if (row.isKnown) LinesRowIcon(Icons.Filled.Check, tint = Tokens.success) else LinesRowIcon(Icons.Filled.QuestionMark) }
+    ) {
+        Text(row.text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(modifier = Modifier.padding(top = 2.dp)) {
-            lines.forEach { line ->
+            row.lines.forEach { line ->
                 Box(
                     modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { onOpen(LinesPage.Line(line)) }.padding(3.dp),
                     contentAlignment = Alignment.Center

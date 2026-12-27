@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Info
@@ -73,6 +74,7 @@ import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.shared.models.TCLAlert
+import com.alertetcl.shared.models.TrafficNews
 import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.util.DemoShowcase
 
@@ -84,7 +86,7 @@ import com.alertetcl.shared.util.DemoShowcase
 @Composable
 internal fun LinePage(
     line: String,
-    alerts: List<TCLAlert>,
+    news: TrafficNews,
     file: NetworkCutsFile?,
     subscriptions: Map<String, LineSubscription>,
     following: LineFollowing,
@@ -92,10 +94,10 @@ internal fun LinePage(
     onTimetable: (TimetableStart) -> Unit,
     onShowCut: (NetworkCut) -> Unit
 ) {
-    val state = remember(file, alerts, line, nowEpoch) { LinesHub.state(file, alerts, line, nowEpoch) }
+    val state = remember(file, news, line, nowEpoch) { LinesHub.state(file, news, line, nowEpoch) }
     val blocks = remember(file, line, nowEpoch) { NetworkCuts.lineBlocks(file, line, nowEpoch) }
     // Une alerte déjà lue comme coupure est dans son bloc, avec son message.
-    val lineAlerts = remember(alerts, blocks, line, nowEpoch) { LinesHub.lineAlerts(alerts, line, blocks.map { it.cut.id }.toSet(), nowEpoch) }
+    val lineAlerts = remember(news, blocks, line, nowEpoch) { LinesHub.lineAlerts(news.alerts, line, blocks.map { it.cut.id }.toSet(), nowEpoch) }
     val transportLine = LineRegistry.line(line)
     val summary = rememberTimetableIndex()?.line(line)
     val askNotifications = rememberNotificationRequest()
@@ -128,14 +130,14 @@ internal fun LinePage(
         val current = blocks.firstOrNull { it.phase == NetworkCuts.Phase.NOW }
         if (current == null) {
             LineNews(
-                line, isDisrupted = !state.runsNormally,
+                line, isDisrupted = state.isDisrupted,
                 Modifier.padding(horizontal = 16.dp).openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LineStatusTitle(state.sign, state.status)
+                    LineStatusTitle(state.sign, state.status, state.isKnown)
                     Text(
                         LinesHub.calmText(state), fontSize = 16.sp,
-                        color = if (state.runsNormally) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                        color = if (state.isDisrupted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -160,15 +162,15 @@ internal fun LinePage(
                 }
             }
         }
-        LinesSectionTitle("À venir")
-        if (lineAlerts.upcoming.isEmpty()) {
+        val nothingAhead = LinesHub.nothingAhead(state, blocks)
+        if (lineAlerts.upcoming.isNotEmpty() || nothingAhead != null) LinesSectionTitle("À venir")
+        if (lineAlerts.upcoming.isEmpty() && nothingAhead != null) {
             Text(
-                if (blocks.any { it.phase != NetworkCuts.Phase.NOW }) "TCL n'a rien annoncé d'autre pour cette ligne." else "TCL n'a rien annoncé pour cette ligne.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp)
+                nothingAhead, fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp)
             )
-        } else {
-            lineAlerts.upcoming.forEach { TCLAlertCard(it, isUpcoming = true, nowEpoch = nowEpoch) }
         }
+        lineAlerts.upcoming.forEach { TCLAlertCard(it, isUpcoming = true, nowEpoch = nowEpoch) }
     }
     if (showOptions) {
         SubscriptionOptionsSheet(
@@ -228,18 +230,18 @@ internal fun LineNews(line: String, isDisrupted: Boolean, modifier: Modifier = M
     )
 }
 
-/** Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur. */
+/** Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur, ou en gris tant qu'on n'en sait rien. */
 @Composable
-internal fun LineStatusTitle(sign: NetworkCuts.Sign?, title: String) {
+internal fun LineStatusTitle(sign: NetworkCuts.Sign?, title: String, isKnown: Boolean = true) {
     val icon: ImageVector = when (sign) {
         NetworkCuts.Sign.STOPPED -> Icons.Filled.RemoveCircle
         NetworkCuts.Sign.DISRUPTED -> Icons.Filled.Warning
         NetworkCuts.Sign.LATER -> Icons.Filled.Schedule
-        null -> Icons.Filled.CheckCircle
+        null -> if (isKnown) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.Help
     }
     val color = when (sign) {
         NetworkCuts.Sign.STOPPED -> Tokens.error
-        null -> Tokens.success
+        null -> if (isKnown) Tokens.success else MaterialTheme.colorScheme.onSurfaceVariant
         else -> Tokens.warning
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

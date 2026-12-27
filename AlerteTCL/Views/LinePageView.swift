@@ -12,31 +12,33 @@ struct LinePage: View {
     let line: String
     @EnvironmentObject private var viewModel: AlertViewModel
     @Environment(\.showNetworkCut) private var showNetworkCut
-    @State private var summary: TimetableLineSummary?
     @State private var showOptions = false
+
+    private var summary: TimetableLineSummary? { viewModel.timetableIndex?.line(name: line) }
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970)
-        let state = LinesHub.shared.state(file: viewModel.networkCuts, alerts: viewModel.sharedAlerts, line: line, nowEpoch: now)
+        let state = LinesHub.shared.state(file: viewModel.networkCuts, news: viewModel.news, line: line, nowEpoch: now)
         let blocks = NetworkCuts.shared.lineBlocks(file: viewModel.networkCuts, line: line, nowEpoch: now)
         let transportLine = TransportLine(named: line)
         // Une alerte déjà lue comme coupure est dans son bloc, avec son message.
         let lineAlerts = LinesHub.shared.lineAlerts(
-            alerts: viewModel.sharedAlerts, line: line, shownIds: Set(blocks.map(\.cut.id)), nowEpoch: now
+            alerts: viewModel.news.alerts, line: line, shownIds: Set(blocks.map(\.cut.id)), nowEpoch: now
         )
         let ongoing = viewModel.alerts(matching: lineAlerts.ongoing)
         let upcoming = viewModel.alerts(matching: lineAlerts.upcoming)
+        let nothingAhead = LinesHub.shared.nothingAhead(state: state, blocks: blocks)
         let current = blocks.firstIndex { $0.phase == .now }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header(state: state, transportLine: transportLine)
                 if current == nil {
-                    LineNews(line: line, isDisrupted: !state.runsNormally) {
+                    LineNews(line: line, isDisrupted: state.isDisrupted) {
                         VStack(alignment: .leading, spacing: 6) {
-                            LineStatusTitle(sign: state.sign, title: state.status)
+                            LineStatusTitle(sign: state.sign, title: state.status, isKnown: state.isKnown)
                             Text(LinesHub.shared.calmText(state: state))
                                 .font(.body)
-                                .foregroundStyle(state.runsNormally ? Color.secondary : Color.primary)
+                                .foregroundStyle(state.isDisrupted ? Color.primary : Color.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -50,18 +52,17 @@ struct LinePage: View {
                     TCLAlertCard(alert: alert, isUpcoming: false)
                 }
                 timetables(state: state)
-                LinesSectionTitle(text: "À venir") { EmptyView() }
-                if upcoming.isEmpty {
-                    Text(blocks.contains { $0.phase != .now }
-                         ? "TCL n'a rien annoncé d'autre pour cette ligne."
-                         : "TCL n'a rien annoncé pour cette ligne.")
+                if !upcoming.isEmpty || nothingAhead != nil {
+                    LinesSectionTitle(text: "À venir") { EmptyView() }
+                }
+                if upcoming.isEmpty, let nothingAhead {
+                    Text(nothingAhead)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 20)
-                } else {
-                    ForEach(upcoming) { alert in
-                        TCLAlertCard(alert: alert, isUpcoming: true)
-                    }
+                }
+                ForEach(upcoming) { alert in
+                    TCLAlertCard(alert: alert, isUpcoming: true)
                 }
             }
             .padding(.bottom, 32)
@@ -77,7 +78,7 @@ struct LinePage: View {
             SubscriptionOptionsSheet(line: transportLine, viewModel: viewModel)
         }
         .task {
-            summary = try? await TimetableService.companion.shared.fetchIndex().line(name: line)
+            _ = try? await TimetableService.companion.shared.fetchIndex()
             #if DEBUG
             if DemoShowcase.current == "alertes-options" {
                 try? await Task.sleep(nanoseconds: DemoShowcase.pushDelayNanoseconds)
@@ -199,10 +200,12 @@ struct LineNews<Words: View>: View {
     }
 }
 
-/// Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur.
+/// Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur, ou en gris tant qu'on n'en
+/// sait rien.
 struct LineStatusTitle: View {
     let sign: NetworkCuts.Sign?
     let title: String
+    var isKnown = true
 
     var body: some View {
         Label {
@@ -219,12 +222,12 @@ struct LineStatusTitle: View {
         if sign == .stopped { return "minus.circle.fill" }
         if sign == .disrupted { return "exclamationmark.triangle.fill" }
         if sign == .later { return "clock.fill" }
-        return "checkmark.circle.fill"
+        return isKnown ? "checkmark.circle.fill" : "questionmark.circle.fill"
     }
 
     private var color: Color {
         if sign == .stopped { return .appError }
-        if sign == nil { return .appSuccess }
+        if sign == nil { return isKnown ? .appSuccess : .secondary }
         return .appWarning
     }
 }

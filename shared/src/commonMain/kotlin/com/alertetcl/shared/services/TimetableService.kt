@@ -8,53 +8,54 @@ import com.alertetcl.shared.models.TimetableKeys
 import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
-import com.alertetcl.shared.network.SharedRequest
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.Clock
+import kotlin.concurrent.Volatile
 
 /**
  * Fiches horaires théoriques servies par le proxy (/horaires/...), cf. horaires/README.md.
- * L'index est rafraîchi toutes les heures ; les fiches de ligne sont gardées en mémoire tant
- * que l'index ne change pas de génération.
+ * L'index est gardé sur le téléphone ([KeptIndex]) ; les fiches de ligne sont gardées en mémoire tant
+ * que l'index ne change pas.
  */
 class TimetableService {
     private val client = HttpClientProvider.client
     private val baseUrl = NetworkConfiguration.PROXY_BASE_URL + "/horaires"
 
     private val mutex = Mutex()
-    private var cachedIndex: TimetableIndex? = null
-
-    /** Dernier index reçu, sans requête (null avant le premier chargement). */
-    val currentIndex: TimetableIndex? get() = cachedIndex
-    private var indexFetchedAt = 0L
     private val lineCache = mutableMapOf<String, LineTimetable>()
 
-    /** Au lancement, plusieurs écrans le demandent à la fois, et la fiche d'un grand arrêt une fois par ligne et par sens. */
-    private val indexRequest = SharedRequest {
-        freshIndex() ?: fetchJson<TimetableIndex>("$baseUrl/index.json").also { index ->
-            LinePalette.apply(index)
-            LineRegistry.apply(index)
-            mutex.withLock {
-                if (cachedIndex?.generatedAt != index.generatedAt) lineCache.clear()
-                cachedIndex = index
-                indexFetchedAt = Clock.System.now().epochSeconds
-            }
-        }
+    private val kept = KeptIndex(onNew = ::use) { fetchJson("$baseUrl/index.json") }
+
+    /** Le dernier index connu, sans requête : celui du lancement précédent, puis celui du réseau (null au tout premier lancement). */
+    val index: StateFlow<TimetableIndex?> = kept.current
+
+    /** Variante sans flux, pour Swift. */
+    val currentIndex: TimetableIndex? get() = index.value
+
+    /** Reçoit chaque nouvel index, pour Swift qui ne suit pas [index]. */
+    @Volatile var onIndex: ((TimetableIndex) -> Unit)? = null
+
+    private suspend fun use(index: TimetableIndex) {
+        mutex.withLock { lineCache.clear() }
+        LinePalette.apply(index)
+        LineRegistry.apply(index)
+        onIndex?.invoke(index)
     }
 
+    /** L'index du réseau, sinon le dernier que le téléphone a gardé. */
     @Throws(Exception::class)
-    suspend fun fetchIndex(): TimetableIndex = freshIndex() ?: indexRequest.get()
+    suspend fun fetchIndex(): TimetableIndex = kept.get()
 
-    private suspend fun freshIndex(): TimetableIndex? = mutex.withLock {
-        cachedIndex?.takeIf { Clock.System.now().epochSeconds - indexFetchedAt < INDEX_VALIDITY_SECONDS }
-    }
+    /** L'index du réseau, redemandé jusqu'à ce qu'il réponde : ce qu'attend une application ouverte dans le métro. */
+    @Throws(Exception::class)
+    suspend fun awaitIndex(): TimetableIndex = kept.await()
 
     /** Fiche d'une ligne dans un sens ("A" / "R"). [ApiError.NotFound] si la ligne n'a pas de fiche. */
     @Throws(Exception::class)
@@ -94,7 +95,6 @@ class TimetableService {
     }
 
     companion object {
-        private const val INDEX_VALIDITY_SECONDS = 3600L
         val shared = TimetableService()
     }
 }

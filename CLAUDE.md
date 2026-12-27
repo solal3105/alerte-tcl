@@ -270,7 +270,8 @@ module partagé garde : des milliers d'arrêts, de lignes ou de stations tiennen
 et ce qui se répète n'est gardé qu'une fois (`StopMergingEngine`, `KeptList`, `LinePath`). Les heures d'une fiche horaire tiennent
 en un seul tableau (`TimetableTrips`) : un grand arrêt en garde près d'un demi-million, et avec un objet par heure sa fiche figeait
 l'écran en s'ouvrant. De même pour les arbres de la prévision Vélo'v (`FlatForest`) et ses marqueurs, gardés en nombres pour les 96
-échéances et faits à la demande (`VelovForecastMarkers`). Le reste du ménage se fait sans arrêter l'application (`SharedMemory`) ; ne pas
+échéances et faits à la demande (`VelovForecastMarkers`). Un calcul du module partagé ne se lance jamais en priorité basse sur iOS : ce ménage attend
+que chaque fil s'arrête, et l'interface avec lui. Le reste du ménage se fait sans arrêter l'application (`SharedMemory`) ; ne pas
 l'espacer davantage : à une minute, la mémoire occupée montait d'une cinquantaine de Mo sans gain mesurable. L'heure de Lyon se
 lit avec `LYON_TIME` : chercher le fuseau à chaque heure affichée faisait relire son fichier à l'iPhone des dizaines de fois par seconde.
 
@@ -368,7 +369,10 @@ Le proxy les relaie sous `/horaires/index.json` et `/horaires/lignes/<CLÉ>/<A|R
 Format et conventions (sens A/R, minutes ≥ 1440 après minuit) : `horaires/README.md`.
 Logique partagée : `TimetableService` / `LineTimetable` (KMP), consommés directement par iOS
 (framework `Shared` lié par la phase Xcode « Module partagé Kotlin », cf. `KMP_MIGRATION.md`).
-L'index n'est demandé qu'une fois, quel que soit le nombre d'écrans qui l'attendent (`SharedRequest`). Le sens d'une carte de la
+L'index n'est demandé qu'une fois, quel que soit le nombre d'écrans qui l'attendent (`SharedRequest`). Celui du lancement précédent reste
+sur le téléphone (`KeptIndex`, module partagé, testé) et sert en attendant le réseau : sans lui, une application ouverte dans le métro
+ne connaissait plus les lignes suivies, et « Mes lignes » se disait vide. La carte attend celui du réseau (`awaitIndex`, redemandé
+jusqu'à ce qu'il réponde) ; un écran qui veut seulement le plus récent prend `fetchIndex`. Le sens d'une carte de la
 fiche d'un arrêt est celui de son quai (`directionOf`) : une course qui s'arrête avant le bout de sa ligne ne nomme aucun des deux, et
 recevait parfois les horaires de l'autre.
 Les bouts de ligne (`LineTermini`) viennent aussi des fiches : ne pas demander les tracés des trams pour lire leurs noms. Un quai
@@ -407,7 +411,8 @@ horaires » en bas à gauche de la carte Transport (refonte du 1er décembre 202
 Horaires) : recherche d'une ligne ou d'un arrêt, « Mes lignes » (les lignes suivies avec la cloche, c'est-à-dire
 les abonnements `LineSubscriptions` ; l'étoile des favoris ne sert qu'aux filtres), « Coupures annoncées »
 et toutes les lignes, puis la page de chaque ligne (état, coupures, alertes, horaires par sens, à venir,
-cloche). Une ligne en pointillés touchée sur la carte ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
+cloche). Sans les alertes de TCL (`TrafficNews` : pas de réseau, ou lues il y a plus d'une heure), aucune ligne ne se dit circuler
+normalement : l'état est inconnu et s'écrit ainsi. Une ligne en pointillés touchée sur la carte ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
 extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
 `LinesHubTest`) et de `NetworkCuts` ; vues : `LinesHubViews.swift` et `LinePageView.swift` sur iOS,
 `ui/lines/` sur Android ; règles dans `DESIGN.md` (« Lignes et horaires »).

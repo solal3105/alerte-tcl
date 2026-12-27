@@ -1,5 +1,6 @@
 package com.alertetcl.shared.services
 
+import com.alertetcl.shared.network.untilAnswered
 import com.alertetcl.shared.platform.readLocalFile
 import com.alertetcl.shared.platform.writeLocalFile
 import com.alertetcl.shared.util.AppLogger
@@ -63,15 +64,8 @@ internal class KeptList<T>(
     }
 
     /** Le tout premier chargement : sans lui, il manque quelque chose à la carte. On le retente donc jusqu'à ce que le réseau réponde. */
-    private suspend fun first(): Copy {
-        embedded()?.let { return renewed() ?: Copy(it, fetchedAt = 0) }
-        var wait = 5L
-        while (true) {
-            renewed()?.let { return it }
-            delay(wait * 1000)
-            wait = minOf(wait * 3, SLOWEST_RETRY_SECONDS)
-        }
-    }
+    private suspend fun first(): Copy =
+        embedded()?.let { renewed() ?: Copy(it, fetchedAt = 0) } ?: untilAnswered { download() }
 
     private fun renewLater() {
         if (renewal?.isActive == true) return
@@ -117,9 +111,6 @@ internal class KeptList<T>(
 
         /** Une liste pèse jusqu'à 22 Mo chez Grand Lyon : la lire pendant que l'application se lance la ralentirait. */
         const val AFTER_LAUNCH_SECONDS = 30L
-
-        /** Le premier chargement se retente vite, puis de moins en moins, jusqu'à ce rythme. */
-        const val SLOWEST_RETRY_SECONDS = 60L
 
         /** Ce qui sépare les lignes et les colonnes du fichier. */
         val BREAK = Regex("[\\t\\n]")

@@ -695,7 +695,10 @@ iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
   21 h 20, ne circulera pas entre X et Y. », « D'après TCL : … » pour une alerte que la lecture des coupures
   n'a pas su placer), sans son nom, que le badge dit déjà. Toutes celles qui circulent normalement tiennent
   dans une seule rangée : une coche, « Toutes vos lignes circulent normalement. » (« Les autres lignes… »
-  quand d'autres sont touchées), puis leurs badges, chacun ouvrant la page de sa ligne. « Modifier » repasse
+  quand d'autres sont touchées), puis leurs badges, chacun ouvrant la page de sa ligne. Tant que les alertes de
+  TCL ne sont pas arrivées, ou quand elles datent de plus d'une heure (`TrafficNews`), un point d'interrogation
+  gris et « Trafic inconnu pour l'instant » remplacent la coche, ici comme sur la page d'une ligne : l'application
+  ne dit jamais qu'une ligne circule sans le savoir. « Modifier » repasse
   à une rangée par ligne, avec son nom, pour en retirer. Vide, elle dit comment suivre une ligne.
 - « Coupures annoncées », quand TCL a publié quelque chose pour plus tard : une puce par jour (« Ce
   soir », « Demain », « Jeudi 3 », un point quand une ligne suivie est touchée), puis des cartes qui
