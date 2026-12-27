@@ -79,6 +79,7 @@ class LiveVehiclesViewModel(
         if (pollingJob?.isActive == true) return
         _isLive.value = true
         pollingJob = scope.launch {
+            delay(LivePolling.resumeDelayMs(refreshInMs, _lastUpdateEpochMs.value?.let { Clock.System.now().toEpochMilliseconds() - it }))
             while (isActive) {
                 val fetchStart = Clock.System.now().toEpochMilliseconds()
                 fetchOnce()

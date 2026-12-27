@@ -13,8 +13,7 @@ final class AlertViewModel: ObservableObject {
     /// L'index des fiches horaires, d'où viennent les lignes du réseau : celui que le téléphone a gardé, puis celui du réseau.
     @Published private(set) var timetableIndex: TimetableIndex?
     private var isLoading = false
-    /// Au-delà, en secondes, les alertes se relisent.
-    private static let refreshInterval: Int64 = 5 * 60
+    private var isRefreshing = false
 
     // Les feuilles de lignes se redessinent à chaque nouvelle position des véhicules ou de la personne :
     // ce qu'elles montrent n'est recalculé que si les données ont changé, ou à la minute.
@@ -126,10 +125,19 @@ final class AlertViewModel: ObservableObject {
         }
     }
     
-    /// Relit les alertes et les coupures qui ont vieilli, ou que le réseau n'avait pas données : la carte l'appelle chaque minute.
+    /// Relit les alertes et les coupures qui ont vieilli, ou que le réseau n'avait pas données : au retour dans l'application, et chaque
+    /// minute tant que la carte est à l'écran.
     func refreshOutdated() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        async let cuts: () = refreshOutdatedCuts()
+        if error != nil || news.isOutdated(nowEpoch: Self.now) { await loadAlerts() }
+        await cuts
+    }
+
+    private func refreshOutdatedCuts() async {
         if NetworkCutsService.companion.shared.isOutdated { await loadNetworkCuts() }
-        if error != nil || news.readAtEpoch.map({ Self.now - $0.int64Value >= Self.refreshInterval }) == true { await loadAlerts() }
     }
 
     private static var now: Int64 { Int64(Date().timeIntervalSince1970) }

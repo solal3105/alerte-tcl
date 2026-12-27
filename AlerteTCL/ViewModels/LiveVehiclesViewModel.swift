@@ -23,9 +23,8 @@ final class LiveVehiclesViewModel: ObservableObject {
     }
     /// Les lignes dont la carte dessine le tracé, du dessous vers le dessus.
     @Published private(set) var shownLines: [NetworkLine] = []
-    @Published var isLoading = false
-    @Published var error: String?
-    @Published var lastUpdate: Date?
+    @Published private(set) var error: String?
+    @Published private(set) var lastUpdate: Date?
     @Published var selectedVehicleType: VehicleType? {
         didSet {
             UserDefaults.standard.set(selectedVehicleType?.rawValue, forKey: PersistenceKey.selectedVehicleType)
@@ -68,8 +67,7 @@ final class LiveVehiclesViewModel: ObservableObject {
     }
     /// Les rues de chaque ligne affichée, préparées une fois.
     private var streetRoutes: [String: StreetRoutes] = [:]
-    @Published var isInitialLoadComplete = false
-    @Published var isLive = false
+    @Published private(set) var isLive = false
     /// Incrémenté quand la palette officielle des couleurs de lignes change : la carte
     /// régénère alors ses images de véhicules, d'arrêts et de tracés.
     @Published private(set) var paletteVersion = 0
@@ -78,11 +76,12 @@ final class LiveVehiclesViewModel: ObservableObject {
     @Published private(set) var filteredVehicles: [Vehicle] = []
     
     private var streamTask: Task<Void, Never>?
+    /// La demande de positions en cours.
+    private var loading: Task<Void, Never>?
     private var regionUpdateTask: Task<Void, Never>?
     private var consecutiveErrors = 0
     /// Délai annoncé par le relais lors du dernier fetch réussi (rythme : `LivePolling`, module partagé).
     private var refreshInMs: Int64?
-    private var isFirstLoad = true
     
     private var cachedAvailableLines: [String] = []
     private var lastLineNames: Set<String> = []
@@ -279,29 +278,33 @@ final class LiveVehiclesViewModel: ObservableObject {
         }
     }
     
+    /// Demande les positions ; qui les demande pendant qu'elles arrivent attend les mêmes.
     func loadVehicles() async {
-        guard !isLoading else { return }
+        if let loading { return await loading.value }
+        let request = Task {
+            await askForVehicles()
+            loading = nil
+        }
+        loading = request
+        await request.value
+    }
 
-        isLoading = true
-        error = nil
-        consecutiveErrors = 0
-        defer { isLoading = false }
-
-        // Retry automatique réservé au premier chargement
-        let result = await withInitialRetry(attempts: isInitialLoadComplete ? 1 : 2) {
+    /// La toute première fois, un échec se retente aussitôt et se dit ; ensuite, une panne passagère ne se dit qu'au troisième d'affilée.
+    private func askForVehicles() async {
+        let isFirst = lastUpdate == nil
+        let result = await withInitialRetry(attempts: isFirst ? 2 : 1) {
             try await SIRILiteService.shared.fetchVehiclePositions()
         }
-
-        // nil = annulation (vue quittée pendant le chargement) : rien à afficher
-        guard let result else { return }
-
         switch result {
         case .success(let batch):
             applyFetchedVehicles(batch)
-            isInitialLoadComplete = true
-        case .failure(let lastError):
-            // Toutes les tentatives ont échoué
-            self.error = (lastError as? ServiceError)?.errorDescription ?? lastError.localizedDescription
+        case .failure(let failure):
+            consecutiveErrors += 1
+            if isFirst || consecutiveErrors >= 3 {
+                error = (failure as? ServiceError)?.errorDescription ?? failure.localizedDescription
+            }
+        case nil:
+            break
         }
     }
 
@@ -347,10 +350,6 @@ final class LiveVehiclesViewModel: ObservableObject {
         }
         
         animatedVehicles = updated
-        
-        if isFirstLoad {
-            isFirstLoad = false
-        }
     }
     
     /// Fusionne les véhicules fraîchement récupérés avec ceux en période de grâce
@@ -383,26 +382,24 @@ final class LiveVehiclesViewModel: ObservableObject {
     
     // MARK: - Live Data Stream
     
+    /// Demande les positions, puis chaque fois que le relais en a de nouvelles. De retour sur l'onglet ou dans l'application, celles d'avant
+    /// peuvent servir encore : rien ne part avant l'heure.
     func startLiveStream() {
-        // Si le stream tourne déjà, ne pas le redémarrer inutilement
-        // (évite le freeze de l'animationTask lors de transitions .inactive → .active)
         guard !isLive else { return }
         isLive = true
         consecutiveErrors = 0
-        error = nil
         streamTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                
-                let fetchStart = Date()
-                await self.fetchVehiclesQuietly()
-                let fetchDurationMs = Int64(Date().timeIntervalSince(fetchStart) * 1000)
-                let waitMs = LivePolling.shared.nextDelayMs(
-                    refreshInMs: self.refreshInMs.map { KotlinLong(value: $0) },
-                    fetchDurationMs: fetchDurationMs,
-                    consecutiveErrors: Int32(self.consecutiveErrors)
-                )
+            var waitMs = self?.resumeDelayMs ?? 0
+            while true {
                 try? await Task.sleep(nanoseconds: UInt64(waitMs) * 1_000_000)
+                guard let self, !Task.isCancelled else { return }
+                let start = Date()
+                await loadVehicles()
+                waitMs = LivePolling.shared.nextDelayMs(
+                    refreshInMs: refreshInMs.map { KotlinLong(value: $0) },
+                    fetchDurationMs: Self.milliseconds(since: start),
+                    consecutiveErrors: Int32(consecutiveErrors)
+                )
             }
         }
     }
@@ -413,27 +410,14 @@ final class LiveVehiclesViewModel: ObservableObject {
         isLive = false
     }
 
-    /// Appelé au retour en foreground : force un fetch immédiat
-    /// puis s'assure que le stream tourne.
-    /// Fonctionne que le stream ait été arrêté (background long) ou non (inactive court).
-    func resumeFromForeground() {
-        // Redémarrer le stream : startLiveStream débute toujours par un fetch
-        stopLiveStream()
-        startLiveStream()
+    private var resumeDelayMs: Int64 {
+        LivePolling.shared.resumeDelayMs(
+            refreshInMs: refreshInMs.map { KotlinLong(value: $0) },
+            ageMs: lastUpdate.map { KotlinLong(value: Self.milliseconds(since: $0)) }
+        )
     }
-    
-    private func fetchVehiclesQuietly() async {
-        do {
-            applyFetchedVehicles(try await SIRILiteService.shared.fetchVehiclePositions())
-        } catch {
-            consecutiveErrors += 1
-            // Only surface error after 3 consecutive failures (transient tolerance)
-            if consecutiveErrors >= 3 {
-                self.error = (error as? ServiceError)?.errorDescription ?? error.localizedDescription
-            }
-            AppLogger.debug("⚠️ Stream fetch error (\(consecutiveErrors)): \(error.localizedDescription)")
-        }
-    }
+
+    private static func milliseconds(since date: Date) -> Int64 { Int64(Date().timeIntervalSince(date) * 1000) }
     
     /// Seuil de changement de région pour déclencher une mise à jour (évite micro-mouvements)
     private let regionChangeThreshold: Double = 0.0001

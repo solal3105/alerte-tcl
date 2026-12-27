@@ -222,9 +222,10 @@ stations s'affichent (`warmUp`).
 
 Sur iOS, la `TabView` garde les quatre onglets vivants : un onglet caché ne doit rien faire. La carte
 Transport arrête son animation des véhicules (`AnimationClock`, 10 images par seconde) et le direct
-quand un autre onglet est affiché (`LiveMapRepresentable(isShown:)`, `LiveMapView.onDisappear`) ; les
-alertes et les coupures ne sont pas relues à chaque retour, mais au bout de cinq minutes, ou dès la minute suivante si le réseau ne les
-avait pas données (`AlertViewModel.refreshOutdated`, `NetworkCutsService.isOutdated`). Les cartes de parkings et de
+quand un autre onglet est affiché (`LiveMapRepresentable(isShown:)`, `LiveMapView.onDisappear`) ; revenir
+sur un onglet ou dans l'application ne redemande que ce qui a vieilli : les alertes et les coupures au bout de cinq minutes, ou dès la
+minute suivante si le réseau ne les avait pas données (`TrafficNews.isOutdated`, `NetworkCutsService.isOutdated`), les positions quand
+le relais en a de nouvelles (`LivePolling.resumeDelayMs`, module partagé, testé). Les cartes de parkings et de
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la

@@ -22,6 +22,7 @@ import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.util.parsePassageEpoch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -241,6 +242,13 @@ class LinesHubTest {
         val old = news.copy(readAtEpoch = now - 3_600)
         assertEquals(NetworkCuts.Sign.DISRUPTED, LinesHub.state(file, old, "C13", now).sign)
         assertEquals("Trafic inconnu pour l'instant", LinesHub.state(file, old, "T1", now).status)
+    }
+
+    @Test
+    fun newsAreReadAgainAfterFiveMinutes() {
+        assertTrue(TrafficNews().isOutdated(now))
+        assertFalse(TrafficNews(readAtEpoch = now - 10).isOutdated(now))
+        assertTrue(TrafficNews(readAtEpoch = now - 300).isOutdated(now))
     }
 
     @Test

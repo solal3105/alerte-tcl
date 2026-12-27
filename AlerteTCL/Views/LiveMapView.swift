@@ -156,6 +156,7 @@ struct LiveMapView: View {
                 }
             }
             #endif
+            viewModel.startLiveStream()
             startBackgroundLoadingIfNeeded()
         }
         .onReceive(stopsViewModel.$mergedStops) { stops in resolvePendingStop(in: stops) }
@@ -175,7 +176,7 @@ struct LiveMapView: View {
             case .inactive:
                 break
             case .active:
-                if isShown { viewModel.resumeFromForeground() }
+                if isShown { viewModel.startLiveStream() }
             @unknown default:
                 break
             }
@@ -274,30 +275,18 @@ struct LiveMapView: View {
 
     // MARK: - Background Data Loading
 
-    /// Charge les données en arrière-plan après l'affichage de la carte (une seule fois),
-    /// ou relance simplement le flux temps réel s'il était arrêté.
+    /// Charge une seule fois, la carte affichée, ce qui n'est pas en direct.
     private func startBackgroundLoadingIfNeeded() {
-        guard !hasStartedLoading else {
-            if !viewModel.isLive {
-                viewModel.startLiveStream()
-            }
-            return
-        }
+        guard !hasStartedLoading else { return }
         hasStartedLoading = true
-        startBackgroundLoading()
-    }
-    
-    private func startBackgroundLoading() {
+
         // Ce qui est gardé sur le téléphone : la carte se remplit sans attendre le réseau
         Task { await loadInBackground("Lignes de métro et de tram") { await viewModel.loadTransitLines() } }
         Task { await loadInBackground("Arrêts") { await stopsViewModel.loadTransitStops() } }
 
-        // Le reste à la suite, pour ne pas encombrer le réseau au lancement
+        // Le reste après les premiers véhicules, pour ne pas encombrer le réseau au lancement
         Task {
-            await loadSafely("Véhicules") { await viewModel.loadVehicles() }
-            await loadSafely("Alertes") { await alertViewModel.loadAlerts() }
-            viewModel.startLiveStream()
-
+            await loadInBackground("Véhicules") { await viewModel.loadVehicles() }
             async let bus: () = loadInBackground("Lignes de bus") { await viewModel.loadBusLines() }
             async let palette: () = loadInBackground("Couleurs des lignes") { await viewModel.loadLinePalette() }
             _ = await (bus, palette)
@@ -312,19 +301,6 @@ struct LiveMapView: View {
         await action()
         let duration = Date().timeIntervalSince(start)
         AppLogger.debug("📡 [\(name)] Terminé en \(String(format: "%.1f", duration))s")
-    }
-    
-    /// Charge des données de manière isolée - une erreur n'affecte JAMAIS les autres chargements
-    @MainActor
-    private func loadSafely(_ name: String, action: () async -> Void) async {
-        do {
-            try Task.checkCancellation()
-            await action()
-        } catch is CancellationError {
-            AppLogger.debug("⏹️ Chargement \(name) annulé")
-        } catch {
-            AppLogger.debug("⚠️ Erreur \(name) (non-bloquante): \(error.localizedDescription)")
-        }
     }
     
     private var overlayControls: some View {
@@ -394,8 +370,7 @@ struct LiveMapView: View {
     private var statusCapsules: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Flux vide alors que tout fonctionne : TCL ne transmet rien.
-            if viewModel.isInitialLoadComplete, !viewModel.isLoading,
-               viewModel.error == nil, viewModel.vehicles.isEmpty {
+            if viewModel.lastUpdate != nil, viewModel.error == nil, viewModel.vehicles.isEmpty {
                 statusCapsule(
                     icon: "antenna.radiowaves.left.and.right.slash",
                     text: "TCL ne transmet aucune position en ce moment"

@@ -64,9 +64,8 @@ struct ContentView: View {
             case .active:
                 NotificationService.shared.clearBadge()
                 LocationService.shared.startUpdatingLocation()
-                // Retour au premier plan : recharger les alertes immédiatement
-                // (les véhicules sont relancés par LiveMapView, les parkings par leur ViewModel).
-                Task { await alerts.loadAlerts() }
+                // Les véhicules sont relancés par LiveMapView, les parkings par leur ViewModel
+                Task { await alerts.refreshOutdated() }
                 Task { await newBadges.refresh() }
             case .background:
                 // Le GPS tourne en continu dès l'autorisation accordée : le couper

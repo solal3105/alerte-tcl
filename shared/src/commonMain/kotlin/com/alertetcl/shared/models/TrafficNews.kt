@@ -9,10 +9,17 @@ data class TrafficNews(
     /** Heure de la dernière lecture réussie ; null avant la première. */
     val readAtEpoch: Long? = null
 ) {
-    fun isKnown(nowEpoch: Long): Boolean = readAtEpoch != null && nowEpoch - readAtEpoch < KNOWN_SECONDS
+    fun isKnown(nowEpoch: Long): Boolean = wasReadWithin(KNOWN_SECONDS, nowEpoch)
+
+    /** Vrai quand il est temps de les relire : revenir dans l'application au bout de dix secondes ne redemande rien. */
+    fun isOutdated(nowEpoch: Long): Boolean = !wasReadWithin(REFRESH_SECONDS, nowEpoch)
+
+    private fun wasReadWithin(seconds: Long, nowEpoch: Long): Boolean = readAtEpoch != null && nowEpoch - readAtEpoch < seconds
 
     private companion object {
-        /** Les alertes se relisent toutes les cinq minutes au plus : une heure plus tard, le réseau manque depuis longtemps. */
+        const val REFRESH_SECONDS = 5 * 60L
+
+        /** Sans nouvelle lecture depuis une heure, le réseau manque depuis longtemps. */
         const val KNOWN_SECONDS = 60 * 60L
     }
 }

@@ -36,11 +36,13 @@ class AlertsViewModel(
 
     private var pollingJob: Job? = null
 
+    /** Relit, chaque minute, les alertes et les coupures qui ont vieilli, ou que le réseau n'avait pas données. */
     fun startPolling() {
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
             while (isActive) {
-                refresh()
+                if (errorMessage.value != null || news.value.isOutdated(Clock.System.now().epochSeconds)) refreshAlerts()
+                refreshNetworkCuts()
                 delay(pollIntervalMs)
             }
         }
@@ -52,6 +54,11 @@ class AlertsViewModel(
     }
 
     fun refresh() {
+        refreshAlerts()
+        refreshNetworkCuts()
+    }
+
+    private fun refreshAlerts() {
         scope.launch {
             try {
                 _news.value = TrafficNews(service.fetchAlerts(), Clock.System.now().epochSeconds)
@@ -61,7 +68,6 @@ class AlertsViewModel(
                 _errorMessage.value = e.message ?: "Erreur"
             }
         }
-        refreshNetworkCuts()
     }
 
     /** Relit les coupures quand il est temps ; un échec garde la lecture précédente, que `NetworkCuts` retire après 6 heures. */
