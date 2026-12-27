@@ -218,8 +218,9 @@ L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : aucun déta
   numéro et la destination. Quand le même modèle sert la ligne suivante, il reste, sa girouette change et il s'en réjouit ; les
   lignes de tram gardent celui de l'icône, qui n'a pas de girouette.
 - **Le décor est l'icône elle-même**, agrandie jusqu'à remplir l'écran : disque `iconGreen`, secteur `iconBlue`, aux
-  teintes de nuit quand le téléphone est en sombre. Au départ, l'icône dessinée et la première image du film se superposent ;
-  sur Android, l'écran de démarrage, qui montre déjà l'icône, reste là jusqu'à ce que la nôtre soit dessinée.
+  teintes de nuit quand le téléphone est en sombre. Au départ, l'icône dessinée et la première image du film se superposent : le tram y est
+  vu sous le même angle que dans l'icône, encore au repos ; sur Android, l'écran de démarrage, qui montre déjà l'icône, reste
+  là jusqu'à ce que la nôtre soit dessinée.
 - **Une carte en bas de l'écran** (coins de 34, fond du système) porte un titre en 28 gras, une phrase ou deux en 17, un
   bouton plein à l'accent et au plus un bouton discret. Sa hauteur suit son contenu. Ni points d'avancement, ni
   compteur, ni « Passer » : chaque question a son « plus tard ». Un bouton de verre ramène à l'écran d'avant.
@@ -244,7 +245,7 @@ Refaite le 25 décembre 2026 sur une maquette approuvée par Solal. Elle présen
 écrire, avec très peu de texte. Dans l'ordre :
 
 1. **Le tram de l'icône**, en grand sur le vert et le bleu de l'icône, puis « Lyon Pocket » et sa promesse. Il est d'abord
-   exactement comme dans l'icône, puis il se réveille, salue et revient à sa pose. C'est une vidéo (« Mascotte ») : la page
+   vu comme dans l'icône, encore au repos, puis il se réveille, salue et revient à sa pose. C'est une vidéo (« Mascotte ») : la page
    défile sans à-coups. Quand on le touche, il salue de nouveau.
 2. **Qui l'a faite** : une carte avec une petite photo, un nom, deux phrases et quatre réseaux. Jamais de grande photo de lui.
 3. **Les questions fréquentes** : une carte, une question par ligne, la réponse s'ouvre dessous. Puis « Écrivez-moi », la seule
