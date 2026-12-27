@@ -228,8 +228,8 @@ parking n'affiche que des données réelles (pas de « type d'usagers » ni de �
 Pastille « Nouveau » de la prévision Vélo'v sur l'onglet Vélo'v : `NewBadges` (module partagé, testé ;
 jusqu'au 1er mars 2027, tant que la prévision n'y a pas été vue et qu'une prévision existe), « vue »
 retenue par chaque plateforme dès que la barre d'heure de la carte s'affiche. Le modèle de prévision pèse plusieurs Mo : au
-lancement, il se met à jour au besoin mais n'est pas lu (`VelovForecastService.keepUpToDate`, `isKept`) ; il l'est quand les
-stations s'affichent (`warmUp`).
+lancement, il se met à jour au besoin, dix secondes après la carte, mais n'est pas lu (`VelovForecastService.keepUpToDate`,
+`isKept`) ; il l'est quand les stations s'affichent (`warmUp`).
 
 ### Fluidité entre onglets
 

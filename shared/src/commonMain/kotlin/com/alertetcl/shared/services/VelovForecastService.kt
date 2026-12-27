@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -149,7 +150,7 @@ class VelovForecastService {
     }
 
     /** Le modèle gardé, en demandant au passage sa mise à jour si c'est le moment. */
-    private suspend fun current(): Held = held().also { keepUpToDate() }
+    private suspend fun current(): Held = held().also { scope.launch { updateIfDue() } }
 
     /**
      * Lit le modèle et demande sa mise à jour sans attendre : à appeler dès que les stations Vélo'v
@@ -182,19 +183,27 @@ class VelovForecastService {
     private fun decodeModel(text: String): VelovForecastModel =
         VelovForecastModel(json.decodeFromString(VelovForecastBundle.serializer(), text))
 
-    /** Met le modèle gardé à jour en arrière-plan, si c'est le moment, sans le lire : à appeler au lancement. */
+    /**
+     * Met le modèle gardé à jour en arrière-plan, si c'est le moment, sans le lire : à appeler au lancement. Au tout premier, il pèse plusieurs
+     * Mo que la carte, ses arrêts et ses véhicules n'ont pas à attendre sur un réseau lent : il leur laisse dix secondes d'avance.
+     */
     fun keepUpToDate() {
         scope.launch {
-            if (!updateMutex.tryLock()) return@launch
-            try {
-                update()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.warn("Prévision Vélo'v : mise à jour remise à plus tard (${e.message})")
-            } finally {
-                updateMutex.unlock()
-            }
+            delay(10_000)
+            updateIfDue()
+        }
+    }
+
+    private suspend fun updateIfDue() {
+        if (!updateMutex.tryLock()) return
+        try {
+            update()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.warn("Prévision Vélo'v : mise à jour remise à plus tard (${e.message})")
+        } finally {
+            updateMutex.unlock()
         }
     }
 
