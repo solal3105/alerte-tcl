@@ -168,17 +168,13 @@ struct LiveMapView: View {
             cutLine = nil
             openLines(link)
         }
-        // Le flux est aussi arrêté en arrière-plan (ci-dessous) ; au retour, il ne repart que si l'onglet est affiché.
-        .onChange(of: scenePhase) { _, newPhase in
-            switch newPhase {
-            case .background:
+        // Le flux est aussi arrêté en arrière-plan (ci-dessous). Au retour, il ne repart que si l'onglet est affiché, mais dès que
+        // l'application s'ouvre : les positions arrivent pendant son animation, et non après.
+        .onChange(of: scenePhase) { oldPhase, newPhase in
+            if newPhase == .background {
                 viewModel.stopLiveStream()
-            case .inactive:
-                break
-            case .active:
-                if isShown { viewModel.startLiveStream() }
-            @unknown default:
-                break
+            } else if oldPhase == .background, isShown {
+                viewModel.startLiveStream()
             }
         }
         // Sous l'accueil, elle se cadre d'un coup : elle doit être en place quand il la découvre
