@@ -8,9 +8,8 @@ import kotlinx.datetime.Clock
 import kotlin.concurrent.Volatile
 
 /**
- * Une table du réseau (un code, un nom), gardée sur le téléphone comme une [KeptList]. Le relais relit les 22 Mo de tracés de Grand Lyon
- * chaque fois qu'on la lui demande : à chaque lancement, l'application l'attendait. Vide tant que le réseau ne l'a jamais donnée, elle ne
- * retient pas ce qui en a besoin.
+ * Une table du réseau (un code, un nom), gardée sur le téléphone comme une [KeptList] : l'application l'attendait à chaque lancement, et
+ * sept secondes quand le relais n'en a pas de copie. Vide tant que le réseau ne l'a jamais donnée, elle ne retient pas ce qui en a besoin.
  */
 internal class KeptTable(
     file: String,

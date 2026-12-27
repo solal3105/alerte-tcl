@@ -107,9 +107,10 @@ ceux qui ne changent rien à moins d'un mètre. Ne pas les ranger autrement : un
 Grand Lyon envoie dans le flux SIRI des codes internes (`code_ligne`) au lieu des noms commerciaux affichés aux voyageurs.
 Le mapping est chargé dynamiquement depuis `/line-mapping` (proxy), construit à partir de l'attribut `code_ligne` des datasets GeoServer.
 
-Pour le construire, le relais relit chaque fois les 22 Mo de tracés, et les véhicules l'attendaient à chaque lancement. `LineMappingService`
-(module partagé, le même pour iOS et Android) le garde donc sur le téléphone, comme les terminus des bus (`/bus-termini`) que la fiche d'un
-arrêt attend : `KeptTable`, testé, redemandé au bout de deux jours, et une réponse incomplète ne fait oublier aucun code déjà connu.
+Les véhicules l'attendaient à chaque lancement : un dixième de seconde d'ordinaire, sept quand le relais n'en a pas de copie et relit les
+22 Mo de tracés (mesuré le 27 décembre 2026). `LineMappingService` (module partagé, le même pour iOS et Android) le garde donc sur le
+téléphone, comme les terminus des bus (`/bus-termini`) que la fiche d'un arrêt attend : `KeptTable`, testé, redemandé au bout de deux
+jours, et une réponse incomplète ne fait oublier aucun code déjà connu.
 
 Note : SYTRAL n'implémente pas LinesDiscovery. Les seuls services SIRI disponibles sont :
 - VehicleMonitoring (positions temps réel)
@@ -136,7 +137,9 @@ effet : sans cache réel, chaque appel des applications partait jusqu'à data.gr
 plaint en octobre 2026. Les routes temps réel (`/vehicles`, `/passages`, `/alerts`, `/parc-relais-tr`,
 `/velov`) passent donc par l'objet durable `LiveCache` (`liveRoute` dans `worker.js`) : au plus une
 requête amont par TTL et par clé, quel que soit le nombre d'utilisateurs. Toute nouvelle route qui
-interroge Grand Lyon souvent doit passer par `liveRoute`. `/vehicles` ne suit pas un TTL fixe : la copie
+interroge Grand Lyon souvent doit passer par `liveRoute`. Les routes presque fixes (tracés, arrêts, `/line-mapping`) restent sur
+`caches.default`, qui leur répond bien de mémoire : un dixième de seconde, sauf la première demande d'un centre Cloudflare (mesuré le
+27 décembre 2026). Mesurer avant de dire qu'une route coûte à Grand Lyon. `/vehicles` ne suit pas un TTL fixe : la copie
 expire juste avant la vague suivante attendue chez Grand Lyon (`vehiclesFreshness`, calée sur le dernier
 appel qui a ramené des positions nouvelles, pas sur l'heure des positions, trompeuse) et l'en-tête `X-Refresh-In` dit aux applications quand redemander (`LivePolling`,
 module partagé, 15 s si l'en-tête manque). Mise en ligne manuelle : `bash cloudflare-worker/deploy.sh`,
