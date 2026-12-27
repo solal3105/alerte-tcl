@@ -699,7 +699,8 @@ Le trafic, les horaires et les coupures annoncées n'ont qu'une entrée, sans on
 et horaires » en bas à gauche de la carte Transport, en verre, avec jusqu'à trois lignes suivies touchées
 (leur badge et le signe de leur coupure) puis « +N » ; le titre s'efface quand la place manque. Elle ouvre une
 feuille à mi-hauteur, qui se déploie dès qu'on cherche ou qu'on ouvre une page ; chaque page garde le
-retour et « Fermer ». Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
+retour et « Fermer ». Revenir en arrière, ici comme dans les horaires, rend la page telle qu'on l'avait laissée : l'endroit où on
+lisait, la recherche et le jour choisi (`StackedPage` sur Android). Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
 iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
 
 - Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts, un par lieu, avec

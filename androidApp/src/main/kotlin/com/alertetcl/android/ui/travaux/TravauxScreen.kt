@@ -61,6 +61,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +121,12 @@ private data class TravauxLook(val colorHex: String, val type: TravauxType, val 
     val key: String get() = "travaux_${colorHex}_${type}_$importance"
 }
 
+/** Garde les types de chantiers choisis quand on passe sur un autre onglet. */
+private val natureSaver = listSaver<Set<TravauxNatureChantier>, String>(
+    save = { chosen -> chosen.map { it.name } },
+    restore = { names -> TravauxNatureChantier.entries.filter { it.name in names }.toSet() }
+)
+
 /** Carte des chantiers, ouverte depuis l'accueil de l'onglet « Autour de moi », sous [header] (la capsule de retour). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,12 +144,12 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
     val isDark = isSystemInDarkTheme()
-    var isSatellite by remember { mutableStateOf(false) }
+    var isSatellite by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
 
     // Local filter state (shared VM ne porte pas les filtres)
-    var selectedNatureChantiers by remember { mutableStateOf(TravauxNatureChantier.entries.toSet()) }
-    var searchText by remember { mutableStateOf("") }
+    var selectedNatureChantiers by rememberSaveable(stateSaver = natureSaver) { mutableStateOf(TravauxNatureChantier.entries.toSet()) }
+    var searchText by rememberSaveable { mutableStateOf("") }
     val hasActiveFilters = selectedNatureChantiers.size != TravauxNatureChantier.entries.size || searchText.isNotEmpty()
 
     val filteredTravaux = remember(travaux, selectedNatureChantiers, searchText) {
@@ -178,7 +186,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
                                 true
                             } else false
                         }
-                        map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
+                        map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
                             mapStyle = style
                             enableLocationComponent(context, map, style)
                         }

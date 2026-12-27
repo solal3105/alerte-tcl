@@ -298,7 +298,8 @@ struct StopTimetableView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Horaires")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        // Rappelé au retour d'une course : la page est alors encore là.
+        .task { if timetable == nil { await load() } }
         .navigationDestination(item: $selectedTrip) { selection in
             if let timetable {
                 TripDetailView(timetable: timetable, tripIndex: selection.tripIndex, highlightedStopIndex: selection.stopIndex)
@@ -380,6 +381,8 @@ private struct TimetableDayList: View {
     @State private var approaching: [ApproachingVehicle] = []
     @State private var day: TimetableDay
     @State private var otherDays: [Date]
+    /// La liste s'est ouverte sur le prochain passage : au retour d'une course, elle reste où on l'avait laissée.
+    @State private var isPlaced = false
 
     init(timetable: LineTimetable, stopIndexes: [Int], stopName: String, date: Binding<Date>, onSelect: @escaping (TimetableDeparture) -> Void) {
         self.timetable = timetable
@@ -437,7 +440,10 @@ private struct TimetableDayList: View {
                     let coming = upcoming(at: nowMs)
                     list(upcoming: coming, nextIndex: nextIndex(coming, at: nowMs), nowMs: nowMs)
                 }
-                .onAppear { scrollToNext(proxy) }
+                .onAppear {
+                    if !isPlaced { scrollToNext(proxy) }
+                    isPlaced = true
+                }
                 .onChange(of: date) { _, _ in
                     day = Self.day(of: timetable, at: stopIndexes, on: date)
                     scrollToNext(proxy)
@@ -813,7 +819,8 @@ struct LineStopsView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("\(line) vers \(direction.headsign)")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        // Rappelé au retour d'un arrêt : la liste est alors encore là.
+        .task { if timetable == nil { await load() } }
         .navigationDestination(item: $selectedSource) { source in
             StopTimetableView(source: source)
         }

@@ -59,6 +59,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,7 +142,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
     val isDark = isSystemInDarkTheme()
-    var isSatellite by remember { mutableStateOf(false) }
+    var isSatellite by rememberSaveable { mutableStateOf(false) }
 
     val parkingsRef = remember { mutableStateOf<List<Parking>>(emptyList()) }
     parkingsRef.value = dedupedParkings
@@ -205,7 +206,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
                             }
                             false
                         }
-                        map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
+                        map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
                             mapStyle = style
                             enableLocationComponent(context, map, style)
                         }

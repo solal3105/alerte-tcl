@@ -88,6 +88,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CancellationException
@@ -338,7 +339,7 @@ fun LiveMapScreen(
     val showTramTraces  by store.showTramTraces.collectAsState(initial = true)
     val showMetroTraces by store.showMetroTraces.collectAsState(initial = true)
     val isDark = isSystemInDarkTheme()
-    var isSatellite    by remember { mutableStateOf(false) }
+    var isSatellite    by rememberSaveable { mutableStateOf(false) }
 
     val transitLines = produceState<List<NetworkLine>>(initialValue = emptyList()) {
         value = runCatching { TransitLineService.shared.fetchTransitLines() }.getOrDefault(emptyList())
@@ -542,7 +543,7 @@ fun LiveMapScreen(
                                 }
                             false
                         }
-                        map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
+                        map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
                             mapStyle = style
                             mapCamera = readMapCamera(map)
                             showUserLocation()

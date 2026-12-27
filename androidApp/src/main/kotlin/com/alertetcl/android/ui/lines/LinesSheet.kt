@@ -45,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +64,7 @@ import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.NothingFound
 import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.components.StackedPage
 import com.alertetcl.android.ui.components.VehicleIllustration
 import com.alertetcl.android.ui.film.FilmView
 import com.alertetcl.android.ui.live.TimetableStart
@@ -141,7 +141,7 @@ fun LinesSheet(
                 { IconButton(onClick = back, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour") } }
             } else null
         )
-        key(stack.size) {
+        StackedPage(stack.size) {
             when (page) {
                 LinesPage.Hub -> LinesHubPage(
                     news = news, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,

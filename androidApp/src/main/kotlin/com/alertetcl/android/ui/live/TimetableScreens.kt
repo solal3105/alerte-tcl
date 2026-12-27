@@ -61,6 +61,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.StackedPage
 import androidx.compose.material.icons.filled.Warning
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.TimetableStopGroup
@@ -193,17 +196,19 @@ private fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDism
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                when (val screen = current) {
-                    is TimetableScreen.Resolving -> ResolvingScreen(screen.request) { timetable, indexes ->
-                        replace(TimetableScreen.StopTimes(timetable, indexes, screen.request.stopName))
+                StackedPage(stack.size) {
+                    when (val screen = current) {
+                        is TimetableScreen.Resolving -> ResolvingScreen(screen.request) { timetable, indexes ->
+                            replace(TimetableScreen.StopTimes(timetable, indexes, screen.request.stopName))
+                        }
+                        is TimetableScreen.Stops -> StopsScreen(screen.line, screen.direction) { timetable, stop ->
+                            push(TimetableScreen.StopTimes(timetable, stop.stopIndexes, stop.name))
+                        }
+                        is TimetableScreen.StopTimes -> StopTimesScreen(screen.timetable, screen.stopIndexes, screen.stopName, vehicles) { departure ->
+                            push(TimetableScreen.Trip(screen.timetable, departure.tripIndex, departure.stopIndex))
+                        }
+                        is TimetableScreen.Trip -> TripScreen(screen.timetable, screen.tripIndex, screen.stopIndex)
                     }
-                    is TimetableScreen.Stops -> StopsScreen(screen.line, screen.direction) { timetable, stop ->
-                        push(TimetableScreen.StopTimes(timetable, stop.stopIndexes, stop.name))
-                    }
-                    is TimetableScreen.StopTimes -> StopTimesScreen(screen.timetable, screen.stopIndexes, screen.stopName, vehicles) { departure ->
-                        push(TimetableScreen.Trip(screen.timetable, departure.tripIndex, departure.stopIndex))
-                    }
-                    is TimetableScreen.Trip -> TripScreen(screen.timetable, screen.tripIndex, screen.stopIndex)
                 }
             }
         }
@@ -256,7 +261,7 @@ private fun ResolvingScreen(request: TimetableStart.ForStop, onResolved: (LineTi
 @Composable
 private fun StopsScreen(line: String, direction: TimetableDirectionSummary, onSelectStop: (LineTimetable, TimetableStopGroup) -> Unit) {
     var attempt by remember { mutableStateOf(0) }
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val loaded = produceState<Result<LineTimetable>?>(initialValue = null, line, direction.dir, attempt) {
         value = try {
             Result.success(TimetableService.shared.fetchLine(line, direction.dir))
@@ -310,6 +315,9 @@ private fun StopsScreen(line: String, direction: TimetableDirectionSummary, onSe
 
 private val shortDayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.FRENCH)
 
+/** Garde le jour choisi pendant qu'on lit le détail d'une course. */
+private val dateSaver = Saver<LocalDate, String>(save = { it.toString() }, restore = { LocalDate.parse(it) })
+
 private fun LocalDate.formatShort(): String =
     java.time.LocalDate.of(year, monthNumber, dayOfMonth).format(shortDayFormatter)
 
@@ -329,7 +337,7 @@ private fun StopTimesScreen(
     val accentText = colorFromHex(LineColors.textHex(timetable.line))
     val today = remember { TimetableTime.serviceDate(System.currentTimeMillis()) }
     // Fiche périmée : on montre le dernier jour connu, avec un avertissement dans la liste.
-    var date by remember(timetable) {
+    var date by rememberSaveable(stateSaver = dateSaver) {
         mutableStateOf(
             when {
                 timetable.isValidOn(today) -> today
@@ -338,7 +346,7 @@ private fun StopTimesScreen(
             }
         )
     }
-    var showOtherDays by remember { mutableStateOf(false) }
+    var showOtherDays by rememberSaveable { mutableStateOf(false) }
     val day = remember(timetable, stopIndexes, date) { TimetableDay(timetable, stopIndexes, date.toString()) }
     val isServiceDay = date == today
     // Passages en direct, rafraîchis toutes les 30 secondes tant que la journée en cours est affichée.
@@ -377,11 +385,15 @@ private fun StopTimesScreen(
         if (DemoShowcase.current == "horaires-course") nextIndex?.let(day.departures::getOrNull)?.let(onSelectTrip)
     }
     val listState: LazyListState = rememberLazyListState()
-    // Ouvre la liste sur l'heure du prochain passage, et l'y recale quand le direct arrive. Ensuite, elle reste où on l'a laissée.
+    // Ouvre la liste sur l'heure du prochain passage, et l'y recale quand le direct arrive. Ensuite, elle reste où on l'a laissée, même
+    // au retour d'une course.
+    var isPlaced by rememberSaveable(date) { mutableStateOf(false) }
     LaunchedEffect(day, live.isLoading) {
-        val next = nextIndex ?: return@LaunchedEffect
+        val next = nextIndex
+        if (isPlaced || next == null) return@LaunchedEffect
         val index = day.hours.indexOfFirst { it.hasNext(next) }
         if (index >= 0) listState.scrollToItem(index + 2)  // après les sections « En direct » et le libellé
+        isPlaced = !live.isLoading
     }
 
     Column(Modifier.fillMaxSize()) {
