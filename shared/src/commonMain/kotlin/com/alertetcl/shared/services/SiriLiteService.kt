@@ -16,6 +16,7 @@ import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.parseDurationSeconds
 import com.alertetcl.shared.util.parseIsoEpoch
+import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -29,10 +30,9 @@ data class VehicleBatch(val vehicles: List<Vehicle>, val refreshInMs: Long?)
  * Service de chargement des véhicules SIRI Lite (positions temps réel).
  * Le proxy convertit le XML SIRI en JSON.
  */
-class SiriLiteService {
+class SiriLiteService(private val client: HttpClient = HttpClientProvider.client) {
 
     private val endpoint = NetworkConfiguration.PROXY_BASE_URL + "/vehicles"
-    private val client = HttpClientProvider.client
 
     /** Provider de noms d'arrêts GTFS — chargé via le bundle natif. */
     var stopNameLookup: (String) -> String? = { null }

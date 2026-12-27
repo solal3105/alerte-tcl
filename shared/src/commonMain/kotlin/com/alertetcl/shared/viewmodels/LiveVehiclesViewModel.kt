@@ -9,6 +9,7 @@ import com.alertetcl.shared.network.LivePolling
 import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.SiriLiteService
 import com.alertetcl.shared.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -112,6 +113,8 @@ class LiveVehiclesViewModel(
             _errorMessage.value = null
             _lastUpdateEpochMs.value = Clock.System.now().toEpochMilliseconds()
             consecutiveErrors = 0
+        } catch (e: CancellationException) {
+            throw e // Carte quittée pendant la demande : ce n'est pas une panne
         } catch (e: Throwable) {
             AppLogger.error("LiveVehiclesViewModel error", e)
             _errorMessage.value = e.message
