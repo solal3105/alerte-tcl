@@ -6,7 +6,8 @@ import kotlinx.coroutines.delay
 
 /**
  * Ce sans quoi il manque quelque chose à l'écran : [ask] est redemandé tant qu'il échoue, vite d'abord, puis de moins en moins souvent,
- * jusqu'à une fois par minute. Une application ouverte dans le métro se complète ainsi toute seule quand le réseau revient.
+ * jusqu'à une fois par minute ; toutes les trois secondes tant que le réseau manque. Une application ouverte dans le métro se complète
+ * ainsi toute seule dès la sortie.
  */
 internal suspend fun <T> untilAnswered(ask: suspend () -> T): T {
     var wait = 5L
@@ -16,10 +17,10 @@ internal suspend fun <T> untilAnswered(ask: suspend () -> T): T {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLogger.debug("Pas de réponse, nouvel essai dans $wait s (${e.message})")
+            AppLogger.debug("Pas de réponse, nouvel essai dans $wait s au plus (${e.message})")
+            delay(PhoneNetwork.pauseMs(wait * 1000))
+            if (e !is ApiError.Offline) wait = minOf(wait * 3, SLOWEST_SECONDS)
         }
-        delay(wait * 1000)
-        wait = minOf(wait * 3, SLOWEST_SECONDS)
     }
 }
 

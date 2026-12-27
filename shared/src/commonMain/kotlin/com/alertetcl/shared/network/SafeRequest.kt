@@ -7,9 +7,14 @@ import kotlinx.coroutines.withContext
 /** Si la requête a échoué parce que le téléphone n'a pas de réseau. */
 internal expect fun isOffline(error: Throwable): Boolean
 
-/** Demande au réseau : re-lance l'annulation, convertit tout autre échec en [ApiError.Offline] ou en [ApiError.NetworkError]. */
+/**
+ * Demande au réseau : re-lance l'annulation, convertit tout autre échec en [ApiError.Offline] ou en [ApiError.NetworkError]. Ce qui se
+ * redemande sans cesse apprend ainsi si le réseau manque ([PhoneNetwork]).
+ */
 internal suspend fun <T> safeRequest(request: suspend () -> T): T =
-    offInterface({ if (isOffline(it)) ApiError.Offline else ApiError.NetworkError(it) }, request)
+    offInterface({ if (isOffline(it)) ApiError.Offline.also { PhoneNetwork.lost() } else ApiError.NetworkError(it) }) {
+        request().also { PhoneNetwork.answered() }
+    }
 
 /** Lit une réponse et en fait ce que montre l'application : re-lance l'annulation, convertit tout autre échec en [ApiError.DecodingError]. */
 internal suspend fun <T> safeDecode(decode: suspend () -> T): T = offInterface({ ApiError.DecodingError(it) }, decode)

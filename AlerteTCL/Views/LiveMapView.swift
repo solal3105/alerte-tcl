@@ -106,11 +106,11 @@ struct LiveMapView: View {
                 .presentationDetents([.medium, .large])
         }
         .task {
-            // Chaque minute tant que la carte est à l'écran
+            // Chaque minute tant que la carte est à l'écran, plus souvent tant que le réseau manque
             while !Task.isCancelled {
                 cutsNow = Int64(Date().timeIntervalSince1970)
                 await alertViewModel.refreshOutdated()
-                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                await NetworkConfiguration.pause(milliseconds: 60_000)
             }
         }
         .sheet(isPresented: $showDataSourceErrors) {

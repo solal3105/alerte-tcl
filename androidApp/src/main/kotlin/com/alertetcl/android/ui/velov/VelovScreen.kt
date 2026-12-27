@@ -70,6 +70,7 @@ import com.alertetcl.shared.models.VelovForecast
 import com.alertetcl.shared.models.VelovPlace
 import com.alertetcl.shared.models.VelovTripSearch
 import com.alertetcl.shared.models.VelovTripZone
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.shared.viewmodels.VelovStationSelection
@@ -155,10 +156,10 @@ fun VelovScreen() {
 
     // Relevé des stations toutes les minutes. En arrivant, le dernier suffit s'il a moins d'une minute.
     WhileShown {
-        vm.loadInRegion(LYON)
+        vm.loadInRegion(LYON).join()
         while (true) {
-            delay(REFRESH_MS)
-            vm.loadInRegion(LYON, forceRefresh = true)
+            delay(PhoneNetwork.pauseMs(REFRESH_MS))
+            vm.loadInRegion(LYON, forceRefresh = true).join()
         }
     }
 

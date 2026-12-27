@@ -348,7 +348,7 @@ struct MergedStopDetailSheet: View {
             // (annulé automatiquement à la fermeture du sheet).
             while !Task.isCancelled {
                 await model.refresh()
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                await NetworkConfiguration.pause(milliseconds: 30_000)
             }
         }
         .onChange(of: liveVM.vehicles, initial: true) { _, vehicles in model.vehiclesMoved(vehicles) }

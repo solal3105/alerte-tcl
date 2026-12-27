@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Shared
 
 /// Configuration réseau partagée pour tous les services
 enum NetworkConfiguration {
@@ -57,14 +58,22 @@ enum NetworkConfiguration {
     /// La réponse à `request`. Un téléphone sans réseau en retrouve souvent dans les secondes qui suivent, au sortir d'un tunnel ou
     /// d'un ascenseur : la requête repart d'elle-même pendant neuf secondes, avant de dire qu'il n'y en a pas.
     static func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        for _ in 0..<3 {
+        for attempt in 0...3 {
+            if attempt > 0 { try await Task.sleep(for: .seconds(3)) }
             do {
-                return try await session.data(for: request)
-            } catch let error as URLError where error.code == .notConnectedToInternet {
-                try await Task.sleep(for: .seconds(3))
+                let answer = try await session.data(for: request)
+                PhoneNetwork.shared.answered()
+                return answer
+            } catch let error as URLError where PhoneNetwork.shared.isMissing(errorCode: Int64(error.errorCode)) {
+                PhoneNetwork.shared.lost()
             }
         }
-        return try await session.data(for: request)
+        throw ServiceError.offline
+    }
+
+    /// Attend avant de redemander quelque chose : trois secondes au plus tant que le réseau manque (`PhoneNetwork`, module partagé).
+    static func pause(milliseconds: Int64) async {
+        try? await Task.sleep(for: .milliseconds(PhoneNetwork.shared.pauseMs(ms: milliseconds)))
     }
 
     // MARK: - Helper pour créer une URLRequest avec le bon timeout

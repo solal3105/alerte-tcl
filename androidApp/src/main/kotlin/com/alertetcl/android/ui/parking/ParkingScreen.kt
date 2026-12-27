@@ -82,6 +82,7 @@ import com.alertetcl.shared.models.AvailabilityColor
 import com.alertetcl.shared.models.Parking
 import com.alertetcl.shared.models.ParkingState
 import com.alertetcl.shared.models.ParkingType
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.WhileShown
@@ -160,10 +161,10 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     // Au retour au premier plan, relire ce qui a vieilli (parité iOS scenePhase) : les arceaux et les places de deux-roues, qui ne
     // changent pas, restent gardés. Puis, sans bruit, les places des voitures toutes les minutes.
     WhileShown(isLive) {
-        currentRegion.value?.let { vm.loadInRegion(it) }
+        currentRegion.value?.let { vm.loadInRegion(it) }?.join()
         while (isLive) {
-            delay(60_000)
-            currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }
+            delay(PhoneNetwork.pauseMs(60_000))
+            currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }?.join()
         }
     }
 

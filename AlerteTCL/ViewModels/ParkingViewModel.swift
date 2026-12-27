@@ -115,11 +115,11 @@ final class ParkingViewModel: ObservableObject {
     private func loadParkings() async {
         guard !isLoading, !Task.isCancelled else { return }
         isLoading = true
-        clearError()
         defer { isLoading = false }
         do {
             let found = try await ParkingService.shared.fetchParkings()
             guard !Task.isCancelled else { return }
+            clearError()
             parkings = found.sorted { $0.nom < $1.nom }
             lastUpdate = Date()
             updateClustersIfNeeded(force: true)
@@ -158,12 +158,12 @@ final class ParkingViewModel: ObservableObject {
     /// Stations Vélo'v avec leur disponibilité (relais, cache d'une minute côté module partagé).
     private func loadVelovStations() async {
         guard !Task.isCancelled else { return }
-        clearError()
         // Premier affichage des stations : le modèle de prévision se charge pendant qu'elles arrivent.
         if velovStations.isEmpty { VelovForecastService.companion.shared.warmUp() }
         do {
             let stations = try await VelovService.companion.shared.fetchStations(forceRefresh: false)
             guard !Task.isCancelled else { return }
+            clearError()
             // Le tableau est gardé tel que le module partagé l'a rendu : c'est lui que la prévision reçoit.
             velovStations = stations
             let now = Date()
@@ -276,11 +276,18 @@ final class ParkingViewModel: ObservableObject {
     private func report(_ error: Error) {
         guard !Task.isCancelled else { return }
         AppLogger.debug("⚠️ \(type.rawValue) : \(error.localizedDescription)")
-        self.error = error.localizedDescription
+        if self.error != error.localizedDescription { self.error = error.localizedDescription }
+    }
+
+    /// « Réessayer » : la panne s'efface le temps d'une nouvelle demande. Celles qui se répètent d'elles-mêmes la laissent à l'écran
+    /// jusqu'à ce que le réseau réponde.
+    func retry() async {
+        clearError()
+        await reload()
     }
 
     /// Redemande ce que la carte montre.
-    func reload() async {
+    private func reload() async {
         switch type {
         case .car: await loadParkings()
         case .velov: await loadVelovStations()
@@ -299,7 +306,7 @@ final class ParkingViewModel: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { return }
                 guard self.isViewActive else { return }
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                await NetworkConfiguration.pause(milliseconds: Int64(wait * 1000))
                 guard !Task.isCancelled, self.isViewActive else { return }
                 await self.reload()
                 wait = self.refreshInterval

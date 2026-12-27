@@ -2,14 +2,17 @@ package com.alertetcl.shared.viewmodels
 
 import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.shared.models.TrafficNews
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.NetworkCutsService
 import com.alertetcl.shared.services.TclApiService
 import com.alertetcl.shared.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,9 +44,11 @@ class AlertsViewModel(
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
             while (isActive) {
-                if (errorMessage.value != null || news.value.isOutdated(Clock.System.now().epochSeconds)) refreshAlerts()
-                refreshNetworkCuts()
-                delay(pollIntervalMs)
+                coroutineScope {
+                    if (errorMessage.value != null || news.value.isOutdated(Clock.System.now().epochSeconds)) launch { readAlerts() }
+                    launch { readNetworkCuts() }
+                }
+                delay(PhoneNetwork.pauseMs(pollIntervalMs))
             }
         }
     }
@@ -54,31 +59,31 @@ class AlertsViewModel(
     }
 
     fun refresh() {
-        refreshAlerts()
-        refreshNetworkCuts()
+        scope.launch { readAlerts() }
+        scope.launch { readNetworkCuts() }
     }
 
-    private fun refreshAlerts() {
-        scope.launch {
-            try {
-                _news.value = TrafficNews(service.fetchAlerts(), Clock.System.now().epochSeconds)
-                _errorMessage.value = null
-            } catch (e: Throwable) {
-                AppLogger.error("AlertsViewModel error", e)
-                _errorMessage.value = e.message ?: "Erreur"
-            }
+    private suspend fun readAlerts() {
+        try {
+            _news.value = TrafficNews(service.fetchAlerts(), Clock.System.now().epochSeconds)
+            _errorMessage.value = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLogger.error("AlertsViewModel error", e)
+            _errorMessage.value = e.message ?: "Erreur"
         }
     }
 
     /** Relit les coupures quand il est temps ; un échec garde la lecture précédente, que `NetworkCuts` retire après 6 heures. */
-    private fun refreshNetworkCuts() {
+    private suspend fun readNetworkCuts() {
         if (!NetworkCutsService.shared.isOutdated) return
-        scope.launch {
-            try {
-                _networkCuts.value = NetworkCutsService.shared.fetch()
-            } catch (e: Throwable) {
-                AppLogger.error("Coupures non relues", e)
-            }
+        try {
+            _networkCuts.value = NetworkCutsService.shared.fetch()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLogger.error("Coupures non relues", e)
         }
     }
 

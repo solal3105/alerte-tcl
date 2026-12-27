@@ -30,7 +30,7 @@ struct ParkingMapView: View {
             if viewModel.isWaiting { MapLoadingOverlay(text: "Chargement des parkings…") }
             if let error = viewModel.error {
                 ServerErrorOverlay(error: error) {
-                    Task { await viewModel.reload() }
+                    Task { await viewModel.retry() }
                 }
             }
             MapBottomFade()

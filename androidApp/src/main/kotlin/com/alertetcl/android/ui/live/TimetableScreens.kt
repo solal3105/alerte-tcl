@@ -90,6 +90,7 @@ import com.alertetcl.shared.models.TimetableCall
 import com.alertetcl.shared.models.TimetableDeparture
 import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableTime
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.LineTermini
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.util.AppLogger
@@ -382,7 +383,7 @@ private fun StopTimesScreen(
             while (true) {
                 val all = stopIds.flatMap { id -> runCatching { TransitStopService.shared.fetchPassagesForStop(id) }.getOrDefault(emptyList()) }
                 live = TimetableLive.nextPassages(all, timetable.line, timetable.dir, termini)
-                delay(30_000)
+                delay(PhoneNetwork.pauseMs(30_000))
             }
         }
     }

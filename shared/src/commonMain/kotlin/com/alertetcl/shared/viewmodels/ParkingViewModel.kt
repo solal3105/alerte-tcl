@@ -206,11 +206,12 @@ class ParkingViewModel(
         }
     }
 
-    fun loadInRegion(region: GeoRegion, forceRefresh: Boolean = false) {
+    /** Qui redemande sans cesse attend la fin du chargement rendu avant de recommencer. */
+    fun loadInRegion(region: GeoRegion, forceRefresh: Boolean = false): Job {
         // Annule la requête précédente : une réponse lente d'un ancien viewport
         // ne doit pas écraser les données du viewport courant.
         loadJob?.cancel()
-        loadJob = scope.launch {
+        return scope.launch {
             _isLoading.value = true
             try {
                 load(region, forceRefresh)
@@ -223,7 +224,7 @@ class ParkingViewModel(
             } finally {
                 _isLoading.value = false
             }
-        }
+        }.also { loadJob = it }
     }
 
     /**

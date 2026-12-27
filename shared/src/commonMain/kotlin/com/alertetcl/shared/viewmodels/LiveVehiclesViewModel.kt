@@ -6,6 +6,7 @@ import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.network.LivePolling
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.SiriLiteService
 import com.alertetcl.shared.util.AppLogger
 import kotlinx.coroutines.CoroutineScope
@@ -84,7 +85,7 @@ class LiveVehiclesViewModel(
                 val fetchStart = Clock.System.now().toEpochMilliseconds()
                 fetchOnce()
                 val fetchDuration = Clock.System.now().toEpochMilliseconds() - fetchStart
-                delay(LivePolling.nextDelayMs(refreshInMs, fetchDuration, consecutiveErrors))
+                delay(PhoneNetwork.pauseMs(LivePolling.nextDelayMs(refreshInMs, fetchDuration, consecutiveErrors)))
             }
         }
     }

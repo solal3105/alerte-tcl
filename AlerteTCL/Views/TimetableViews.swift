@@ -641,7 +641,7 @@ private struct TimetableDayList: View {
                 livePassages = TimetableLive.shared.nextPassages(passages: all, line: timetable.line, direction: timetable.dir, termini: termini, limit: 3)
                 liveLoaded = true
             }
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            await NetworkConfiguration.pause(milliseconds: 30_000)
         }
     }
 

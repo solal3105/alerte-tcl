@@ -245,6 +245,10 @@ Toute réponse du réseau se lit et se convertit dans `safeRequest` et `safeDeco
 vues modèles partagées tournent sur ce fil, et Ktor y lisait la réponse par petits morceaux, un entre deux images : sur Android, les
 chantiers mettaient jusqu'à quarante secondes à se lire quand la carte avait beaucoup à dessiner, et la demande expirait avant.
 
+Sans réseau, tout ce qui se répète se redemande toutes les trois secondes (`PhoneNetwork`, module partagé, testé ;
+`NetworkConfiguration.pause` sur iOS) : la demande échoue sur place, ne coûte rien, et l'écran se complète dès la sortie du métro. Une
+boucle attend donc toujours sa réponse avant sa pause : redemandée avant, elle n'aboutirait jamais sur un réseau lent.
+
 Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais des `Map` de SwiftUI : celles-ci montent une vue
 entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
 l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères

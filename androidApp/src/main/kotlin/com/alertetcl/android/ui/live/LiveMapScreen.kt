@@ -151,6 +151,7 @@ import com.alertetcl.shared.models.StopNotice
 import com.alertetcl.shared.models.StopSheetAnswers
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.Vehicle
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.LineNumberText
@@ -1532,7 +1533,7 @@ private fun MergedStopDetailSheet(
                     received++
                 }
             }
-            delay(30_000)
+            delay(PhoneNetwork.pauseMs(30_000))
         }
     }
     // Une lecture va au bout même si un quai répond entre-temps : seule la fermeture de la fiche l'interrompt.

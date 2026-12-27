@@ -391,7 +391,7 @@ final class LiveVehiclesViewModel: ObservableObject {
         streamTask = Task { [weak self] in
             var waitMs = self?.resumeDelayMs ?? 0
             while true {
-                try? await Task.sleep(nanoseconds: UInt64(waitMs) * 1_000_000)
+                await NetworkConfiguration.pause(milliseconds: waitMs)
                 guard let self, !Task.isCancelled else { return }
                 let start = Date()
                 await loadVehicles()
