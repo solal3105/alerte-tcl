@@ -140,9 +140,8 @@ object Intro {
             IntroPage(
                 visual = IntroVisual.CITY,
                 title = "Autour de moi",
-                body = "Un onglet réunit les parkings et leurs places libres, les stations Vélo'v, les arceaux " +
-                    "vélos, les places deux-roues et les chantiers. Les chiffres du moment s'affichent dès " +
-                    "l'accueil."
+                body = "Un onglet réunit les parkings et leurs places libres, les arceaux vélos, les places " +
+                    "deux-roues et les chantiers. Les chiffres du moment s'affichent dès l'accueil."
             )
         ),
         Section(
@@ -150,8 +149,8 @@ object Intro {
             IntroPage(
                 visual = IntroVisual.VELOV,
                 title = "Les vélos libres, station par station",
-                body = "Chaque station montre ses vélos et ses places, et change de couleur quand elle se vide. " +
-                    "Un filtre ne garde que celles où il reste un vélo électrique."
+                body = "Les Vélo'v ont leur onglet. Chaque station y montre ses vélos et ses places, et change " +
+                    "de couleur quand elle se vide. Un filtre ne compte que les vélos électriques."
             )
         ),
         Section(

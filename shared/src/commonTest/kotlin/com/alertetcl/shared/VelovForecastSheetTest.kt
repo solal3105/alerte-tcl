@@ -215,10 +215,10 @@ class VelovForecastSheetTest {
     }
 
     @Test
-    fun theSliderIsMarkedEverySixHoursAndTheChartAtMidnight() {
+    fun theAxisStartsNowIsMarkedEverySixHoursAndTheChartAtMidnight() {
         val panel = sheet().panel(VelovFilter.ALL)
-        assertEquals(listOf("0 h", "6 h", "12 h", "18 h"), panel.ticks.map { it.label })
-        assertEquals(listOf(5.25, 11.25, 17.25, 23.25).map { it / 24 }, panel.ticks.map { it.position })
+        assertEquals(listOf("Maintenant", "6 h", "12 h", "18 h"), panel.ticks.map { it.label })
+        assertEquals(listOf(0.0, 11.25 / 24, 17.25 / 24, 23.25 / 24), panel.ticks.map { it.position })
         assertEquals("mardi", panel.midnight?.label)
         assertEquals(5.25 / 24, panel.midnight?.position)
     }

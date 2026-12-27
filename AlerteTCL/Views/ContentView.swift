@@ -7,7 +7,8 @@ struct ContentView: View {
     /// Lien profond reçu par l'application (widgets, notifications) ; routé vers l'onglet concerné puis effacé.
     @Binding var deepLink: WidgetLink?
     @State private var stopLink: Int?
-    @State private var trafficLink = false
+    @State private var linesLink: LinesLink?
+    @State private var velovLink: WidgetLink?
     @State private var cityLink: WidgetLink?
     @State private var showWidgets = false
     @ObservedObject private var newBadges = NewBadgesViewModel.shared
@@ -15,35 +16,42 @@ struct ContentView: View {
     
     var body: some View {
         TabView(selection: $selectedTab) {
-            LiveMapView(stopLink: $stopLink, trafficLink: $trafficLink)
+            LiveMapView(stopLink: $stopLink, linesLink: $linesLink)
                 .tabItem {
                     Label("Transport", systemImage: "tram.fill")
                 }
                 .tag(0)
                 .environmentObject(viewModel)
             
-            CityView(link: $cityLink)
+            VelovMapView(link: $velovLink)
                 .tabItem {
-                    Label("Autour de moi", systemImage: "mappin.and.ellipse")
+                    Label("Vélo'v", systemImage: "bicycle")
                 }
                 // Le mot en entier : la barre d'onglets l'écrit dans une pastille qui s'élargit.
                 .badge(newBadges.showsVelovForecast ? Text(NewBadges.shared.LABEL) : nil)
                 .tag(1)
 
+            CityView(link: $cityLink)
+                .tabItem {
+                    Label("Autour de moi", systemImage: "mappin.and.ellipse")
+                }
+                .tag(2)
+
             AboutView(showWidgets: $showWidgets)
                 .tabItem {
                     Label("Info", systemImage: "info.circle.fill")
                 }
-                .tag(2)
+                .tag(3)
         }
         .tint(Color.appAccent)
         .tabViewStyle(.automatic)
         .onAppear {
             #if DEBUG
-            // Mode démo : « velov… » ou « ville » ouvrent « Autour de moi », « info » ouvre l'onglet Info.
+            // Mode démo : « velov… » ouvre l'onglet Vélo'v, « ville » « Autour de moi », « info » l'onglet Info.
             if let demo = DemoShowcase.current {
-                if demo.hasPrefix("velov") || demo == "ville" { selectedTab = 1 }
-                if demo == "info" { selectedTab = 2 }
+                if demo.hasPrefix("velov") { selectedTab = 1 }
+                if demo == "ville" { selectedTab = 2 }
+                if demo == "info" { selectedTab = 3 }
             }
             #endif
             route(deepLink)
@@ -69,8 +77,12 @@ struct ContentView: View {
         .onReceive(
             NotificationCenter.default.publisher(for: NSNotification.Name("OpenAlertDetail"))
                 .receive(on: RunLoop.main)
-        ) { _ in
+        ) { notification in
+            // Une notification d'alerte ouvre la page de sa ligne.
             selectedTab = 0
+            let info = notification.userInfo
+            let line = [info?["lineCli"], info?["lineId"]].compactMap { $0 as? String }.first { !$0.isEmpty }
+            linesLink = line.map(LinesLink.line) ?? .hub
         }
     }
 
@@ -83,12 +95,15 @@ struct ContentView: View {
             stopLink = id
         case .traffic:
             selectedTab = 0
-            trafficLink = true
-        case .parking, .velov, .works:
+            linesLink = .hub
+        case .velov:
             selectedTab = 1
+            velovLink = link
+        case .parking, .works:
+            selectedTab = 2
             cityLink = link
         case .widgets:
-            selectedTab = 2
+            selectedTab = 3
             showWidgets = true
         }
         deepLink = nil

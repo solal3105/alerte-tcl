@@ -1,4 +1,4 @@
-package com.alertetcl.android.ui.parking
+package com.alertetcl.android.ui.velov
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,13 +11,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -84,23 +91,30 @@ import com.alertetcl.shared.models.VelovStation
 import com.alertetcl.shared.models.VelovTexts
 import kotlin.math.roundToInt
 
-// Prévision Vélo'v à l'écran : le bloc de la fiche d'une station (graphique des 24 heures et son curseur)
-// et le panneau du curseur d'heure de la carte. Textes, nombres et paliers viennent du module partagé
-// (`VelovForecastSheet`, `VelovForecastMapPanel`) ; ce fichier ne calcule que de la géométrie.
+// Prévision Vélo'v à l'écran : le bloc de la fiche d'une station (graphique des 24 heures, bande des
+// chances et repère qui suit le doigt), la bande de la fiche compacte et la barre d'heure de la carte.
+// Textes, nombres et paliers viennent du module partagé (`VelovForecastSheet`, `VelovForecastMapPanel`) ;
+// ce fichier ne calcule que de la géométrie.
 //
-// Pour que le curseur suive le doigt, l'échéance n'est lue que par ce qui en dépend : le chiffre, la
-// piste et « Plus sûr à côté » se recomposent à chaque cran, le curseur du graphique se redessine seul
-// sur sa propre couche, et les courbes ne sont tracées qu'une fois par filtre et par taille.
+// Pour que le repère suive le doigt, l'échéance n'est lue que par ce qui en dépend : le chiffre et « Plus
+// sûr à côté » se recomposent à chaque cran, le repère du graphique se redessine seul sur sa propre
+// couche, et les courbes ne sont tracées qu'une fois par filtre et par taille.
 
 /**
- * Marge de chaque côté de l'axe des heures, commune au graphique, à la piste du curseur et aux repères :
- * une échéance tombe à la même abscisse sur les trois, et le pouce, plus étroit que la marge, ne dépasse
- * pas du graphique à la première ni à la dernière échéance. C'est aussi la marge du texte de la fiche.
+ * Marge de chaque côté de l'axe des heures, commune au graphique, à la bande des chances et aux heures :
+ * une échéance tombe à la même abscisse sur les trois, et le pouce de l'intro, plus étroit que la marge,
+ * ne dépasse pas de la bande à la première ni à la dernière échéance. C'est aussi la marge du texte de la
+ * fiche.
  */
-private val AxisInset = 16.dp
+internal val AxisInset = 16.dp
 private val ChartHeight = 190.dp
 private val ThumbRadius = 13.dp
 private val TrackThickness = 8.dp
+
+/** Hauteur de la barre d'heure de la carte, et place que la carte garde sous ses mentions quand elle est là. */
+val VelovTimeBarHeight = 50.dp
+private val TimeBarThumbRadius = 12.dp
+private val TimeBarLine = 4.dp
 
 /** Largeur utile de l'axe des heures dans une largeur de [width] pixels. */
 private fun Density.axisSpan(width: Float): Float = (width - 2 * AxisInset.toPx()).coerceAtLeast(1f)
@@ -133,7 +147,7 @@ fun VelovForecastSection(
     val readout = forecast?.let { sheet -> remember(sheet, filter) { derivedStateOf { sheet.readout(filter, step.intValue) } } }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         VelovCard {
-            VelovFilterBar(filter, onFilter, Modifier.padding(horizontal = AxisInset).fillMaxWidth(), onMap = false)
+            VelovFilterBar(filter, onFilter, Modifier.padding(horizontal = AxisInset).fillMaxWidth())
             if (forecast == null || readout == null) {
                 Spacer(Modifier.height(ChartHeight))
             } else {
@@ -157,41 +171,68 @@ internal fun VelovCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 /**
- * Ce qui est prévu à l'échéance du curseur, le graphique des 24 heures, le curseur et la période à
- * risque. Ne lit pas l'échéance elle-même : il ne se recompose pas quand le curseur glisse.
+ * Ce qui est prévu à l'échéance choisie, le graphique des 24 heures, la bande des chances et les heures,
+ * sur lesquels le doigt glisse, puis la période à risque. Ne lit pas l'échéance elle-même : il ne se
+ * recompose pas quand le repère glisse.
  */
 @Composable
 private fun VelovForecastReadings(panel: VelovForecastPanel, readout: State<VelovForecastReadout>, step: MutableIntState) {
-    val shown = { step.intValue }
-    val move = { target: Int -> step.intValue = target }
     VelovReadout(readout)
-    // Le graphique, la piste et les repères partagent le même axe : glisser sur l'un ou l'autre déplace le curseur.
-    Column(modifier = Modifier.timeScrub(shown, move)) {
-        VelovForecastChart(panel, step = { shown().toFloat() })
-        VelovTimeTrack(
-            step = { shown().toFloat() },
-            onStepChange = move,
-            description = { readout.value.let { "${it.time}, ${it.count}" } },
-            trackLevels = panel.trackLevels
-        )
+    VelovScrubColumn(step, description = { readout.value.let { "${it.time}, ${it.count}" } }) {
+        VelovForecastChart(panel, step = { step.intValue.toFloat() })
+        VelovChanceBand(panel.trackLevels)
         VelovTickRow(panel.ticks)
     }
     panel.risk?.let { risk ->
         HorizontalDivider(modifier = Modifier.padding(horizontal = AxisInset))
-        VelovRiskRow(risk)
+        VelovRiskRow(risk, Modifier.padding(horizontal = AxisInset))
     }
 }
 
-/** La période à risque (« Souvent vide de 9 h à 10 h 15 »), précédée d'un point rouge. */
+/**
+ * Ce qui est posé sur l'axe des heures de la fiche (graphique, bande, heures), sous le doigt : un toucher
+ * ou un glissement horizontal choisit l'échéance, et les lecteurs d'écran le règlent comme un curseur.
+ * L'échéance est lue ici : à chaque cran, seul ce cadre se recompose, pas ce qu'il porte.
+ */
 @Composable
-internal fun VelovRiskRow(risk: String) {
+private fun VelovScrubColumn(step: MutableIntState, description: () -> String, content: @Composable ColumnScope.() -> Unit) {
+    val current = step.intValue
+    val move = { target: Int -> step.intValue = target }
+    Column(
+        modifier = Modifier
+            .timeScrub({ step.intValue }, move)
+            .semantics {
+                contentDescription = VelovTexts.SLIDER_LABEL
+                stateDescription = description()
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = current.toFloat(),
+                    range = 0f..VelovForecast.STEP_COUNT.toFloat(),
+                    steps = VelovForecast.STEP_COUNT - 1
+                )
+                setProgress { target ->
+                    move(target.roundToInt().coerceIn(0, VelovForecast.STEP_COUNT))
+                    true
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = content
+    )
+}
+
+/**
+ * La période à risque (« Souvent vide de 9 h à 10 h 15 ») : un triangle et sa phrase, à la couleur de
+ * l'avertissement, sur la fiche comme sur la fiche compacte.
+ */
+@Composable
+internal fun VelovRiskRow(risk: String, modifier: Modifier = Modifier) {
+    val color = Tokens.warning
     Row(
-        modifier = Modifier.padding(horizontal = AxisInset),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(modifier = Modifier.size(8.dp).background(Tokens.error, CircleShape))
-        Text(risk, style = MaterialTheme.typography.bodyMedium)
+        Icon(Icons.Filled.Warning, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(risk, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 
@@ -281,13 +322,13 @@ private fun VelovForecastChartPoint.towards(other: VelovForecastChartPoint, frac
 /**
  * Graphique des 24 heures : la valeur la plus probable (trait), la fourchette 10-90 (bande claire) et la
  * fourchette 30-70 (bande soutenue), à l'accent, sur une échelle de 0 à [VelovForecastPanel.scaleMax],
- * seul nombre écrit. Un trait pointillé marque minuit ; le curseur montre l'échéance [step] (aucun
- * curseur sans [step]).
+ * seul nombre écrit. Un trait pointillé marque minuit ; le repère montre l'échéance [step] (aucun
+ * repère sans [step]).
  *
  * Deux couches : le fond (échelle, minuit, bandes et trait), tracé une fois par panneau et par taille, et
- * le curseur, sur sa propre couche, qui lit l'échéance au moment de dessiner : seul lui se redessine
- * quand le curseur glisse. [reveal] (intro) ne laisse voir les courbes que jusqu'à cette part de l'axe,
- * de 0 à 1, une pointe sur le bout du trait ; le curseur n'apparaît qu'une fois les courbes entières.
+ * le repère, sur sa propre couche, qui lit l'échéance au moment de dessiner : seul lui se redessine
+ * quand le doigt glisse. [reveal] (intro) ne laisse voir les courbes que jusqu'à cette part de l'axe,
+ * de 0 à 1, une pointe sur le bout du trait ; le repère n'apparaît qu'une fois les courbes entières.
  */
 @Composable
 internal fun VelovForecastChart(panel: VelovForecastPanel, step: (() -> Float)?, reveal: () -> Float = { 1f }) {
@@ -349,7 +390,7 @@ internal fun VelovForecastChart(panel: VelovForecastPanel, step: (() -> Float)?,
                 }
             }
         )
-        // Curseur : un trait qui descend jusqu'au pouce de la piste, la fourchette de l'échéance en gras
+        // Repère : un trait qui descend jusqu'à la bande des chances, la fourchette de l'échéance en gras
         // (réduite à un point à la première, qui est l'état réel) et la valeur la plus probable.
         if (step != null) Spacer(
             modifier = Modifier.matchParentSize().graphicsLayer { }.drawBehind {
@@ -368,9 +409,9 @@ internal fun VelovForecastChart(panel: VelovForecastPanel, step: (() -> Float)?,
 }
 
 /**
- * Fait suivre le doigt au curseur d'heure sur tout ce qui est posé sur l'axe (graphique, piste, repères) :
- * un toucher ou un glissement horizontal choisit l'échéance sous le doigt. Un glissement vertical reste
- * à la feuille, qui défile ou se referme.
+ * Fait suivre le doigt au repère sur tout ce qui est posé sur l'axe (graphique, bande, heures) : un
+ * toucher ou un glissement horizontal choisit l'échéance sous le doigt. Un glissement vertical reste à
+ * la feuille, qui défile ou se referme.
  */
 @Composable
 private fun Modifier.timeScrub(step: () -> Int, onStepChange: (Int) -> Unit): Modifier {
@@ -391,83 +432,40 @@ private fun Modifier.timeScrub(step: () -> Int, onStepChange: (Int) -> Unit): Mo
 }
 
 /**
- * Piste et pouce du curseur d'heure, de « maintenant » à la dernière échéance, un cran par quart d'heure.
- * Dessinés ici plutôt qu'avec le `Slider` de Material : la piste de la fiche prend la couleur du palier
- * de chaque échéance ([trackLevels]), et le pouce doit tomber exactement sous le curseur du graphique.
- * Sans paliers (carte), la piste est neutre et remplie à l'accent jusqu'au pouce. Les gestes viennent de
- * [timeScrub], posé par l'appelant ; les lecteurs d'écran règlent l'échéance par [onStepChange] et
- * entendent [description]. L'échéance est lue ici : à chaque cran, seule la piste se recompose. Elle
- * n'est entière que sous le doigt : dans l'intro, le pouce glisse d'une échéance à l'autre, et [finger]
- * (de 0 à 1) pose sur lui le rond d'un doigt qui appuie.
+ * La bande des 24 heures, colorée par palier de chance ([levels], un par échéance) : l'axe des heures de
+ * la fiche et de la fiche compacte, sans pouce, puisque c'est le repère du graphique qui suit le doigt.
+ * L'intro y pose un pouce à [thumb] (une échéance, entière ou non, quand il glisse de l'une à l'autre).
+ * Les gestes et ce qu'entendent les lecteurs d'écran sont à l'appelant.
  */
 @Composable
-internal fun VelovTimeTrack(
-    step: () -> Float,
-    onStepChange: (Int) -> Unit,
-    description: () -> String,
-    trackLevels: List<VelovChanceLevel>? = null,
-    finger: () -> Float = { 0f }
-) {
-    val current = step()
-    val accent = Tokens.accent
-    val idle = MaterialTheme.colorScheme.outlineVariant
-    val fingertip = MaterialTheme.colorScheme.onSurface
-    val trackColors = trackLevels?.let { levels ->
-        val byLevel = VelovChanceLevel.entries.associateWith { Tokens.velovChanceTrack(it) }
-        levels.map { byLevel.getValue(it) }
-    }
-    // Les voisins de même couleur sont peints d'un seul tenant, sans liseré entre eux.
-    val trackRuns = trackColors?.runs()
+internal fun VelovChanceBand(levels: List<VelovChanceLevel>, thumb: (() -> Float)? = null) {
+    val byLevel = VelovChanceLevel.entries.associateWith { Tokens.velovChanceTrack(it) }
+    val colors = levels.map { byLevel.getValue(it) }
+    // Les voisins de même palier sont peints d'un seul tenant, sans liseré entre eux.
+    val runs = remember(levels) { levels.runs() }
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ThumbRadius * 2 + 6.dp)
-            .semantics {
-                contentDescription = VelovTexts.SLIDER_LABEL
-                stateDescription = description()
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    current = current,
-                    range = 0f..VelovForecast.STEP_COUNT.toFloat(),
-                    steps = VelovForecast.STEP_COUNT - 1
-                )
-                setProgress { target ->
-                    onStepChange(target.roundToInt().coerceIn(0, VelovForecast.STEP_COUNT))
-                    true
-                }
-            }
+            .height(if (thumb == null) TrackThickness else ThumbRadius * 2 + 6.dp)
+            .clearAndSetSemantics { }
     ) {
         val centerY = size.height / 2
         val thickness = TrackThickness.toPx()
-        val left = axisX(0f, size.width)
-        val bar = Rect(left, centerY - thickness / 2, axisX(1f, size.width), centerY + thickness / 2)
-        val thumbX = axisX(current / VelovForecast.STEP_COUNT, size.width)
+        val bar = Rect(axisX(0f, size.width), centerY - thickness / 2, axisX(1f, size.width), centerY + thickness / 2)
         clipPath(Path().apply { addRoundRect(RoundRect(bar, CornerRadius(thickness / 2))) }) {
-            if (trackColors == null || trackRuns == null) {
-                drawRect(idle, bar.topLeft, bar.size)
-                drawRect(accent, bar.topLeft, Size(thumbX - left, bar.height))
-            } else {
-                // Le segment de rang i va de l'échéance i à la suivante.
-                trackRuns.forEach { run ->
-                    val start = axisX(run.first.toFloat() / VelovForecast.STEP_COUNT, size.width)
-                    val end = axisX((run.last + 1).toFloat() / VelovForecast.STEP_COUNT, size.width)
-                    drawRect(trackColors[run.first], Offset(start, bar.top), Size(end - start, bar.height))
-                }
+            // Le segment de rang i va de l'échéance i à la suivante.
+            runs.forEach { run ->
+                val start = axisX(run.first.toFloat() / VelovForecast.STEP_COUNT, size.width)
+                val end = axisX((run.last + 1).toFloat() / VelovForecast.STEP_COUNT, size.width)
+                drawRect(colors[run.first], Offset(start, bar.top), Size(end - start, bar.height))
             }
         }
-        val thumb = Offset(thumbX, centerY)
-        drawTimeThumb(thumb)
-        val press = finger()
-        if (press > 0f) {
-            // Le bout du doigt, plus large que le pouce, qui s'en approche en appuyant.
-            val tip = ThumbRadius.toPx() * (1.9f - 0.3f * press)
-            drawCircle(fingertip, radius = tip, center = thumb, alpha = 0.16f * press)
-            drawCircle(fingertip, radius = tip, center = thumb, alpha = 0.32f * press, style = Stroke(width = 1.5.dp.toPx()))
-        }
+        if (thumb != null) drawTimeThumb(Offset(axisX(thumb() / VelovForecast.STEP_COUNT, size.width), centerY), ThumbRadius.toPx())
     }
 }
 
 /** Les suites de valeurs voisines égales, chacune du rang de sa première à celui de sa dernière. */
-internal fun <T> List<T>.runs(): List<IntRange> {
+private fun <T> List<T>.runs(): List<IntRange> {
     val runs = mutableListOf<IntRange>()
     var from = 0
     while (from < size) {
@@ -479,28 +477,31 @@ internal fun <T> List<T>.runs(): List<IntRange> {
     return runs
 }
 
-/** Pouce du curseur d'heure : blanc sur les deux thèmes, détaché de ce qu'il couvre par une ombre portée. */
-private fun DrawScope.drawTimeThumb(center: Offset) {
-    val radius = ThumbRadius.toPx()
+/** Pouce d'un curseur d'heure : blanc sur les deux thèmes, détaché de ce qu'il couvre par une ombre portée. */
+private fun DrawScope.drawTimeThumb(center: Offset, radius: Float) {
     drawCircle(Color.Black.copy(alpha = 0.2f), radius = radius + 1.dp.toPx(), center = center + Offset(0f, 1.dp.toPx()))
     drawCircle(Color.White, radius = radius, center = center)
 }
 
-/** Heures écrites sous la piste, chacune centrée sur sa place de l'axe sans sortir de la largeur. */
+/**
+ * Heures écrites sous la bande, chacune centrée sur sa place de l'axe sans sortir de la largeur, sauf
+ * « Maintenant », qui part du début de la bande.
+ */
 @Composable
 internal fun VelovTickRow(ticks: List<VelovForecastTick>) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Layout(
         content = { ticks.forEach { Text(it.label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1) } },
-        // Repères visuels seulement : l'heure choisie est dite par la piste.
+        // Repères visuels seulement : l'heure choisie est dite par ce qui porte l'axe.
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }
     ) { measurables, constraints ->
         val labels = measurables.map { it.measure(Constraints()) }
         val width = constraints.maxWidth
         layout(width, labels.maxOfOrNull { it.height } ?: 0) {
             labels.forEachIndexed { rank, label ->
-                val center = axisX(ticks[rank].position.toFloat(), width.toFloat())
-                label.place((center - label.width / 2f).roundToInt().coerceIn(0, (width - label.width).coerceAtLeast(0)), 0)
+                val at = axisX(ticks[rank].position.toFloat(), width.toFloat())
+                val left = if (ticks[rank].position == 0.0) at else at - label.width / 2f
+                label.place(left.roundToInt().coerceIn(0, (width - label.width).coerceAtLeast(0)), 0)
             }
         }
     }
@@ -550,37 +551,118 @@ private fun VelovSaferNearby(readout: State<VelovForecastReadout>, onOpenStation
 }
 
 /**
- * Panneau de verre posé en bas de la carte des stations : l'heure regardée et le curseur qui la choisit.
- * Pas de bouton pour revenir à « Maintenant » : on y revient en glissant. Pas de légende : les couleurs
- * sont celles des marqueurs de toujours. Sans [onStepChange], le panneau ne répond pas au doigt : c'est
- * celui de l'intro, dont le pouce glisse seul ([step] entre deux échéances, [finger] posé dessus).
+ * La barre d'heure de la carte des Vélo'v (parité iOS `VelovTimeBarFace`) : une ligne de verre, l'heure
+ * que montrent les marqueurs à gauche, la piste au milieu, une croix à droite qui ramène à « Maintenant »
+ * quand on l'a quitté. [position] place le pouce, de 0 (« Maintenant ») à 1 (dans 24 h). Sur la carte,
+ * [onPosition] suit le doigt et [onReset] répond à la croix ; dans l'intro, sans eux, la barre ne répond
+ * pas au doigt, son pouce glisse seul et [finger] pose sur lui le rond d'un doigt qui appuie. Sans
+ * [framed], dans une fiche déjà de verre, la barre est posée sur un fond plein (jamais de verre dans du verre).
  */
 @Composable
-fun VelovTimePanel(
+fun VelovTimeBar(
     panel: VelovForecastMapPanel,
-    step: () -> Float,
-    onStepChange: ((Int) -> Unit)?,
+    position: () -> Float,
+    onPosition: ((Float) -> Unit)?,
+    onReset: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    framed: Boolean = true,
     finger: () -> Float = { 0f }
 ) {
-    // Un geste commencé sur le panneau ne déplace pas la carte qui est dessous.
-    val holdsTouch = if (onStepChange != null) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier
-    val scrub = if (onStepChange != null) Modifier.timeScrub({ step().roundToInt() }, onStepChange) else Modifier
-    Column(
+    // Un geste commencé sur la barre ne déplace pas la carte qui est dessous.
+    val holdsTouch = if (onPosition != null) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
         modifier = modifier
-            .glass(RoundedCornerShape(26.dp), alpha = 0.86f)
+            .height(VelovTimeBarHeight)
+            .then(if (framed) Modifier.glass(CircleShape, alpha = 0.86f) else Modifier.clip(CircleShape).background(Tokens.neutralFill))
             .then(holdsTouch)
-            .padding(top = 10.dp, bottom = 12.dp)
+            .padding(start = 18.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp)) {
-            Text(panel.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            // La ligne garde sa place quand la consigne s'efface : le panneau ne change pas de hauteur sous le doigt.
-            Text(panel.hint.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        // Assez large pour « Maintenant » : la piste ne bouge pas quand l'heure change.
+        Column(modifier = Modifier.width(92.dp).clearAndSetSemantics { }) {
+            Text(panel.time, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            panel.day?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = secondary, maxLines = 1) }
         }
-        // La marge de l'axe (16 dp) plus 2 dp : le pouce s'aligne sur le texte du panneau.
-        Column(modifier = Modifier.padding(horizontal = 2.dp).then(scrub)) {
-            VelovTimeTrack(step = step, onStepChange = onStepChange ?: {}, description = { panel.title }, finger = finger)
-            VelovTickRow(panel.ticks)
+        VelovTimeBarTrack(panel, position, onPosition, finger, Modifier.weight(1f))
+        // La croix garde sa place quand elle s'efface : la piste ne change pas de longueur.
+        VelovCloseButton(
+            label = VelovTexts.BACK_TO_NOW,
+            onClick = onReset?.takeIf { panel.canReset },
+            modifier = Modifier.alpha(if (panel.canReset) 1f else 0f)
+        )
+    }
+}
+
+/**
+ * La piste fine de la barre d'heure : remplie à l'accent jusqu'au pouce, marquée d'un trait toutes les
+ * 6 h ([VelovForecastMapPanel.marks]), le pouce blanc par-dessus. Le doigt la parcourt ([onPosition]) et
+ * les lecteurs d'écran la règlent comme un curseur, par quart d'heure.
+ */
+@Composable
+private fun VelovTimeBarTrack(
+    panel: VelovForecastMapPanel,
+    position: () -> Float,
+    onPosition: ((Float) -> Unit)?,
+    finger: () -> Float,
+    modifier: Modifier
+) {
+    val accent = Tokens.accent
+    val idle = Tokens.neutralBorder
+    val mark = MaterialTheme.colorScheme.onSurfaceVariant
+    val fingertip = MaterialTheme.colorScheme.onSurface
+    val move by rememberUpdatedState(onPosition)
+    fun Density.place(x: Float, width: Float): Float {
+        val inset = TimeBarThumbRadius.toPx()
+        return ((x - inset) / (width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    }
+    val gestures = if (onPosition == null) Modifier else Modifier
+        .pointerInput(Unit) { detectTapGestures(onTap = { move?.invoke(place(it.x, size.width.toFloat())) }) }
+        .pointerInput(Unit) {
+            detectHorizontalDragGestures(onDragStart = { move?.invoke(place(it.x, size.width.toFloat())) }) { change, _ ->
+                change.consume()
+                move?.invoke(place(change.position.x, size.width.toFloat()))
+            }
+        }
+    val steps = VelovForecast.STEP_COUNT
+    // Lue ici : à chaque cran, seule la piste se recompose, et les lecteurs d'écran entendent la bonne heure.
+    val current = position()
+    Canvas(
+        modifier = modifier
+            .fillMaxHeight()
+            .then(gestures)
+            .semantics {
+                contentDescription = VelovTexts.SLIDER_LABEL
+                stateDescription = panel.spoken
+                progressBarRangeInfo = ProgressBarRangeInfo(current = current * steps, range = 0f..steps.toFloat(), steps = steps - 1)
+                if (onPosition != null) setProgress { target ->
+                    onPosition(target.roundToInt().coerceIn(0, steps).toFloat() / steps)
+                    true
+                }
+            }
+    ) {
+        val inset = TimeBarThumbRadius.toPx()
+        fun x(place: Float) = inset + place * (size.width - 2 * inset).coerceAtLeast(1f)
+        val midY = size.height / 2
+        val line = TimeBarLine.toPx()
+        val radius = CornerRadius(line / 2)
+        val shown = current
+        drawRoundRect(idle, Offset(x(0f), midY - line / 2), Size(x(1f) - x(0f), line), radius)
+        drawRoundRect(accent, Offset(x(0f), midY - line / 2), Size(x(shown) - x(0f), line), radius)
+        val markWidth = 1.5.dp.toPx()
+        val markHeight = 10.dp.toPx()
+        panel.marks.forEach { at ->
+            drawRect(mark, Offset(x(at.toFloat()) - markWidth / 2, midY - markHeight / 2), Size(markWidth, markHeight))
+        }
+        val thumb = Offset(x(shown), midY)
+        drawTimeThumb(thumb, TimeBarThumbRadius.toPx())
+        val press = finger()
+        if (press > 0f) {
+            // Le bout du doigt, plus large que le pouce, qui s'en approche en appuyant.
+            val tip = TimeBarThumbRadius.toPx() * (1.9f - 0.3f * press)
+            drawCircle(fingertip, radius = tip, center = thumb, alpha = 0.16f * press)
+            drawCircle(fingertip, radius = tip, center = thumb, alpha = 0.32f * press, style = Stroke(width = 1.5.dp.toPx()))
         }
     }
 }

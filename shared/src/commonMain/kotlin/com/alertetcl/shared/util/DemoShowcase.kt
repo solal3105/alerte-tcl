@@ -34,6 +34,9 @@ object DemoShowcase {
     var current: String? = null
     val isActive: Boolean get() = current != null
 
+    /** La ligne de la scène démo : ses alertes, ses passages, sa page dans « Lignes et horaires ». */
+    const val LINE = "C12"
+
     /** Place Bellecour — centre de la scène démo. */
     const val CENTER_LAT = 45.7578
     const val CENTER_LON = 4.8320
@@ -41,7 +44,7 @@ object DemoShowcase {
     /** Compteur de fetchs pour le cas "fige" (1er OK, suivants en panne). */
     var vehicleFetchCount = 0
 
-    /** Cas « alertes », « alertes-ligne », « alertes-options » : écran des alertes avec abonnements. */
+    /** Cas « alertes », « alertes-ligne », « alertes-options » : alertes simulées et lignes suivies. */
     val isAlertsCase: Boolean get() = current?.startsWith("alertes") == true
 
     /** Alertes factices : une majeure en cours (C12), une perturbation (T1), une information à venir (C25), une majeure ailleurs (27). */
@@ -51,7 +54,7 @@ object DemoShowcase {
             TCLAlert(id = id, type = type, cause = cause, debutEpoch = debut, finEpoch = fin, mode = mode,
                 ligneCom = line, ligneCli = line, titre = titre, message = message)
         return listOf(
-            make("demo-1", "Perturbation majeure", "Incident technique", now - 25 * 60, now + 3 * 3600, TransportMode.BUS_C, "C12",
+            make("demo-1", "Perturbation majeure", "Incident technique", now - 25 * 60, now + 3 * 3600, TransportMode.BUS_C, LINE,
                 "Circulation interrompue entre Bellecour et Hôpital Feyzin",
                 "Un incident technique interrompt la circulation. Reprise estimée en fin d'après-midi. Pensez au métro B jusqu'à Gare d'Oullins."),
             make("demo-2", "Perturbation", "Travaux", now - 5 * 3600, now + 2 * 86_400, TransportMode.TRAMWAY, "T1",
@@ -68,7 +71,7 @@ object DemoShowcase {
 
     /** Abonnements factices : C12 (tous les types) et T1 (sans les informations). */
     fun subscriptions(): Map<String, LineSubscription> {
-        val c12 = TransportLine.create("C12", "C12", TransportMode.BUS_C)
+        val c12 = TransportLine.create(LINE, LINE, TransportMode.BUS_C)
         val t1 = TransportLine.create("T1", "T1", TransportMode.TRAMWAY)
         return LineSubscriptions.subscribe(
             LineSubscriptions.subscribe(emptyMap(), c12), t1, setOf(AlertSeverity.MAJOR, AlertSeverity.DISRUPTION)
@@ -106,7 +109,7 @@ object DemoShowcase {
             )
         )
         return listOf(
-            make("2101", "C12", VehicleType.BUS,   0.0006,  0.0008, 12,  45.0,  "Hôpital Feyzin Vénissieux"),
+            make("2101", LINE, VehicleType.BUS,   0.0006,  0.0008, 12,  45.0,  "Hôpital Feyzin Vénissieux"),
             make("2102", "C25", VehicleType.BUS,  -0.0007,  0.0010, 75,  190.0, "Saint-Genis 2"),
             make("2103", "27",  VehicleType.BUS,   0.0009, -0.0009, 200, 300.0, "Gare Saint-Paul"),
             make("881",  "T1",  VehicleType.TRAM, -0.0004, -0.0012, 20,  10.0,  "IUT Feyssine"),
@@ -129,7 +132,7 @@ object DemoShowcase {
             return "${t.year}-${p(t.monthNumber)}-${p(t.dayOfMonth)} ${p(t.hour)}:${p(t.minute)}:${p(t.second)}"
         }
         fun make(delai: String, minutes: Int, type: String) = Passage(
-            stopId = stopId, ligne = "C12", direction = "Hôpital Feyzin Vénissieux",
+            stopId = stopId, ligne = LINE, direction = "Hôpital Feyzin Vénissieux",
             delaipassage = delai, heurepassage = at(minutes), type = type
         )
         return listOf(
@@ -167,7 +170,7 @@ object DemoShowcase {
             commune = "Lyon 2ème",
             latitude = CENTER_LAT,
             longitude = CENTER_LON,
-            desserte = "C12:A",
+            desserte = "$LINE:A",
             pmr = true
         )
         return MergedStop(
