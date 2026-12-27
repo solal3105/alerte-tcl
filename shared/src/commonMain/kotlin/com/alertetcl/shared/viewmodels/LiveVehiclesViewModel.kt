@@ -8,12 +8,15 @@ import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.network.LivePolling
 import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.SiriLiteService
+import com.alertetcl.shared.services.VehicleBatch
 import com.alertetcl.shared.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +29,7 @@ import kotlinx.datetime.Clock
 class LiveVehiclesViewModel(
     private val service: SiriLiteService = SiriLiteService.shared,
 ) {
-    /** Tout de suite : au lancement, la demande part sans attendre que le premier écran, avec sa carte, soit dessiné. */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val _vehicles = MutableStateFlow<List<Vehicle>>(emptyList())
     val vehicles: StateFlow<List<Vehicle>> = _vehicles.asStateFlow()
@@ -61,6 +63,8 @@ class LiveVehiclesViewModel(
     private var streets: (Vehicle) -> StreetRoutes? = { null }
 
     private var pollingJob: Job? = null
+    /** Les toutes premières positions, demandées avant que l'écran se dessine : au lancement, il occupe l'interface un bon moment (parité iOS). */
+    private var firstBatch: Deferred<VehicleBatch>? = scope.async(Dispatchers.Default) { service.fetchVehicles() }
     private var consecutiveErrors = 0
     /** Délai annoncé par le relais lors du dernier fetch réussi (rythme : [LivePolling]). */
     private var refreshInMs: Long? = null
@@ -107,7 +111,7 @@ class LiveVehiclesViewModel(
     private suspend fun fetchOnce() {
         _isLoading.value = true
         try {
-            val batch = service.fetchVehicles()
+            val batch = positions()
             updateAnimated(batch.vehicles)
             refreshInMs = batch.refreshInMs
             _errorMessage.value = null
@@ -122,6 +126,12 @@ class LiveVehiclesViewModel(
         } finally {
             _isLoading.value = false
         }
+    }
+
+    private suspend fun positions(): VehicleBatch {
+        val first = firstBatch ?: return service.fetchVehicles()
+        firstBatch = null
+        return first.await()
     }
 
     private fun updateAnimated(newList: List<Vehicle>) {
