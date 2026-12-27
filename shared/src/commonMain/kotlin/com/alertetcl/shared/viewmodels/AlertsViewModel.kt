@@ -3,6 +3,7 @@ package com.alertetcl.shared.viewmodels
 import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.shared.models.TrafficNews
 import com.alertetcl.shared.network.PhoneNetwork
+import com.alertetcl.shared.network.RetryPace
 import com.alertetcl.shared.services.NetworkCutsService
 import com.alertetcl.shared.services.TclApiService
 import com.alertetcl.shared.util.AppLogger
@@ -39,18 +40,28 @@ class AlertsViewModel(
 
     private var pollingJob: Job? = null
 
-    /** Relit, chaque minute, les alertes et les coupures qui ont vieilli, ou que le réseau n'avait pas données. */
+    private val areAlertsMissing: Boolean
+        get() = errorMessage.value != null || news.value.isOutdated(Clock.System.now().epochSeconds)
+
+    /** Relit, chaque minute, les alertes et les coupures qui ont vieilli ; ce que le réseau n'a pas donné, au rythme de [RetryPace]. */
     fun startPolling() {
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
             while (isActive) {
-                coroutineScope {
-                    if (errorMessage.value != null || news.value.isOutdated(Clock.System.now().epochSeconds)) launch { readAlerts() }
-                    launch { readNetworkCuts() }
-                }
+                val pace = RetryPace()
+                while (!refreshOutdated()) delay(pace.nextMs())
                 delay(PhoneNetwork.pauseMs(pollIntervalMs))
             }
         }
+    }
+
+    /** Si tout est là. */
+    private suspend fun refreshOutdated(): Boolean {
+        coroutineScope {
+            if (areAlertsMissing) launch { readAlerts() }
+            launch { readNetworkCuts() }
+        }
+        return !areAlertsMissing && !NetworkCutsService.shared.isOutdated
     }
 
     fun stopPolling() {

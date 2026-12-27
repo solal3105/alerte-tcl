@@ -126,15 +126,18 @@ final class AlertViewModel: ObservableObject {
     }
     
     /// Relit les alertes et les coupures qui ont vieilli, ou que le réseau n'avait pas données : au retour dans l'application, et chaque
-    /// minute tant que la carte est à l'écran.
-    func refreshOutdated() async {
-        guard !isRefreshing else { return }
+    /// minute tant que la carte est à l'écran. Dit si tout est là.
+    func refreshOutdated() async -> Bool {
+        guard !isRefreshing else { return false }
         isRefreshing = true
         defer { isRefreshing = false }
         async let cuts: () = refreshOutdatedCuts()
-        if error != nil || news.isOutdated(nowEpoch: Self.now) { await loadAlerts() }
+        if areAlertsMissing { await loadAlerts() }
         await cuts
+        return !areAlertsMissing && !NetworkCutsService.companion.shared.isOutdated
     }
+
+    private var areAlertsMissing: Bool { error != nil || news.isOutdated(nowEpoch: Self.now) }
 
     private func refreshOutdatedCuts() async {
         if NetworkCutsService.companion.shared.isOutdated { await loadNetworkCuts() }

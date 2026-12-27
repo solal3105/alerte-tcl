@@ -76,9 +76,11 @@ enum NetworkConfiguration {
         try? await Task.sleep(for: .milliseconds(PhoneNetwork.shared.pauseMs(ms: milliseconds)))
     }
 
-    /// Demande ce qui ne change guère, puis de nouveau tant que cela n'est pas venu : `ask` dit si la réponse est là.
+    /// Demande quelque chose, puis de nouveau tant que cela n'est pas venu, au rythme de `RetryPace` (module partagé) : `ask` dit si la réponse
+    /// est là.
     @MainActor static func untilAnswered(_ ask: @MainActor () async -> Bool) async {
-        while !Task.isCancelled, !(await ask()) { await pause(milliseconds: 60_000) }
+        let pace = RetryPace()
+        while !Task.isCancelled, !(await ask()) { try? await Task.sleep(for: .milliseconds(pace.nextMs())) }
     }
 
     // MARK: - Helper pour créer une URLRequest avec le bon timeout

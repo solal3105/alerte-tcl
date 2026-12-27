@@ -2,6 +2,7 @@ package com.alertetcl.shared
 
 import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.PhoneNetwork
+import com.alertetcl.shared.network.RetryPace
 import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.network.untilAnswered
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,6 +31,17 @@ class PhoneNetworkTest {
         assertEquals(3_000L, PhoneNetwork.pauseMs(60_000))
         safeRequest { "réponse" }
         assertEquals(60_000L, PhoneNetwork.pauseMs(60_000))
+    }
+
+    /** Un serveur en panne se redemande de moins en moins souvent, sans que les minutes passées sans réseau ne comptent. */
+    @Test
+    fun aFailingServerIsAskedLessAndLessOften() {
+        val pace = RetryPace()
+        assertEquals(5_000L, pace.nextMs())
+        PhoneNetwork.lost()
+        repeat(10) { assertEquals(3_000L, pace.nextMs()) }
+        PhoneNetwork.answered()
+        assertEquals(listOf(15_000L, 45_000L, 60_000L, 60_000L), List(4) { pace.nextMs() })
     }
 
     /** Dix minutes sous terre, puis la rue : la réponse est là trois secondes plus tard au plus. */
