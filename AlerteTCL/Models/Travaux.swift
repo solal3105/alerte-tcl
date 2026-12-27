@@ -437,22 +437,8 @@ extension Travaux {
         self.natureChantier = TravauxNatureChantier.detect(from: feature.properties.nature_chantier)
         
         // Parse dates (nouveau format ou ancien)
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        
-        let debutStr = feature.properties.date_debut ?? feature.properties.debutchantier
-        if let dateStr = debutStr {
-            self.debutChantier = dateFormatter.date(from: dateStr)
-        } else {
-            self.debutChantier = nil
-        }
-        
-        let finStr = feature.properties.date_fin ?? feature.properties.finchantier
-        if let dateStr = finStr {
-            self.finChantier = dateFormatter.date(from: dateStr)
-        } else {
-            self.finChantier = nil
-        }
+        self.debutChantier = (feature.properties.date_debut ?? feature.properties.debutchantier).flatMap(FeedDate.day)
+        self.finChantier = (feature.properties.date_fin ?? feature.properties.finchantier).flatMap(FeedDate.day)
         
         // Parse coordinates (normalisés par TravauxGeometry)
         var allLats: [Double] = []

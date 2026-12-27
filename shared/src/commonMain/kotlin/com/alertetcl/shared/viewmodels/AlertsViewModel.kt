@@ -39,7 +39,6 @@ class AlertsViewModel(
     /** Coupures du réseau lues dans les alertes (relais `/coupures`) ; la dernière lecture réussie reste. */
     private val _networkCuts = MutableStateFlow(NetworkCutsService.shared.current)
     val networkCuts: StateFlow<NetworkCutsFile?> = _networkCuts.asStateFlow()
-    private var cutsFetchedAtMs = 0L
 
     private var pollingJob: Job? = null
 
@@ -75,11 +74,9 @@ class AlertsViewModel(
         refreshNetworkCuts()
     }
 
-    /** Relit les coupures au rythme conseillé ; un échec garde la lecture précédente, que `NetworkCuts` retire après 6 heures. */
+    /** Relit les coupures quand il est temps ; un échec garde la lecture précédente, que `NetworkCuts` retire après 6 heures. */
     private fun refreshNetworkCuts() {
-        val nowMs = Clock.System.now().toEpochMilliseconds()
-        if (nowMs - cutsFetchedAtMs < NetworkCutsService.REFRESH_INTERVAL_MS) return
-        cutsFetchedAtMs = nowMs
+        if (!NetworkCutsService.shared.isOutdated) return
         scope.launch {
             try {
                 _networkCuts.value = NetworkCutsService.shared.fetch()

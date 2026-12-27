@@ -49,14 +49,6 @@ enum TimetableService {
         return calendar
     }()
 
-    private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Europe/Paris")
-        return f
-    }()
-
     /// Les prochains passages théoriques à ce quai pour la ligne et le sens, après `after`, sur trois journées de service.
     static func departures(for stop: WidgetStop, after: Date, limit: Int) async -> [WidgetDeparture] {
         guard let timetable = await timetable(for: stop) else { return [] }
@@ -131,8 +123,8 @@ enum TimetableService {
 
     /// Minutes de départ (depuis minuit de la journée de service) des courses qui partent de ces quais ce jour-là, triées.
     private static func departureMinutes(in timetable: LineTimetable, stopIndexes: [Int], serviceDay: Date) -> [Int] {
-        guard let validFrom = dayFormatter.date(from: timetable.validFrom),
-              let validTo = dayFormatter.date(from: timetable.validTo),
+        guard let validFrom = FeedDate.day(timetable.validFrom),
+              let validTo = FeedDate.day(timetable.validTo),
               let offset = calendar.dateComponents([.day], from: validFrom, to: serviceDay).day,
               offset >= 0, serviceDay <= validTo else { return [] }
         let active = Set(timetable.services.indices.filter { timetable.services[$0].contains(offset) })

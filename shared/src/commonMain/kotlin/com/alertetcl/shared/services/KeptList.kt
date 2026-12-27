@@ -47,7 +47,7 @@ internal class KeptList<T>(
     private var copy: Copy? = null
     private var renewal: Job? = null
 
-    /** La liste, ou l'erreur du réseau s'il n'y en a vraiment aucune à donner. */
+    /** La liste. Le tout premier lancement l'attend tant que le réseau ne répond pas. */
     suspend fun get(): List<T> = withContext(dispatcher) {
         mutex.withLock {
             val kept = copy ?: onDisk()
@@ -62,14 +62,15 @@ internal class KeptList<T>(
         }
     }
 
-    /** Le tout premier chargement : s'il échoue, il manquera quelque chose à la carte. On essaie donc plusieurs fois. */
+    /** Le tout premier chargement : sans lui, il manque quelque chose à la carte. On le retente donc jusqu'à ce que le réseau réponde. */
     private suspend fun first(): Copy {
         embedded()?.let { return renewed() ?: Copy(it, fetchedAt = 0) }
-        for (seconds in RETRIES) {
+        var wait = 5L
+        while (true) {
             renewed()?.let { return it }
-            delay(seconds * 1000)
+            delay(wait * 1000)
+            wait = minOf(wait * 3, SLOWEST_RETRY_SECONDS)
         }
-        return download()
     }
 
     private fun renewLater() {
@@ -117,8 +118,8 @@ internal class KeptList<T>(
         /** Une liste pèse jusqu'à 22 Mo chez Grand Lyon : la lire pendant que l'application se lance la ralentirait. */
         const val AFTER_LAUNCH_SECONDS = 30L
 
-        /** Attente, en secondes, avant chaque nouvel essai du premier chargement. */
-        val RETRIES = listOf(5L, 15L, 30L)
+        /** Le premier chargement se retente vite, puis de moins en moins, jusqu'à ce rythme. */
+        const val SLOWEST_RETRY_SECONDS = 60L
 
         /** Ce qui sépare les lignes et les colonnes du fichier. */
         val BREAK = Regex("[\\t\\n]")

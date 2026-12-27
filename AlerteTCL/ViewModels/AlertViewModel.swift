@@ -15,6 +15,8 @@ final class AlertViewModel: ObservableObject {
     private(set) var sharedAlerts: [Shared.TCLAlert] = []
     private var isLoading = false
     private var lastUpdate: Date?
+    /// Au-delà, en secondes, les alertes se relisent.
+    private static let refreshInterval: TimeInterval = 5 * 60
 
     // Les feuilles de lignes se redessinent à chaque nouvelle position des véhicules ou de la personne :
     // ce qu'elles montrent n'est recalculé que si les données ont changé, ou à la minute.
@@ -114,9 +116,10 @@ final class AlertViewModel: ObservableObject {
 
         switch result {
         case .success(let fetchedAlerts):
-            alerts = fetchedAlerts
+            // Rien de nouveau, le plus souvent : les écrans n'ont pas à se redessiner
+            if fetchedAlerts != alerts { alerts = fetchedAlerts }
+            if error != nil { error = nil }
             lastUpdate = Date()
-            error = nil
 
             extractLinesFromAlerts(fetchedAlerts)
 
@@ -130,6 +133,12 @@ final class AlertViewModel: ObservableObject {
         }
     }
     
+    /// Relit les alertes et les coupures qui ont vieilli, ou que le réseau n'avait pas données : la carte l'appelle chaque minute.
+    func refreshOutdated() async {
+        if NetworkCutsService.companion.shared.isOutdated { await loadNetworkCuts() }
+        if error != nil || lastUpdate.map({ Date().timeIntervalSince($0) >= Self.refreshInterval }) == true { await loadAlerts() }
+    }
+
     /// Relit les coupures (au plus une requête par minute, cache du module partagé). Un échec garde
     /// la lecture précédente : sa fraîcheur est jugée par `NetworkCuts`, qui la retire après 6 heures.
     func loadNetworkCuts() async {
@@ -172,6 +181,7 @@ final class AlertViewModel: ObservableObject {
             }
         }
         
+        guard newLines.count > allLines.count else { return }
         newLines.sort { $0.mode.sortOrder < $1.mode.sortOrder }
         allLines = newLines  // Assignation unique → objectWillChange déclenché une seule fois
     }

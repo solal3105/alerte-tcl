@@ -30,6 +30,9 @@ class NetworkCutsService {
     /** Dernier fichier reçu, sans requête (null avant le premier chargement). */
     val current: NetworkCutsFile? get() = cached
 
+    /** Vrai quand il est temps de les relire : une lecture sert cinq minutes, un échec se retente à la demande suivante. */
+    val isOutdated: Boolean get() = Clock.System.now().epochSeconds - fetchedAtEpoch >= REFRESH_SECONDS
+
     @Throws(Exception::class)
     suspend fun fetch(): NetworkCutsFile? {
         mutex.withLock {
@@ -52,8 +55,7 @@ class NetworkCutsService {
         const val SUPPORTED_FORMAT = 1
         /** Les applications redemandent au plus toutes les minutes ; le fichier change au plus toutes les 5 minutes. */
         private const val CACHE_SECONDS = 60L
-        /** Rythme conseillé aux vues pour relire les coupures pendant que la carte est ouverte. */
-        const val REFRESH_INTERVAL_MS = 5 * 60_000L
+        private const val REFRESH_SECONDS = 5 * 60L
         val shared = NetworkCutsService()
     }
 }

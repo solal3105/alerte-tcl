@@ -28,8 +28,6 @@ struct LiveMapView: View {
     /// Vrai pendant que l'onglet Transport est affiché : caché, il n'anime plus les véhicules et n'en
     /// redemande plus les positions.
     @State private var isShown = false
-    /// Dernière lecture des coupures : un retour sur l'onglet ne la refait pas avant l'heure.
-    @State private var cutsFetchedAt = Date.distantPast
     @State private var move = MapMove.city(span: 0.15)
     @State private var isSatellite = false
     /// Instant de lecture des coupures du réseau (secondes), avancé chaque minute : un pointillé du soir
@@ -108,14 +106,10 @@ struct LiveMapView: View {
                 .presentationDetents([.medium, .large])
         }
         .task {
-            // Coupures du réseau : relues toutes les 5 minutes tant que la carte est à l'écran, et
-            // l'heure de lecture avance chaque minute.
+            // Chaque minute tant que la carte est à l'écran
             while !Task.isCancelled {
-                if Date().timeIntervalSince(cutsFetchedAt) * 1000 >= Double(NetworkCutsService.companion.REFRESH_INTERVAL_MS) {
-                    await alertViewModel.loadNetworkCuts()
-                    cutsFetchedAt = Date()
-                }
                 cutsNow = Int64(Date().timeIntervalSince1970)
+                await alertViewModel.refreshOutdated()
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }

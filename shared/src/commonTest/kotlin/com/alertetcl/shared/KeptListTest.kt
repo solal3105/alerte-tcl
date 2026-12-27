@@ -2,15 +2,17 @@ package com.alertetcl.shared
 
 import com.alertetcl.shared.services.KeptList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFails
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Ce que le téléphone garde du réseau d'un lancement à l'autre : la carte est complète tout de suite, et Grand Lyon peu sollicité. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -76,11 +78,17 @@ class KeptListTest {
     }
 
     @Test
-    fun theFirstLoadIsTriedAgain() = runTest {
+    fun theFirstLoadIsTriedAgainUntilTheNetworkAnswers() = runTest {
         network = null
-        assertFails { launchApp().get() }
-        assertEquals(4, requests)
-        assertEquals(50_000, currentTime)
+        val stops = async { launchApp().get() }
+        advanceTimeBy(20_001)
+        assertEquals(3, requests)
+        advanceTimeBy(600_000)
+        assertEquals(13, requests)
+        assertTrue(stops.isActive)
+        network = listOf("Bellecour")
+        assertEquals(network, stops.await())
+        assertEquals(14, requests)
     }
 
     @Test

@@ -98,9 +98,9 @@ demande, un réseau lent n'en viendrait pas à bout. `wholeLayer` n'abandonne qu
 
 Les tracés des lignes (22 Mo chez Grand Lyon) et les arrêts ne changent presque jamais : `KeptList` (module partagé, testé)
 les garde sur le téléphone, et la carte s'ouvre avec eux sans rien demander. Au bout de deux jours, une copie neuve se
-prépare en arrière-plan pour l'ouverture suivante. Le premier chargement manqué est retenté. Une ligne est un `NetworkLine`,
-avec tous ses tracés ; un tracé est un `LinePath` : ses points sont rangés en nombres entiers, sans ceux qui ne changent rien
-à moins d'un mètre. Ne pas les ranger autrement : un objet par point prenait des dizaines de Mo.
+prépare en arrière-plan pour l'ouverture suivante. Le tout premier chargement se retente jusqu'à ce que le réseau réponde. Une
+ligne est un `NetworkLine`, avec tous ses tracés ; un tracé est un `LinePath` : ses points sont rangés en nombres entiers, sans
+ceux qui ne changent rien à moins d'un mètre. Ne pas les ranger autrement : un objet par point prenait des dizaines de Mo.
 
 ### Codes SIRI opérationnels (mapping dynamique)
 
@@ -223,7 +223,8 @@ stations s'affichent (`warmUp`).
 Sur iOS, la `TabView` garde les quatre onglets vivants : un onglet caché ne doit rien faire. La carte
 Transport arrête son animation des véhicules (`AnimationClock`, 10 images par seconde) et le direct
 quand un autre onglet est affiché (`LiveMapRepresentable(isShown:)`, `LiveMapView.onDisappear`) ; les
-coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les cartes de parkings et de
+alertes et les coupures ne sont pas relues à chaque retour, mais au bout de cinq minutes, ou dès la minute suivante si le réseau ne les
+avait pas données (`AlertViewModel.refreshOutdated`, `NetworkCutsService.isOutdated`). Les cartes de parkings et de
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
@@ -452,7 +453,7 @@ mes lignes », « Places de parking », « Station Vélo'v », « Travaux autour
 (`WidgetKind`, `WidgetLink` pour les liens `alertetcl://`), le stockage partagé (`WidgetStore`, JSON dans
 l'app group), le thème (`WidgetTheme`, jetons `AppColors` publiés par l'app ; `WidgetLinePalette` relit
 la palette officielle), les entrées et les vues de chaque widget, la capture de carte des chantiers
-(`WorksMapSnapshot`) et les exemples (`WidgetSamples`). L'extension `AlerteTCLWidget/` ne lie pas le
+(`WorksMapSnapshot`), la lecture des dates du réseau (`FeedDate`) et les exemples (`WidgetSamples`). L'extension `AlerteTCLWidget/` ne lie pas le
 module Kotlin : ses services (`Services/`) lisent le relais et le GeoServer, ses réglages et
 chronologies sont dans `Widgets/`. Règles d'affichage (21 septembre 2026) : chaque widget est un panneau, pas une fiche. Aucun titre, son
 contenu dit ce qu'il montre ; un seul chiffre domine, en très gros ; la couleur vient des badges de
