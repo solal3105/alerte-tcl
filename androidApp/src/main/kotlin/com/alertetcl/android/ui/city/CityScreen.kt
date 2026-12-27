@@ -48,14 +48,13 @@ import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.film.FilmView
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.recenterOnUser
+import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberManagedMapView
+import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.android.ui.parking.ParkingScreen
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.travaux.TravauxScreen
 import com.alertetcl.shared.models.CityTile
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.geometry.LatLng
 
 /**
  * Onglet « Autour de moi » : un accueil à tuiles de verre posées sur une carte immobile (stationnement et
@@ -121,17 +120,15 @@ private fun CityChooser(onChoose: (CityTile) -> Unit) {
 private fun MapBackdrop() {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
+    val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
     AndroidView(
         factory = {
             mapView.also { mv ->
                 mv.getMapAsync { map ->
                     map.uiSettings.setAllGesturesEnabled(false)
-                    map.uiSettings.isLogoEnabled = false
-                    map.uiSettings.isAttributionEnabled = false
-                    map.uiSettings.isCompassEnabled = false
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(45.7578, 4.8320)).zoom(14.0).build()
-                    map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { recenterOnUser(context, map) }
+                    openMap(context, map, camera, cityZoom = 14.0)
+                    map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark))
                 }
             }
         },

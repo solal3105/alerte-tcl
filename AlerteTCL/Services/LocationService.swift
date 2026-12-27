@@ -9,8 +9,13 @@ final class LocationService: NSObject, ObservableObject {
     private let locationManager = CLLocationManager()
     
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
-    @Published var currentLocation: CLLocation?
+    /// Là où l'on est ; au début, là où le téléphone nous savait en dernier, parfois il y a longtemps.
+    @Published private(set) var currentLocation: CLLocation?
     @Published var isLocationAvailable = false
+    /// Le téléphone nous a situés depuis que l'application est à l'écran : `currentLocation` n'est plus un souvenir.
+    private var isLocated = false
+    /// Ce qu'attend un bouton « Ma position » touché avant.
+    private var wanted: ((CLLocationCoordinate2D) -> Void)?
     
     private override init() {
         super.init()
@@ -27,9 +32,10 @@ final class LocationService: NSObject, ObservableObject {
         locationManager.requestWhenInUseAuthorization()
     }
     
-    /// Le bouton « Ma position » d'une carte : `show` reçoit notre position si on la connaît ; sinon on la demande.
-    func locate(_ show: (CLLocationCoordinate2D) -> Void) {
-        if let currentLocation { return show(currentLocation.coordinate) }
+    /// Le bouton « Ma position » d'une carte : `show` reçoit notre position, dès que le téléphone nous a situés ; on la demande au besoin.
+    func locate(_ show: @escaping (CLLocationCoordinate2D) -> Void) {
+        if isLocated, let currentLocation { return show(currentLocation.coordinate) }
+        wanted = show
         requestPermission()
         startUpdatingLocation()
     }
@@ -38,11 +44,13 @@ final class LocationService: NSObject, ObservableObject {
         guard authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways else {
             return
         }
+        if currentLocation == nil { currentLocation = locationManager.location }
         locationManager.startUpdatingLocation()
     }
     
     func stopUpdatingLocation() {
         locationManager.stopUpdatingLocation()
+        isLocated = false
     }
     
     private func checkLocationAvailability() {
@@ -62,7 +70,10 @@ extension LocationService: @preconcurrency CLLocationManagerDelegate {
     
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
+        isLocated = true
         currentLocation = location
+        wanted?(location.coordinate)
+        wanted = nil
     }
     
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

@@ -15,14 +15,14 @@ import MapKit
 //   1. Diff minimal des annotations à chaque `updateUIView` (pas de retrait global).
 //   2. Animation : à chaque top de l'`AnimationClock` (≈ 10 Hz), ne touche que les véhicules qui
 //      avancent (`VehicleAnnotation.coordinate` + `transform` de la flèche).
-//   3. Bridge bidirectionnel de la région caméra (avec garde anti-boucle).
+//   3. Va là où l'écran le demande (`MapMove`), et lui dit ce qu'elle montre quand elle s'arrête.
 //   4. Tracés des lignes (`MapShapeLayer`), un par ligne.
 
 struct LiveMapRepresentable: UIViewRepresentable {
     @ObservedObject var viewModel: LiveVehiclesViewModel
     @ObservedObject var stopsViewModel: TransitStopViewModel
 
-    @Binding var region: MKCoordinateRegion
+    let move: MapMove
     /// Toucher un véhicule : la carte se filtre sur sa ligne (la fiche s'ouvre depuis le bandeau).
     let onVehicleTap: (Vehicle) -> Void
     @Binding var selectedMergedStop: MergedStop?
@@ -37,8 +37,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
     /// Faux quand un autre onglet est affiché ou l'application en arrière-plan : la carte reste en mémoire mais n'anime
     /// plus ses véhicules, qui ne bougeaient que pour une carte cachée en prenant le fil principal dix fois par seconde.
     let isShown: Bool
-    /// Vrai tant que l'accueil cache la carte : elle se cadre d'un coup, pour être en place quand il la découvre.
-    let isCovered: Bool
 
     // MARK: - Lifecycle
 
@@ -65,8 +63,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
         mapView.addGestureRecognizer(cutTap)
 
         context.coordinator.mapView = mapView
-        context.coordinator.setInitialRegion(region)
-
         return mapView
     }
 
@@ -81,23 +77,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             coord.lastAppliedSatellite = isSatellite
         }
 
-        // Région caméra (sens SwiftUI → MapKit).
-        //
-        // On ne pousse vers MapKit QUE si la valeur du binding a vraiment changé
-        // depuis la dernière fois qu'on l'a poussée nous-mêmes (ex: bouton localisation).
-        // Sinon `updateUIView` déclenché par un changement ViewModel écrase le pan
-        // en cours de l'utilisateur → rebond visuel.
-        if let last = coord.lastSetRegion {
-            if !region.isApproximatelyEqual(to: last) {
-                coord.lastSetRegion = region
-                coord.isProgrammaticUpdate = true
-                mapView.setRegion(region, animated: !isCovered)
-            }
-        } else {
-            // Première updateUIView après makeUIView : setInitialRegion a déjà été
-            // appelé, on enregistre juste la valeur courante.
-            coord.lastSetRegion = region
-        }
+        coord.mover.follow(move, on: mapView)
 
         // Nouvelle palette de couleurs : images et tracés sont reconstruits avec les nouvelles couleurs.
         if coord.lastPaletteVersion != viewModel.paletteVersion {
@@ -152,17 +132,9 @@ struct LiveMapRepresentable: UIViewRepresentable {
         private var followedId: String?
         private var miniatureStage: MiniatureStage?
 
-        // Bridge région
-        /// Dernière région que SwiftUI nous a demandé de pousser vers MapKit
-        /// (via setInitialRegion ou un changement explicite du binding, ex. bouton localisation).
-        /// Sert à distinguer "le binding a vraiment changé depuis SwiftUI" de
-        /// "updateUIView s'est re-déclenché sur un changement ViewModel alors que
-        /// la carte était au milieu d'un pan utilisateur" — cas qui causait un rebond.
-        var lastSetRegion: MKCoordinateRegion? = nil
-        var isProgrammaticUpdate = false
+        let mover = MapMover()
         var lastAppliedSatellite: Bool = false
         var lastPaletteVersion = 0
-        private var regionDebounce: DispatchWorkItem?
 
         init(owner: LiveMapRepresentable) { self.owner = owner }
 
@@ -181,10 +153,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             }
         }
 
-        func tearDown() {
-            setAnimating(false)
-            regionDebounce?.cancel()
-        }
+        func tearDown() { setAnimating(false) }
 
         private var lastExpirySweep: CFTimeInterval = 0
 
@@ -498,14 +467,6 @@ struct LiveMapRepresentable: UIViewRepresentable {
             }
         }
 
-        // MARK: Région initiale
-
-        func setInitialRegion(_ region: MKCoordinateRegion) {
-            lastSetRegion = region
-            isProgrammaticUpdate = true
-            mapView?.setRegion(region, animated: false)
-        }
-
         // MARK: MKMapViewDelegate
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
@@ -549,45 +510,15 @@ struct LiveMapRepresentable: UIViewRepresentable {
             mapView.deselectAnnotation(annotation, animated: false)
         }
 
-        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
-            // Marqué comme programmatique si on vient de pousser setRegion.
-            // Pas besoin de tracker isUserInteracting — on utilise lastSetRegion.
-        }
+        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) { mover.mapWillMove(mapView) }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            isProgrammaticUpdate = false
-
-            // Remonte la région au ViewModel (viewport filter).
+            // Ne montrer que ce qui est à l'écran, et un peu autour
             let zoom = mapView.zoomLevel
             owner.viewModel.showsStreets = zoom >= MapStyle.shared.ZOOM_STREETS
             owner.viewModel.updateVisibleRegion(mapView.region)
             owner.stopsViewModel.updateVisibleStops(zoom: zoom, region: mapView.region)
             refreshStopBadges(for: zoom)
-
-            // Remonte vers le binding SwiftUI uniquement si le mouvement vient
-            // de l'utilisateur (pas de notre setRegion programmatique).
-            // On met à jour `lastSetRegion` EN PREMIER pour que le prochain
-            // updateUIView (déclenché par `owner.region =`) ne refasse pas setRegion.
-            regionDebounce?.cancel()
-            let item = DispatchWorkItem { [weak self, weak mapView] in
-                guard let self, let mapView else { return }
-                let current = mapView.region
-                self.lastSetRegion = current   // garde AVANT la mise à jour du binding
-                self.owner.region  = current
-            }
-            regionDebounce = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: item)
         }
-    }
-}
-
-// MARK: - MKCoordinateRegion comparaison tolérante
-
-private extension MKCoordinateRegion {
-    func isApproximatelyEqual(to other: MKCoordinateRegion, tolerance: Double = 1e-6) -> Bool {
-        abs(center.latitude  - other.center.latitude)   < tolerance &&
-        abs(center.longitude - other.center.longitude)  < tolerance &&
-        abs(span.latitudeDelta  - other.span.latitudeDelta)  < tolerance &&
-        abs(span.longitudeDelta - other.span.longitudeDelta) < tolerance
     }
 }

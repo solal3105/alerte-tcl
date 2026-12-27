@@ -90,15 +90,15 @@ import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
+import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
+import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.android.ui.openUrl
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
 import com.google.gson.JsonObject
 import kotlinx.coroutines.delay
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -170,6 +170,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
 
     val locateUser = rememberLocateUser(mapLibreMap)
 
+    val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -178,13 +179,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
                 mapView.also { mv ->
                     mv.getMapAsync { map ->
                         mapLibreMap = map
-                        map.uiSettings.isLogoEnabled        = false
-                        map.uiSettings.isAttributionEnabled = false
-                        map.uiSettings.isCompassEnabled     = false
-                        map.cameraPosition = CameraPosition.Builder()
-                            .target(LatLng(45.764043, 4.835659))
-                            .zoom(13.0)
-                            .build()
+                        openMap(context, map, camera, cityZoom = 13.0)
                         map.addOnCameraIdleListener {
                             val cam = map.cameraPosition
                             val zoom = cam.zoom

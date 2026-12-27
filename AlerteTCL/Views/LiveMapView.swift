@@ -30,12 +30,7 @@ struct LiveMapView: View {
     @State private var isShown = false
     /// Dernière lecture des coupures : un retour sur l'onglet ne la refait pas avant l'heure.
     @State private var cutsFetchedAt = Date.distantPast
-    @State private var hasSetInitialLocation = false
-    
-    @State private var mapRegion: MKCoordinateRegion = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659),
-        span: MKCoordinateSpan(latitudeDelta: 0.15, longitudeDelta: 0.15)
-    )
+    @State private var move = MapMove.city(span: 0.15)
     @State private var isSatellite = false
     /// Instant de lecture des coupures du réseau (secondes), avancé chaque minute : un pointillé du soir
     /// devient coupé à l'heure dite sans attendre une nouvelle lecture.
@@ -55,20 +50,12 @@ struct LiveMapView: View {
         return [.medium, .large]
     }
 
-    private var isSimulator: Bool {
-        #if targetEnvironment(simulator)
-        return true
-        #else
-        return false
-        #endif
-    }
-    
     var body: some View {
         ZStack {
             LiveMapRepresentable(
                 viewModel: viewModel,
                 stopsViewModel: stopsViewModel,
-                region: $mapRegion,
+                move: move,
                 onVehicleTap: { vehicle in withAnimation { focusOnVehicle(vehicle) } },
                 selectedMergedStop: $selectedMergedStop,
                 isSatellite: $isSatellite,
@@ -79,8 +66,7 @@ struct LiveMapView: View {
                     cutPath = []
                     cutLine = CutLineSelection(line: line)
                 },
-                isShown: isShown && scenePhase != .background,
-                isCovered: isCovered
+                isShown: isShown && scenePhase != .background
             )
             .ignoresSafeArea()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -149,15 +135,9 @@ struct LiveMapView: View {
         .onAppear {
             isShown = true
             #if DEBUG
-            // Mode démo : cadrer la scène simulée et ouvrir la fiche du cas demandé.
+            // Mode démo : cadrer la scène simulée, assez près pour les étiquettes, et ouvrir la fiche du cas demandé.
             if DemoShowcase.isActive {
-                // En portrait MapKit élargit le latitudeDelta pour respecter le ratio :
-                // viser 0.0035 de large pour rester sous le seuil des étiquettes (0.005).
-                mapRegion = MKCoordinateRegion(
-                    center: DemoShowcase.center,
-                    span: MKCoordinateSpan(latitudeDelta: 0.0035, longitudeDelta: 0.0016)
-                )
-                hasSetInitialLocation = true
+                move = .to(DemoShowcase.center, span: 0.0023, isAnimated: false)
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                     if let vehicle = DemoShowcase.touchedVehicle() {
@@ -206,14 +186,8 @@ struct LiveMapView: View {
                 break
             }
         }
-        .withInitialLocation(hasSetInitialLocation: $hasSetInitialLocation) { place, _ in
-            if !isSimulator { show(place) }
-        }
-    }
-
-    /// Cadre la carte sur ce lieu et les rues autour.
-    private func show(_ place: CLLocationCoordinate2D) {
-        mapRegion = MKCoordinateRegion(center: place, span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))
+        // Sous l'accueil, elle se cadre d'un coup : elle doit être en place quand il la découvre
+        .opensOnUser(move: $move, glides: !isCovered)
     }
     
     /// Ouvre la fiche de l'arrêt demandé par un lien (ou par `-ouvrir-arret` en débogage) dès que les arrêts sont là.
@@ -224,13 +198,14 @@ struct LiveMapView: View {
         #endif
         guard let id = wanted, let stop = stops.first(where: { $0.stops.contains { Int($0.id) == id } }) else { return }
         stopLink = nil
-        mapRegion = region(around: stop)
+        show(stop)
         selectedMergedStop = stop
     }
 
-    /// Cadre d'un arrêt ouvert par un lien ou par la recherche : assez près pour distinguer ses quais.
-    private func region(around stop: MergedStop) -> MKCoordinateRegion {
-        MKCoordinateRegion(center: stop.coordinate, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))
+    /// Met la carte sur un arrêt ouvert par un lien ou par la recherche, assez près pour distinguer ses quais. D'un coup : une feuille la
+    /// cache ou s'ouvre dessus, et glisser depuis l'autre bout de la ville la retarderait.
+    private func show(_ stop: MergedStop) {
+        move = .to(stop.coordinate, span: 0.006, isAnimated: false)
     }
 
     // MARK: - Filtre « bus de cet arrêt »
@@ -245,23 +220,19 @@ struct LiveMapView: View {
     private func focusOnStop(_ focus: StopLineFocus) {
         selectedMergedStop = nil
         viewModel.focusOnStop(focus)
-        if let region = viewModel.stopFocusRegion() {
-            withAnimation(.easeInOut(duration: 0.8)) { mapRegion = region }
-        }
+        frame(viewModel.stopFocusPlaces, least: 0.012)
+    }
+
+    /// Glisse jusqu'à voir tous ces lieux, sans s'approcher à moins de `least` degrés.
+    private func frame(_ places: [CLLocationCoordinate2D], least: Double) {
+        if let goal = MapMove.enclosing(places, least: least) { move = goal }
     }
 
     /// « Où est mon bus » : referme la fiche de l'arrêt, isole le véhicule et cadre la carte sur lui et l'arrêt.
     private func focusOnApproach(vehicle: Vehicle, stop: MergedStop) {
         selectedMergedStop = nil
         focusOnVehicle(vehicle)
-        let points = [vehicle.coordinate, stop.coordinate]
-        let minLat = points.map(\.latitude).min() ?? 0, maxLat = points.map(\.latitude).max() ?? 0
-        let minLon = points.map(\.longitude).min() ?? 0, maxLon = points.map(\.longitude).max() ?? 0
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-            span: MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * 1.6, 0.008), longitudeDelta: max((maxLon - minLon) * 1.6, 0.008))
-        )
-        withAnimation(.easeInOut(duration: 0.8)) { mapRegion = region }
+        frame([vehicle.coordinate, stop.coordinate], least: 0.008)
     }
 
     // MARK: - Lignes et horaires
@@ -283,10 +254,8 @@ struct LiveMapView: View {
     private func openStopFromSearch(_ found: LinesHub.SearchStop) {
         let stop = MergedStop(found.place)
         foundStop = stop
+        show(stop)
         showLines = false
-        withAnimation(.easeInOut(duration: 0.8)) {
-            mapRegion = region(around: stop)
-        }
     }
 
     /// La fiche attend que la feuille et son clavier aient vraiment disparu : ouverte pendant qu'ils se ferment, iOS arrêtait
@@ -306,14 +275,7 @@ struct LiveMapView: View {
         cutLine = nil
         selectedMergedStop = nil
         withAnimation { cutPreview = cut }
-        let points = cut.traces.flatMap(\.points)
-        guard let minLat = points.map(\.latitude).min(), let maxLat = points.map(\.latitude).max(),
-              let minLon = points.map(\.longitude).min(), let maxLon = points.map(\.longitude).max() else { return }
-        let region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-            span: MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * 1.5, 0.01), longitudeDelta: max((maxLon - minLon) * 1.5, 0.01))
-        )
-        withAnimation(.easeInOut(duration: 0.8)) { mapRegion = region }
+        frame(cut.traces.flatMap(\.points).map(\.clCoordinate), least: 0.01)
     }
 
     // MARK: - Background Data Loading
@@ -403,7 +365,7 @@ struct LiveMapView: View {
             } else if selectedMergedStop == nil, let focus = viewModel.stopFocus {
                 StopFocusBanner(
                     focus: focus,
-                    vehicleCount: viewModel.stopFocusVehicleCount,
+                    vehicleCount: viewModel.stopFocusVehicles.count,
                     onClear: { withAnimation { viewModel.clearStopFocus() } }
                 )
                 .padding(.top, 8)
@@ -428,7 +390,7 @@ struct LiveMapView: View {
                     }
                     
                     MapGlassButton(name: "Ma position", systemImage: "location.fill") {
-                        LocationService.shared.locate { show($0) }
+                        LocationService.shared.locate { move = .to($0) }
                     }
                 }
                 .padding(.trailing, 24)

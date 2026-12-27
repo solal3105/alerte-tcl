@@ -8,6 +8,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.Process
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,12 +19,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.geo.LatLng as GeoLatLng
+import com.alertetcl.shared.geo.MapOpening
 import com.alertetcl.shared.geo.turn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -175,56 +182,91 @@ private class SteadyCompass(private val compass: CompassEngine) : CompassEngine 
     }
 }
 
+/** Où était une carte quand on a quitté son onglet : Android la refait à chaque retour. */
+@Composable
+internal fun rememberMapCamera(): MutableState<CameraPosition?> = rememberSaveable(saver = cameraSaver) { mutableStateOf(null) }
+
 /**
- * Recentre la caméra sur l'utilisateur : dernière position connue si elle est récente, sinon une
- * position demandée à l'instant (la dernière connue est souvent absente sur un vrai téléphone).
- * Avec [unlessMoved], la carte reste où elle est si elle a bougé pendant l'attente (geste, arrêt
- * ouvert) : c'est le cas de l'ouverture de l'écran, pas du bouton « Ma position ».
+ * Android rend ce qu'un écran avait gardé même après avoir fermé l'application, des heures plus tard : sa carte s'ouvre alors là où l'on
+ * est, pas là où on l'avait laissée.
  */
-internal fun recenterOnUser(context: Context, map: MapLibreMap?, unlessMoved: Boolean = false) {
-    val m = map ?: return
-    val asked = m.cameraPosition
-    currentUserLocation(context) { loc ->
-        if (unlessMoved && m.cameraPosition != asked) return@currentUserLocation
-        m.animateCamera(
-            CameraUpdateFactory.newCameraPosition(
-                CameraPosition.Builder()
-                    .target(LatLng(loc.latitude, loc.longitude))
-                    .zoom(15.0)
-                    .build()
-            )
-        )
+private val cameraSaver = listSaver<MutableState<CameraPosition?>, Any?>(
+    save = { listOf(Process.getStartElapsedRealtime(), it.value) },
+    restore = { (launch, camera) -> if (launch == Process.getStartElapsedRealtime()) mutableStateOf(camera as? CameraPosition) else null }
+)
+
+/**
+ * Prépare une carte avant son premier dessin : sans logo, crédit (il est dans l'onglet Info) ni boussole, et posée où on l'avait laissée
+ * ([camera]), sinon là où l'on est, sinon sur la ville.
+ */
+internal fun openMap(context: Context, map: MapLibreMap, camera: MutableState<CameraPosition?>, cityZoom: Double) {
+    map.uiSettings.run {
+        isLogoEnabled = false
+        isAttributionEnabled = false
+        isCompassEnabled = false
+    }
+    val left = camera.value
+    if (left != null) map.cameraPosition = left
+    else {
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(MapOpening.CITY.latitude, MapOpening.CITY.longitude), cityZoom))
+        openOnUser(context, map)
+    }
+    map.addOnCameraIdleListener { camera.value = map.cameraPosition }
+}
+
+/**
+ * Ouvre une carte là où l'on est ([MapOpening]) : d'un coup, à la dernière position connue du téléphone, puis en glissant si l'on est
+ * ailleurs. Une carte qui a bougé entre-temps (geste, arrêt ouvert) reste où elle est. Sans effet si la position n'est pas autorisée.
+ */
+internal fun openOnUser(context: Context, map: MapLibreMap) {
+    val opening = MapOpening()
+    fun goesTo(location: Location) = opening.goesTo(GeoLatLng(location.latitude, location.longitude), location.ageSeconds)
+    lastUserLocation(context)?.takeIf(::goesTo)?.let { map.moveCamera(cameraOn(it)) }
+    if (opening.isSettled) return
+    val opened = map.cameraPosition
+    freshUserLocation(context) { fresh ->
+        if (fresh != null && map.cameraPosition == opened && goesTo(fresh)) map.animateCamera(cameraOn(fresh))
     }
 }
 
-/** Au-delà, la dernière position connue est trop vieille pour recentrer sans en demander une. */
-private const val RECENT_LOCATION_NANOS = 120_000_000_000L
+/** Amène la carte sur l'utilisateur : à la dernière position connue si elle est récente, sinon à celle du moment, si le téléphone la donne. */
+private fun centerOnUser(context: Context, map: MapLibreMap) {
+    val last = lastUserLocation(context)
+    if (last != null && last.ageSeconds < MapOpening.RECENT_SECONDS) map.animateCamera(cameraOn(last))
+    else freshUserLocation(context) { fresh -> (fresh ?: last)?.let { map.animateCamera(cameraOn(it)) } }
+}
 
+private fun cameraOn(location: Location) = CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15.0)
+
+private val Location.ageSeconds get() = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1e9
+
+private fun locationManager(context: Context): LocationManager? =
+    if (hasLocationPermission(context)) context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager else null
+
+/** La dernière position que connaît le téléphone, même ancienne : aucune, bien souvent. */
 @SuppressLint("MissingPermission")
-private fun currentUserLocation(context: Context, onLocation: (Location) -> Unit) {
-    if (!hasLocationPermission(context)) return
-    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
-    val providers = lm.getProviders(true)
-    val last = providers
-        .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+private fun lastUserLocation(context: Context): Location? {
+    val manager = locationManager(context) ?: return null
+    return manager.getProviders(true)
+        .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
         .maxByOrNull { it.elapsedRealtimeNanos }
-    if (last != null && SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos < RECENT_LOCATION_NANOS) {
-        onLocation(last)
-        return
-    }
+}
+
+/** La position du moment, ou rien si le téléphone ne la trouve pas en trente secondes. Sans réponse si elle n'est pas autorisée. */
+@SuppressLint("MissingPermission")
+private fun freshUserLocation(context: Context, onLocation: (Location?) -> Unit) {
+    val manager = locationManager(context) ?: return
+    val providers = manager.getProviders(true)
     val provider = listOfNotNull(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LocationManager.FUSED_PROVIDER else null,
         LocationManager.NETWORK_PROVIDER,
         LocationManager.GPS_PROVIDER
-    ).firstOrNull { it in providers }
-    if (provider == null) { last?.let(onLocation); return }
-    // La version compat abandonne au bout de 30 s sur toutes les versions d'Android ; sans réponse,
-    // la dernière position connue sert quand même.
+    ).firstOrNull { it in providers } ?: return onLocation(null)
     runCatching {
         LocationManagerCompat.getCurrentLocation(
-            lm, provider, null as CancellationSignal?, ContextCompat.getMainExecutor(context)
-        ) { fresh: Location? -> (fresh ?: last)?.let(onLocation) }
-    }.onFailure { last?.let(onLocation) }
+            manager, provider, null as CancellationSignal?, ContextCompat.getMainExecutor(context)
+        ) { onLocation(it) }
+    }.onFailure { onLocation(null) }
 }
 
 /**
@@ -239,11 +281,11 @@ internal fun rememberLocateUser(map: MapLibreMap?): () -> Unit {
         val m = currentMap
         if (m == null || !hasLocationPermission(context)) return@rememberLauncherForActivityResult
         m.style?.let { enableLocationComponent(context, m, it) }
-        recenterOnUser(context, m)
+        centerOnUser(context, m)
     }
     return remember(context, launcher) {
         {
-            if (hasLocationPermission(context)) recenterOnUser(context, currentMap)
+            if (hasLocationPermission(context)) currentMap?.let { centerOnUser(context, it) }
             else launcher.launch(LOCATION_PERMISSIONS)
         }
     }

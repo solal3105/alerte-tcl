@@ -239,6 +239,17 @@ data.grandlyon.com ; SYTRAL Mobilités pour les arrêts, tracés et horaires GTF
 mention d'indépendance), et un pied de page sur une ligne. Faits vérifiés sur le web. Une seule
 teinte, l'accent.
 
+## Ouverture d'une carte
+
+Une carte s'ouvre là où l'on est, d'un coup, sans montrer toute la ville avant : là où le téléphone nous savait en dernier, puis elle
+glisse jusqu'à nous si nous sommes ailleurs (`MapOpening`, module partagé, testé). Elle ne nous suit pas ensuite, et reste où elle est si
+on l'a déplacée entre-temps. Sans position autorisée, ou à plus de 80 km de Lyon, où elle serait vide, elle montre la ville. Quand on
+revient sur un onglet, sa carte est où on l'avait laissée ; une fois l'application fermée, même par le téléphone, elle s'ouvre de nouveau
+là où l'on est.
+
+Une carte cachée par une feuille va d'un coup où elle doit être, sans glisser : un arrêt choisi dans la recherche est déjà au milieu quand
+la feuille se ferme.
+
 ## Filtres de la carte Transport
 
 Une feuille en quatre parties, dans cet ordre : « Bus d'un arrêt » quand une ligne est isolée ;
@@ -255,8 +266,7 @@ pas sur la carte : sa fiche n'aurait rien à dire.
 Les Vélo'v ont leur onglet, le deuxième, entre Transport et Autour de moi (refonte du 1er décembre
 2026 ; iOS `VelovMapView`, Android `ui/velov/VelovScreen.kt`). La carte Transport ne montre toujours que
 le réseau TCL (décision du 19 septembre 2026). Les stations viennent du relais `/velov` (données
-ouvertes du Grand Lyon), relevées à l'ouverture, toutes les minutes et au retour dans l'application. La
-carte s'ouvre sur la position quand elle est connue.
+ouvertes du Grand Lyon), relevées à l'ouverture, toutes les minutes et au retour dans l'application.
 
 **La carte.** En haut, sur le dégradé de `MapTopBar`, la capsule de verre « Où allez-vous ? » (voir
 « Trajet Vélo'v ») et, dessous, les filtres en capsules (`VelovFilter` : Tous, Classiques, Électriques,

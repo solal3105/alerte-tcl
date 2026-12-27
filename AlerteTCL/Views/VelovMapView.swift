@@ -13,8 +13,7 @@ struct VelovMapView: View {
     @StateObject private var viewModel = ParkingViewModel(type: .velov)
     @StateObject private var trip = VelovTripViewModel()
     @Environment(\.scenePhase) private var scenePhase
-    @State private var move = MapMove.to(CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659), span: 0.03, isAnimated: false)
-    @State private var hasSetInitialLocation = false
+    @State private var move = MapMove.city(span: 0.03)
     @State private var transitLines: [NetworkLine] = []
     /// La station de la fiche compacte.
     @State private var selected: VelovStation?
@@ -61,7 +60,6 @@ struct VelovMapView: View {
             if let demo = DemoShowcase.current, demo.hasPrefix("velov") {
                 viewModel.selectVelovFilter(demo == "velov-electriques" ? .electric : .all)
                 move = .to(DemoShowcase.center, span: 0.006, isAnimated: false)
-                hasSetInitialLocation = true
                 if demo == "velov-station" {
                     Task {
                         try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -82,7 +80,7 @@ struct VelovMapView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active && viewModel.isViewActive { viewModel.onAppear() }
         }
-        .withInitialLocation(move: $move, hasSetInitialLocation: $hasSetInitialLocation)
+        .opensOnUser(move: $move)
         .onChange(of: link) { _, _ in
             consumeLink()
             resolvePendingVelov()
@@ -225,7 +223,7 @@ struct VelovMapView: View {
     private var bottom: some View {
         VStack(alignment: .trailing, spacing: 12) {
             MapGlassButton(name: "Ma position", systemImage: "location.fill") {
-                LocationService.shared.locate { move = .to($0, span: 0.01) }
+                LocationService.shared.locate { move = .to($0) }
             }
             .padding(.trailing, 4)
             Group {

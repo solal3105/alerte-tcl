@@ -227,12 +227,17 @@ coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les 
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
-navigation retire l'écran quitté. Quand l'application passe en arrière-plan, la carte Transport n'anime plus rien, sur les
-deux plateformes ; sur Android, tout ce qui se répète (relevés, passages, heure) passe par `WhileShown`, qui s'arrête aussi.
+navigation retire l'écran quitté, et sa carte se refait au retour, là où on l'avait laissée (`rememberMapCamera`). Quand l'application
+passe en arrière-plan, la carte Transport n'anime plus rien, sur les deux plateformes ; sur Android, tout ce qui se répète (relevés,
+passages, heure) passe par `WhileShown`, qui s'arrête aussi.
 
 Sur Android, une carte où rien ne bouge ne doit rien redessiner : elle s'est longtemps redessinée sans arrêt. Les véhicules ne lui
 sont renvoyés que s'ils ont avancé, ses noms ne se fondent que quand elle bouge (MapLibre les replace à chaque envoi), et le point
 bleu ne suit que les changements de cap qui se voient (`SteadyCompass`).
+
+Une carte s'ouvre là où l'on est sans passer par la ville (`MapOpening`, module partagé, testé ; `opensOnUser` sur iOS, `openMap` sur
+Android) : partir de la ville puis plonger sur nous lui faisait dessiner tout le chemin au moment où le téléphone a le plus à faire. Sur
+iOS, toutes les cartes, Transport comprise, ne se déplacent qu'en recevant un `MapMove`.
 
 Toute réponse du réseau se lit et se convertit dans `safeRequest` et `safeDecode` (module partagé, testé), hors du fil de l'interface. Les
 vues modèles partagées tournent sur ce fil, et Ktor y lisait la réponse par petits morceaux, un entre deux images : sur Android, les
@@ -242,9 +247,9 @@ Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais
 entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
 l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères
 (`MapPlace`) dont l'image, dessinée une fois, vient de `PlaceImages.swift`, et des tracés (`MapShape`), comparés par identifiant
-pour ne toucher que ce qui change. L'écran ne déplace la carte qu'en lui donnant un `MapMove`. Il n'observe pas la position et ne
-publie que ce qu'il montre : chaque changement le fait repasser sur tous ses repères. Les tracés de toutes les cartes, Transport
-comprise, passent par `MapShapeLayer` : il les prépare hors du fil de l'interface, puis les pose tous d'un coup.
+pour ne toucher que ce qui change. L'écran n'observe pas la position et ne publie que ce qu'il montre : chaque changement le fait
+repasser sur tous ses repères. Les tracés de toutes les cartes, Transport comprise, passent par `MapShapeLayer` : il les prépare hors du
+fil de l'interface, puis les pose tous d'un coup.
 
 Les arceaux (7 500, 5 Mo chez Grand Lyon) et les places de deux-roues se demandent par carrés de deux kilomètres (`MapTiles`, module
 partagé, testé), là où la carte s'est arrêtée et seulement s'ils manquent. Ne pas charger une zone par défaut à l'ouverture : la

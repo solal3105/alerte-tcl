@@ -135,9 +135,11 @@ import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.hasLocationPermission
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.recenterOnUser
+import com.alertetcl.android.ui.map.openMap
+import com.alertetcl.android.ui.map.openOnUser
 import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
+import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.MergedStop
@@ -171,7 +173,6 @@ import com.alertetcl.shared.services.TransitStopService
 import com.alertetcl.shared.vehicle3d.StageLight
 import com.alertetcl.shared.viewmodels.LiveVehiclesViewModel
 import com.google.gson.JsonObject
-import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.geometry.LatLng
@@ -445,18 +446,15 @@ fun LiveMapScreen(
 
     val locateUser = rememberLocateUser(mapLibreMap)
 
-    // Position autorisée : point bleu, puis ouverture sur l'utilisateur une seule fois (parité iOS, pas en
-    // mode démo). Relu au retour de la demande d'autorisation de l'écran d'accueil.
-    var centeredOnUser by remember { mutableStateOf(DemoShowcase.isActive) }
+    val camera = rememberMapCamera()
+    // Position autorisée : le point bleu. À l'accueil, la carte est déjà là quand on l'autorise : elle s'ouvre alors là où l'on est.
+    var awaitsUser by remember { mutableStateOf(camera.value == null && !hasLocationPermission(context)) }
     val showUserLocation: () -> Unit = {
         val map = mapLibreMap
-        val style = map?.style
-        if (map != null && style != null && hasLocationPermission(context)) {
-            if (!map.locationComponent.isLocationComponentActivated) enableLocationComponent(context, map, style)
-            if (!centeredOnUser) {
-                centeredOnUser = true
-                recenterOnUser(context, map, unlessMoved = true)
-            }
+        if (map != null && hasLocationPermission(context)) {
+            if (awaitsUser) openOnUser(context, map)
+            awaitsUser = false
+            map.style?.takeIf { !map.locationComponent.isLocationComponentActivated }?.let { enableLocationComponent(context, map, it) }
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -497,21 +495,11 @@ fun LiveMapScreen(
                 mapView.also { mv ->
                     mv.getMapAsync { map ->
                         mapLibreMap = map
-                        map.uiSettings.isLogoEnabled              = false
-                        map.uiSettings.isAttributionEnabled       = false
-                        map.uiSettings.isCompassEnabled           = false
-                        map.uiSettings.isRotateGesturesEnabled    = false
-                        map.cameraPosition = if (DemoShowcase.isActive) {
-                            // Mode démo : cadrer la scène simulée au zoom des étiquettes d'âge
-                            CameraPosition.Builder()
-                                .target(LatLng(DemoShowcase.CENTER_LAT, DemoShowcase.CENTER_LON))
-                                .zoom(16.2)
-                                .build()
-                        } else {
-                            CameraPosition.Builder()
-                                .target(LatLng(45.764043, 4.835659))
-                                .zoom(12.5)
-                                .build()
+                        map.uiSettings.isRotateGesturesEnabled = false
+                        openMap(context, map, camera, cityZoom = 12.5)
+                        // Mode démo : cadrer la scène simulée au zoom des étiquettes d'âge
+                        if (DemoShowcase.isActive) {
+                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(DemoShowcase.CENTER_LAT, DemoShowcase.CENTER_LON), 16.2))
                         }
                         map.addOnCameraIdleListener { mapCamera = readMapCamera(map) }
                         map.addOnCameraMoveListener { mapWakes.trySend(Unit) }
@@ -1082,9 +1070,10 @@ fun LiveMapScreen(
             stops = searchStops,
             nowEpoch = cutsNow,
             onStop = { stop ->
-                // L'arrêt trouvé par la recherche : la feuille se ferme, la carte s'en approche et sa fiche s'ouvre.
+                // L'arrêt trouvé par la recherche : la feuille se ferme et sa fiche s'ouvre. La carte, qu'on ne voit pas, y est déjà : y
+                // glisser la ferait dessiner tout le chemin.
                 linesRoot = null
-                mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
+                mapLibreMap?.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
                 selectedStop.value = stop
             },
             onTimetable = { timetableStart = it },

@@ -74,10 +74,8 @@ final class LiveVehiclesViewModel: ObservableObject {
     /// régénère alors ses images de véhicules, d'arrêts et de tracés.
     @Published private(set) var paletteVersion = 0
     
-    // Cached computed properties for performance
-    // `filteredVehicles` est un état interne : les vues lisent `displayVehicles`.
-    // Inutile de déclencher une seconde publication par fetch.
-    private(set) var filteredVehicles: [Vehicle] = []
+    /// Ceux que montre la carte, et un peu autour ; les vues lisent `displayVehicles`.
+    @Published private(set) var filteredVehicles: [Vehicle] = []
     
     private var streamTask: Task<Void, Never>?
     private var regionUpdateTask: Task<Void, Never>?
@@ -156,19 +154,10 @@ final class LiveVehiclesViewModel: ObservableObject {
     }
     
     private func updateFilteredVehicles() {
-        var result = vehicles
-        
-        if let focus = stopFocus {
-            // Le filtre d'arrêt prime sur les autres : on veut voir ces bus, quels que soient les réglages.
-            result = result.filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }
-        } else {
-            result = result.filter(matchesUserFilters)
-        }
-        
-        // Filtrage viewport avec buffer standard
-        result = result.visibleIn(region: visibleRegion, buffer: .standard, coordinateProvider: { $0.coordinate })
-        
-        filteredVehicles = result
+        // Le filtre d'arrêt prime sur les autres : on veut voir ces bus, quels que soient les réglages.
+        let chosen = stopFocus == nil ? vehicles.filter(matchesUserFilters) : stopFocusVehicles
+        let shown = chosen.visibleIn(region: visibleRegion, buffer: .standard) { $0.coordinate }
+        if shown != filteredVehicles { filteredVehicles = shown }
         prepareStreets()
     }
 
@@ -496,30 +485,16 @@ final class LiveVehiclesViewModel: ObservableObject {
         stopFocus = nil
     }
 
-    /// Nombre de véhicules concernés par le filtre d'arrêt, hors limitation à l'écran.
-    var stopFocusVehicleCount: Int {
-        guard let focus = stopFocus else { return 0 }
-        return vehicles.filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }.count
+    /// Les véhicules concernés par le filtre d'arrêt, où que soit la carte.
+    var stopFocusVehicles: [Vehicle] {
+        guard let focus = stopFocus else { return [] }
+        return vehicles.filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }
     }
 
-    /// Cadre l'arrêt et les véhicules concernés par le filtre d'arrêt (nil sans filtre).
-    func stopFocusRegion() -> MKCoordinateRegion? {
-        guard let focus = stopFocus else { return nil }
-        var coordinates = vehicles
-            .filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }
-            .map(\.coordinate)
-        coordinates.append(CLLocationCoordinate2D(latitude: focus.latitude, longitude: focus.longitude))
-        let latitudes = coordinates.map(\.latitude)
-        let longitudes = coordinates.map(\.longitude)
-        guard let minLat = latitudes.min(), let maxLat = latitudes.max(),
-              let minLon = longitudes.min(), let maxLon = longitudes.max() else { return nil }
-        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2)
-        // Marge autour des points, et un cadre minimal quand tout est concentré près de l'arrêt.
-        let span = MKCoordinateSpan(
-            latitudeDelta: max((maxLat - minLat) * 1.4, 0.012),
-            longitudeDelta: max((maxLon - minLon) * 1.4, 0.012)
-        )
-        return MKCoordinateRegion(center: center, span: span)
+    /// Les véhicules concernés par le filtre d'arrêt, et l'arrêt ; rien sans filtre.
+    var stopFocusPlaces: [CLLocationCoordinate2D] {
+        guard let focus = stopFocus else { return [] }
+        return stopFocusVehicles.map(\.coordinate) + [CLLocationCoordinate2D(latitude: focus.latitude, longitude: focus.longitude)]
     }
 
     func clearFilters() {

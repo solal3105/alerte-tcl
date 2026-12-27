@@ -12,8 +12,7 @@ struct ParkingMapView: View {
     @State private var selectedParking: Parking?
     /// Lien vers un parking reçu avant que les données soient chargées, résolu dès leur arrivée.
     @State private var pendingParkingId: String?
-    @State private var move = MapMove.to(CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659), span: 0.08, isAnimated: false)
-    @State private var hasSetInitialLocation = false
+    @State private var move = MapMove.city(span: 0.08)
     @State private var isSatellite = false
     @State private var showFilters = false
     @State private var transitLines: [NetworkLine] = []
@@ -65,7 +64,7 @@ struct ParkingMapView: View {
                 viewModel.onAppear()
             }
         }
-        .withInitialLocation(move: $move, hasSetInitialLocation: $hasSetInitialLocation)
+        .opensOnUser(move: $move)
         .onChange(of: link) { _, _ in
             consumeLink()
             resolvePendingParking()
@@ -149,7 +148,7 @@ struct ParkingMapView: View {
                     }
 
                     MapGlassButton(name: "Ma position", systemImage: "location.fill") {
-                        LocationService.shared.locate { move = .to($0, span: 0.01) }
+                        LocationService.shared.locate { move = .to($0) }
                     }
                 }
                 .padding(.trailing, 24)

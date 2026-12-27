@@ -61,9 +61,10 @@ import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.MapLoadingCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.recenterOnUser
+import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberLocateUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
+import com.alertetcl.android.ui.map.rememberMapCamera
 import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.models.VelovFilter
@@ -79,7 +80,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -185,6 +185,7 @@ fun VelovScreen() {
     LaunchedEffect(selection == null) { if (selection == null) detailsOpen = false }
 
     val locateUser = rememberLocateUser(mapLibreMap)
+    val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
     Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { mapHeight.floatValue = it.size.height.toFloat() }) {
@@ -192,10 +193,7 @@ fun VelovScreen() {
             factory = { _ ->
                 mapView.also { mv ->
                     mv.getMapAsync { map ->
-                        map.uiSettings.isLogoEnabled = false
-                        map.uiSettings.isAttributionEnabled = false
-                        map.uiSettings.isCompassEnabled = false
-                        map.cameraPosition = CameraPosition.Builder().target(LatLng(45.764043, 4.835659)).zoom(13.0).build()
+                        openMap(context, map, camera, cityZoom = 13.0)
                         map.addOnMapClickListener { latLng ->
                             val screen = map.projection.toScreenLocation(latLng)
                             val point = PointF(screen.x, screen.y)
@@ -222,15 +220,13 @@ fun VelovScreen() {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Style de la carte, à chaque changement de thème ; la carte s'ouvre sur la position quand elle est connue.
+        // Style de la carte, à chaque changement de thème.
         LaunchedEffect(mapLibreMap, isDark) {
             val map = mapLibreMap ?: return@LaunchedEffect
-            val opening = mapStyle == null
             mapStyle = null
             map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
                 mapStyle = style
                 enableLocationComponent(context, map, style)
-                if (opening && demo == null) recenterOnUser(context, map, unlessMoved = true)
             }
         }
         WhileShown(mapLibreMap) {

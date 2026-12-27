@@ -9,8 +9,7 @@ struct TravauxMapView: View {
     @State private var selectedTravaux: Travaux?
     @State private var pendingWorkId: String?
     @State private var showFilters = false
-    @State private var move = MapMove.to(CLLocationCoordinate2D(latitude: 45.764043, longitude: 4.835659), span: 0.08, isAnimated: false)
-    @State private var hasSetInitialLocation = false
+    @State private var move = MapMove.city(span: 0.08)
     @State private var isSatellite = false
 
     var body: some View {
@@ -46,7 +45,7 @@ struct TravauxMapView: View {
             resolvePendingWork()
         }
         .onChange(of: viewModel.travaux) { _, _ in resolvePendingWork() }
-        .withInitialLocation(move: $move, hasSetInitialLocation: $hasSetInitialLocation)
+        .opensOnUser(move: $move)
     }
 
     /// Un lien sans chantier ouvre seulement la carte ; avec un chantier, sa fiche suit dès les données.
@@ -59,7 +58,6 @@ struct TravauxMapView: View {
     private func resolvePendingWork() {
         guard let id = pendingWorkId, let travaux = viewModel.travaux.first(where: { $0.id == id }) else { return }
         pendingWorkId = nil
-        hasSetInitialLocation = true
         move = .to(travaux.centroid, span: 0.006)
         Task {
             try? await Task.sleep(for: .milliseconds(500))
@@ -107,7 +105,7 @@ struct TravauxMapView: View {
                     }
 
                     MapGlassButton(name: "Ma position", systemImage: "location.fill") {
-                        LocationService.shared.locate { move = .to($0, span: 0.01) }
+                        LocationService.shared.locate { move = .to($0) }
                     }
                 }
                 .padding(.trailing, 24)

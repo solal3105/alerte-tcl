@@ -35,51 +35,6 @@ struct MapPin {
     let coordinate: CLLocationCoordinate2D
 }
 
-/// Un endroit où amener la carte : elle y va une fois, puis on la déplace comme on veut.
-struct MapMove: Equatable {
-    private enum Goal {
-        case region(MKCoordinateRegion)
-        case places([CLLocationCoordinate2D], padding: UIEdgeInsets)
-    }
-
-    private let id = UUID()
-    private let goal: Goal
-    private let isAnimated: Bool
-
-    /// - Parameter span: ce que la carte montre autour, en degrés.
-    static func to(_ center: CLLocationCoordinate2D, span: Double, isAnimated: Bool = true) -> MapMove {
-        let span = MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-        return MapMove(goal: .region(MKCoordinateRegion(center: center, span: span)), isAnimated: isAnimated)
-    }
-
-    /// Tous ces lieux, dans ce que laissent libre les bords de la carte puis `padding`.
-    static func fitting(_ places: [CLLocationCoordinate2D], padding: UIEdgeInsets) -> MapMove {
-        MapMove(goal: .places(places, padding: padding), isAnimated: true)
-    }
-
-    static func == (one: MapMove, other: MapMove) -> Bool { one.id == other.id }
-
-    /// La largeur de terrain en dessous de laquelle on ne s'approche pas, en mètres.
-    private static let least = 320.0
-
-    fileprivate func apply(to map: MKMapView) {
-        switch goal {
-        case .region(let region):
-            map.setRegion(region, animated: isAnimated)
-        case .places(let places, let padding):
-            guard let first = places.first else { return }
-            let points = places.map(MKMapPoint.init)
-            let (x, y) = (points.map(\.x), points.map(\.y))
-            let (minX, maxX, minY, maxY) = (x.min() ?? 0, x.max() ?? 0, y.min() ?? 0, y.max() ?? 0)
-            let least = Self.least * MKMapPointsPerMeterAtLatitude(first.latitude)
-            // Un peu de place autour, pour les repères
-            let (width, height) = (max(maxX - minX, least) * 1.3, max(maxY - minY, least) * 1.3)
-            let rect = MKMapRect(x: (minX + maxX - width) / 2, y: (minY + maxY - height) / 2, width: width, height: height)
-            map.setVisibleMapRect(rect, edgePadding: padding, animated: isAnimated)
-        }
-    }
-}
-
 // MARK: - La carte
 
 /// La carte des onglets Vélo'v et « Autour de moi ». Ses repères sont des images toutes faites et ses tracés des objets de MapKit, posés
@@ -117,6 +72,7 @@ struct PlacesMap: UIViewRepresentable {
         private let shapes = MapShapeLayer()
         private var pin: MKPointAnnotation?
         private var detail = MapDetail.district
+        private let mover = MapMover()
 
         func show(_ content: PlacesMap, on map: MKMapView) {
             let before = shown
@@ -125,7 +81,7 @@ struct PlacesMap: UIViewRepresentable {
             if before?.bottomMargin != content.bottomMargin {
                 map.layoutMargins = UIEdgeInsets(top: 8, left: 8, bottom: 8 + content.bottomMargin, right: 8)
             }
-            if before?.move != content.move { content.move.apply(to: map) }
+            mover.follow(content.move, on: map)
             shapes.show(content.shapes, on: map)
             show(content.places, on: map)
             show(content.pin, on: map)
@@ -201,6 +157,8 @@ struct PlacesMap: UIViewRepresentable {
         func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer { shapes.renderer(for: overlay) }
 
         // MARK: Mouvement
+
+        func mapView(_ map: MKMapView, regionWillChangeAnimated animated: Bool) { mover.mapWillMove(map) }
 
         func mapViewDidChangeVisibleRegion(_ map: MKMapView) {
             guard map.bounds.width > 0 else { return }
