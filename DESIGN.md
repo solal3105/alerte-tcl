@@ -37,7 +37,9 @@ jamais utilisée pour représenter une ligne.
 
 Les tracés des lignes sur la carte prennent la couleur officielle de la ligne, avec une épaisseur par
 mode définie une fois (`MapStyle` : métro 4, tramway 3,5, funiculaire 3, bus C 2,5, bus 2), une légère
-transparence et, sur Android, un liseré clair qui les détache du fond. Toucher un véhicule isole sa
+transparence et, sur Android, un liseré clair qui les détache du fond. Quatre lignes sont blanches chez
+TCL (la 113, l'A32…) : leur tracé est gris, et leurs flèches ont la couleur du texte de leur badge
+(`LineColors`), sinon elles se perdent dans le plan. Toucher un véhicule isole sa
 ligne : seuls ses véhicules et son tracé restent visibles, quels que soient les réglages de tracés, le
 bandeau trafic s'efface et un bandeau décrit le véhicule (ligne, direction, fraîcheur de la position,
 retard, dernier arrêt) avec deux boutons, « Voir plus » pour sa fiche et « Fermer » pour tout

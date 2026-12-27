@@ -420,7 +420,8 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
   leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
-  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous ; celui
+  de marche en blanc (à la couleur du texte de son badge si la ligne est blanche, `LineColors.dotHeadingHex`) ; de près,
+  pictogramme du type dans le disque, numéro de ligne en capsule juste dessous ; celui
   qu'on suit, sa miniature en 3D (voir « Véhicule suivi sur la carte ») ; aucun indicateur de délai sur la carte (décision du
   20 septembre 2026, le délai reste dans la fiche) ; état du trafic dans la capsule « Lignes et horaires » (voir plus
   haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
