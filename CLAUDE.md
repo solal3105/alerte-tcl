@@ -188,9 +188,12 @@ qui sert les deux sens, c'est la fiche horaire qui dit celui d'une course plus c
 pas à le savoir : des boucles repartent de là où elles finissent.
 `StopApproach` (module partagé) croise les positions SIRI (un arrêt, voir « Arrêt et cap d'un véhicule » ; heure
 prévue ; retard) avec la fiche horaire du sens pour donner, à un arrêt, le nombre d'arrêts restants et une arrivée estimée
-(horaire prévu de la course corrigé du retard). L'âge de la position reste affiché. Le suivi d'un bus
-en arrière-plan (activité en direct, notification) a été retiré à la demande de Solal le 16 septembre
-2026 : ne pas le réintroduire.
+(horaire prévu de la course corrigé du retard). L'âge de la position reste affiché. La course elle-même se reconnaît dans
+`VehicleRun`, pour lui comme pour le trajet que montre la fiche d'un véhicule (`VehicleJourney`, testé, `DESIGN.md`, « Fiche d'un
+véhicule ») : son prochain arrêt, les suivants et leurs heures, celles que donnerait la fiche de chaque arrêt. Les lignes dessinées dans ces
+fiches et dans les horaires prennent leurs places et leurs mesures dans `VehicleTracks.kt` (`JourneyTrack`, `ApproachTrack`, `TrackStop`,
+testés) : les vues ne font que les peindre (`LineTrack.swift`, `LineTrack.kt`). Le suivi d'un bus en arrière-plan (activité en direct,
+notification) a été retiré à la demande de Solal le 16 septembre 2026 : ne pas le réintroduire.
 
 ### Stations Vélo'v
 

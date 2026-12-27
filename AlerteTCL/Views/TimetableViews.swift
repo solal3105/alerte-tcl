@@ -31,6 +31,13 @@ enum StopTimetableSource: Identifiable, Hashable {
         }
     }
 
+    var line: String {
+        switch self {
+        case .request(let request): return request.line
+        case .timetable(let timetable, _, _): return timetable.line
+        }
+    }
+
     static func == (lhs: StopTimetableSource, rhs: StopTimetableSource) -> Bool { lhs.id == rhs.id }
 
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -110,13 +117,13 @@ private enum TimetableFormat {
 
     /// Journée de service courante (avant 4 h du matin, la veille) au format `yyyy-MM-dd`, calculée par le module partagé.
     static func serviceDateIso() -> String {
-        TimetableTime.shared.serviceDateIso(epochMillis: Int64(Date().timeIntervalSince1970 * 1000))
+        TimetableTime.shared.serviceDateIso(epochMillis: Date().epochMs)
     }
 
     static func serviceDate() -> Date { date(iso: serviceDateIso()) ?? Calendar.current.startOfDay(for: Date()) }
 
     static func serviceMinutes() -> Int {
-        Int(TimetableTime.shared.serviceMinutes(epochMillis: Int64(Date().timeIntervalSince1970 * 1000)))
+        Int(TimetableTime.shared.serviceMinutes(epochMillis: Date().epochMs))
     }
 
     static func kotlinInts(_ values: [Int]) -> [KotlinInt] { values.map { KotlinInt(int: Int32($0)) } }
@@ -177,30 +184,6 @@ private struct SectionLabel: View {
             .padding(.top, 18)
             .padding(.bottom, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Point sur le rail d'une ligne (détail d'une course, liste des arrêts).
-private struct TimelineDot: View {
-    let accent: Color
-    let isEnd: Bool
-    let highlighted: Bool
-    let showAbove: Bool
-    let showBelow: Bool
-
-    var body: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                Rectangle().fill(showAbove ? accent.opacity(0.35) : .clear).frame(width: 3)
-                Rectangle().fill(showBelow ? accent.opacity(0.35) : .clear).frame(width: 3)
-            }
-            let size: CGFloat = highlighted ? 16 : (isEnd ? 13 : 10)
-            Circle()
-                .fill(highlighted || isEnd ? accent : Color(.secondarySystemGroupedBackground))
-                .overlay(Circle().strokeBorder(accent.opacity(highlighted || isEnd ? 0 : 0.7), lineWidth: 2))
-                .frame(width: size, height: size)
-        }
-        .frame(width: 20, height: 48)
     }
 }
 
@@ -273,6 +256,8 @@ private struct UnavailableView: View {
 
 struct StopTimetableView: View {
     let source: StopTimetableSource
+    /// Montre sur la carte les véhicules de la ligne qui vont vers cet arrêt ; nul quand la page n'est pas ouverte depuis la carte.
+    var onShowOnMap: (() -> Void)? = nil
 
     @State private var timetable: LineTimetable?
     @State private var stopIndexes: [Int] = []
@@ -298,6 +283,11 @@ struct StopTimetableView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Horaires")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onShowOnMap, let label = TransportMode.detectFromLine(source.line).shared.showOnMapLabel {
+                ToolbarItem(placement: .topBarTrailing) { Button(label, systemImage: "map", action: onShowOnMap) }
+            }
+        }
         // Rappelé au retour d'une course : la page est alors encore là.
         .task { if timetable == nil { await load() } }
         .navigationDestination(item: $selectedTrip) { selection in
@@ -436,7 +426,7 @@ private struct TimetableDayList: View {
                 .padding(.bottom, 8)
             ScrollViewReader { proxy in
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
+                    let nowMs = context.date.epochMs
                     let coming = upcoming(at: nowMs)
                     list(upcoming: coming, nextIndex: nextIndex(coming, at: nowMs), nowMs: nowMs)
                 }
@@ -573,7 +563,7 @@ private struct TimetableDayList: View {
 
     private func liveRow(_ status: PassageStatus, nowMs: Int64) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            PassageHeadline(status: status, nowMs: nowMs, size: 17)
+            PassageHeadline(status: status, nowMs: nowMs, size: 17, wordSize: 17)
                 .layoutPriority(1)
             if let detail = PassageTexts.shared.rowDetail(status: status, nowEpochMs: nowMs) {
                 Text(detail)
@@ -609,7 +599,7 @@ private struct TimetableDayList: View {
         approaching = StopApproach.shared.approaching(
             vehicles: vehicles.filter { $0.lineName == timetable.line }.map(\.shared), timetable: timetable,
             stopIds: stopIds.map { KotlinInt(value: $0) }, stopName: stopName,
-            nowEpochMs: Int64(Date().timeIntervalSince1970 * 1000), limit: 3
+            nowEpochMs: Date().epochMs, limit: 3
         )
     }
 
@@ -644,7 +634,7 @@ private struct TimetableDayList: View {
     }
 
     private func scrollToNext(_ proxy: ScrollViewProxy) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let nowMs = Date().epochMs
         let next = nextIndex(upcoming(at: nowMs), at: nowMs)
         guard let target = day.hours.first(where: { hour in next.map { hour.hasNext(nextIndex: $0) } ?? false }) ?? day.hours.first else { return }
         DispatchQueue.main.async {
@@ -753,7 +743,7 @@ struct TripDetailView: View {
     let highlightedStopIndex: Int?
 
     private var calls: [TimetableCall] { timetable.calls(tripIndex: Int32(tripIndex)) }
-    private var accent: Color { LineColorHelper.backgroundColor(for: timetable.line) }
+    private var lineColor: Color { LineColorHelper.strokeColor(for: timetable.line) }
 
     var body: some View {
         ScrollView {
@@ -771,16 +761,20 @@ struct TripDetailView: View {
                     HStack(spacing: 0) {
                         Text(call.time)
                             .font(.system(size: 15, weight: highlighted ? .bold : .regular, design: .rounded).monospacedDigit())
-                            .foregroundStyle(highlighted ? accent : .primary)
+                            .foregroundStyle(highlighted ? lineColor : .primary)
                             .frame(width: 56, alignment: .leading)
-                        TimelineDot(accent: accent, isEnd: isFirst || isLast, highlighted: highlighted, showAbove: !isFirst, showBelow: !isLast)
+                        ListedStop(
+                            stop: TrackStop.companion.listed(isEnd: isFirst || isLast, isYours: highlighted), color: lineColor,
+                            comesFrom: !isFirst, goesOn: !isLast
+                        )
                         Text(call.stop.name)
                             .font(.subheadline.weight(highlighted || isFirst || isLast ? .semibold : .regular))
-                            .foregroundStyle(highlighted ? accent : .primary)
+                            .foregroundStyle(highlighted ? lineColor : .primary)
                             .padding(.horizontal, 12)
                         Spacer()
                     }
                     .padding(.horizontal, 20)
+                    .listedStop()
                 }
             }
             .padding(.bottom, 24)
@@ -840,7 +834,7 @@ struct LineStopsView: View {
     }
 
     private func stopList(_ timetable: LineTimetable) -> some View {
-        let accent = LineColorHelper.backgroundColor(for: timetable.line)
+        let lineColor = LineColorHelper.strokeColor(for: timetable.line)
         let query = searchText.trimmingCharacters(in: .whitespaces)
         let groups = timetable.stopGroups
         let indexes = groups.indices.filter { query.isEmpty || groups[$0].name.localizedCaseInsensitiveContains(query) }
@@ -856,10 +850,10 @@ struct LineStopsView: View {
                         selectedSource = .timetable(timetable, stopIndexes: stop.stopIndexes.map { $0.intValue }, stopName: stop.name)
                     } label: {
                         HStack(spacing: 0) {
-                            // Rail de la ligne : les arrêts s'enchaînent visuellement comme sur un plan
-                            TimelineDot(accent: accent, isEnd: isEnd, highlighted: false,
-                                        showAbove: stopIndex > 0 && query.isEmpty,
-                                        showBelow: stopIndex < groups.count - 1 && query.isEmpty)
+                            ListedStop(
+                                stop: TrackStop.companion.listed(isEnd: isEnd, isYours: false), color: lineColor,
+                                comesFrom: stopIndex > 0 && query.isEmpty, goesOn: stopIndex < groups.count - 1 && query.isEmpty
+                            )
                             Text(stop.name)
                                 .font(.subheadline.weight(isEnd ? .semibold : .regular))
                                 .foregroundStyle(.primary)
@@ -868,7 +862,7 @@ struct LineStopsView: View {
                             Chevron()
                         }
                         .padding(.horizontal, 20)
-                        .contentShape(Rectangle())
+                        .listedStop()
                     }
                     .buttonStyle(.plain)
                 }

@@ -12,10 +12,10 @@ struct VehicleIllustration: View {
     var isWorried = false
 
     var body: some View {
-        let scale = CGFloat(place.scale)
+        let scale = CGFloat(place.scale(model: model))
         let version = isWorried ? "-embete" : place.isLarge ? "-grand" : ""
         Color.clear
-            .frame(width: CGFloat(place.width), height: CGFloat(place.height))
+            .frame(width: CGFloat(place.width), height: CGFloat(place.height(model: model)))
             .overlay(alignment: .bottom) {
                 Image("Vehicules/\(model.key)\(version)")
                     .resizable()
@@ -28,18 +28,16 @@ struct VehicleIllustration: View {
     }
 }
 
-/// Le même véhicule de profil, sans ombre, sur la mini-ligne des prochains passages.
+/// Le même véhicule de profil, sans ombre : il vient à un arrêt (`ApproachTrack`), l'avant et les roues dans le coin en bas à droite.
 struct VehicleProfile: View {
     let model: VehicleModel
-    let width: CGFloat
-    let height: CGFloat
 
     var body: some View {
         Image("Vehicules/\(model.key)-profil")
             .resizable()
             .interpolation(.high)
             .scaledToFit()
-            .frame(width: width, height: height)
+            .frame(width: ApproachTrack.companion.VEHICLE_WIDTH, height: ApproachTrack.companion.VEHICLE_HEIGHT, alignment: .bottomTrailing)
             .accessibilityHidden(true)
     }
 }

@@ -6,15 +6,19 @@ package com.alertetcl.shared.models
  * c'est la mascotte de l'application. [key] nomme les images, les mêmes sur les deux plateformes (cf.
  * `VehicleDrawing`).
  */
-enum class VehicleModel(val key: String, val displayName: String) {
-    METRO("metro", "Métro"),
-    FUNICULAR("funicular", "Funiculaire"),
-    TRAM("tram", "Tramway"),
-    TRAMBUS("trambus", "Trambus"),
-    TROLLEYBUS("trolley", "Trolleybus"),
-    BUS("bus", "Bus"),
-    ARTICULATED_BUS("articule", "Bus articulé"),
-    NAVIGONE("navigone", "Navigône");
+enum class VehicleModel(
+    val key: String, val displayName: String,
+    /** Du sol au plus haut de son dessin de trois quarts, perches et pantographe compris (en largeurs de véhicule, mesuré sur l'image). */
+    internal val height: Double
+) {
+    METRO("metro", "Métro", 1.74),
+    FUNICULAR("funicular", "Funiculaire", 1.60),
+    TRAM("tram", "Tramway", 1.89),
+    TRAMBUS("trambus", "Trambus", 2.33),
+    TROLLEYBUS("trolley", "Trolleybus", 2.33),
+    BUS("bus", "Bus", 1.57),
+    ARTICULATED_BUS("articule", "Bus articulé", 1.70),
+    NAVIGONE("navigone", "Navigône", 1.46);
 
     companion object {
         /** Hess lighTram des lignes TB11 et TB12, dans la livrée des trams. */

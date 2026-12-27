@@ -319,7 +319,7 @@ final class LiveVehiclesViewModel: ObservableObject {
         let fetched = batch.vehicles
         refreshInMs = batch.refreshInMs
         updateAnimatedVehicles(with: fetched)
-        // Les véhicules dont TCL n'a pas retransmis la position depuis `Vehicle.hideAfterSeconds` quittent la carte.
+        // Les véhicules dont TCL n'a pas retransmis la position depuis trop longtemps quittent la carte.
         vehicles = mergeWithGracePeriodVehicles(fetched).filter(\.isShownOnMap)
         lastUpdate = Date()
         error = nil

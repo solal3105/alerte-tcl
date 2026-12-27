@@ -173,7 +173,10 @@ actor SIRILiteService {
                 delay: delay,
                 recordedAt: parseISO8601Date(activity.RecordedAtTime),
                 knownStop: stopRef.map {
-                    stops.stop(ref: $0, aimedTimeEpoch: aimedTime(journey.MonitoredCall), bearing: journey.Bearing.map(KotlinDouble.init(value:)))
+                    stops.stop(
+                        ref: $0, aimedTimeEpoch: aimedTime(journey.MonitoredCall), bearing: journey.Bearing.map(KotlinDouble.init(value:)),
+                        order: journey.MonitoredCall?.Order.map { KotlinInt(value: Int32($0)) }
+                    )
                 }
             )
         }

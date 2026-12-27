@@ -10,6 +10,7 @@ import com.alertetcl.shared.services.TransitStopService
 import com.alertetcl.shared.models.PassageStatus
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopApproach
+import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.LiveDepartures
 import androidx.compose.foundation.lazy.LazyRow
@@ -77,14 +78,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.ListedStop
 import com.alertetcl.android.ui.components.StackedPage
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Map
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.TimetableStopGroup
 import com.alertetcl.shared.models.TimetableTexts
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.WhileShown
+import com.alertetcl.android.ui.components.listedStop
 import com.alertetcl.android.ui.components.rememberNow
+import com.alertetcl.shared.design.TrackStop
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.TimetableCall
@@ -94,6 +99,7 @@ import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableEntry
 import com.alertetcl.shared.models.TimetableHour
 import com.alertetcl.shared.models.TimetableTime
+import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.util.AppLogger
@@ -115,8 +121,8 @@ sealed class TimetableStart {
     /** Depuis un sens de la page d'une ligne (« Lignes et horaires ») : on commence par ses arrêts. */
     data class ForDirection(val line: String, val direction: TimetableDirectionSummary) : TimetableStart()
 
-    /** Depuis la carte « ligne + destination » de la fiche d'un arrêt. */
-    data class ForStop(val line: String, val directionCode: String?, val destination: String, val stopIds: List<Int>, val stopName: String) : TimetableStart()
+    /** Depuis un sens d'une ligne sur la fiche d'un arrêt, avec les quais de cet arrêt. */
+    data class ForStop(val focus: StopLineFocus, val stopIds: List<Int>) : TimetableStart()
 }
 
 private sealed class TimetableScreen {
@@ -150,11 +156,14 @@ private fun StaleNotice(text: String) {
     }
 }
 
-/** Les fiches horaires en boîte de dialogue plein écran (depuis la page d'une ligne ou la fiche d'un arrêt). */
+/**
+ * Les fiches horaires en boîte de dialogue plein écran (depuis la page d'une ligne ou la fiche d'un arrêt). [onShowOnMap] montre les véhicules
+ * de la ligne qui vont vers cet arrêt.
+ */
 @Composable
-fun TimetableDialog(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: () -> Unit) {
+fun TimetableDialog(start: TimetableStart, vehicles: List<Vehicle>, onShowOnMap: (StopLineFocus) -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        TimetableFlow(start, vehicles, onDismiss)
+        TimetableFlow(start, vehicles, onShowOnMap, onDismiss)
     }
 }
 
@@ -164,7 +173,7 @@ fun TimetableDialog(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: (
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDismiss: () -> Unit) {
+private fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onShowOnMap: (StopLineFocus) -> Unit, onDismiss: () -> Unit) {
     val stack = remember(start) {
         mutableStateListOf<TimetableScreen>(
             when (start) {
@@ -190,6 +199,11 @@ private fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDism
                             if (stack.size > 1) Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour")
                             else Icon(Icons.Filled.Close, "Fermer")
                         }
+                    },
+                    actions = {
+                        val focus = (start as? TimetableStart.ForStop)?.focus.takeIf { stack.size == 1 }
+                        val label = focus?.let { TransportMode.detectFromLine(it.line).showOnMapLabel }
+                        if (label != null) IconButton(onClick = { onShowOnMap(focus) }) { Icon(Icons.Outlined.Map, label, tint = Tokens.accent) }
                     }
                 )
             }
@@ -198,7 +212,7 @@ private fun TimetableFlow(start: TimetableStart, vehicles: List<Vehicle>, onDism
                 StackedPage(stack.size) {
                     when (val screen = current) {
                         is TimetableScreen.Resolving -> ResolvingScreen(screen.request) { timetable, indexes ->
-                            replace(TimetableScreen.StopTimes(timetable, indexes, screen.request.stopName))
+                            replace(TimetableScreen.StopTimes(timetable, indexes, screen.request.focus.stopName))
                         }
                         is TimetableScreen.Stops -> StopsScreen(screen.line, screen.direction) { timetable, stop ->
                             push(TimetableScreen.StopTimes(timetable, stop.stopIndexes, stop.name))
@@ -228,24 +242,25 @@ private fun ResolvingScreen(request: TimetableStart.ForStop, onResolved: (LineTi
     var attempt by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
     var canRetry by remember { mutableStateOf(false) }
+    val focus = request.focus
     LaunchedEffect(attempt) {
         message = null
         try {
-            val timetable = with(request) { TimetableService.shared.findForStop(line, directionCode, destination, stopIds, stopName) }
+            val timetable = with(focus) { TimetableService.shared.findForStop(line, direction, destination, request.stopIds, stopName) }
             if (timetable == null) {
-                message = TimetableTexts.unpublished(request.line, request.destination)
+                message = TimetableTexts.unpublished(focus.line, focus.destination)
                 return@LaunchedEffect
             }
-            val indexes = timetable.stopIndexes(request.stopIds.toSet(), request.stopName)
+            val indexes = timetable.stopIndexes(request.stopIds.toSet(), focus.stopName)
             if (indexes.isEmpty()) {
-                message = "L'arrêt ${request.stopName} n'apparaît pas dans la fiche horaire de la ligne ${request.line} vers ${request.destination}."
+                message = "L'arrêt ${focus.stopName} n'apparaît pas dans la fiche horaire de la ligne ${focus.line} vers ${focus.destination}."
                 return@LaunchedEffect
             }
             onResolved(timetable, indexes)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLogger.warn("Fiche horaire ${request.line} : ${e.message}")
+            AppLogger.warn("Fiche horaire ${focus.line} : ${e.message}")
             message = "Impossible de charger les horaires pour le moment."
             canRetry = true
         }
@@ -275,7 +290,7 @@ private fun StopsScreen(line: String, direction: TimetableDirectionSummary, onSe
         null -> LoadingBox("Chargement de la ligne…")
         else -> result.fold(
             onSuccess = { timetable ->
-                val accent = lineColor(timetable.line)
+                val lineColor = colorFromHex(LineColors.routeStrokeHex(timetable.line))
                 val trimmed = query.trim()
                 val groups = timetable.stopGroups
                 val indexes = groups.indices.filter { trimmed.isEmpty() || groups[it].name.contains(trimmed, ignoreCase = true) }
@@ -288,11 +303,13 @@ private fun StopsScreen(line: String, direction: TimetableDirectionSummary, onSe
                         val stop = groups[stopIndex]
                         val isEnd = stopIndex == 0 || stopIndex == groups.lastIndex
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable { onSelectStop(timetable, stop) }.padding(horizontal = 20.dp),
+                            modifier = Modifier.clickable { onSelectStop(timetable, stop) }.padding(horizontal = 20.dp).listedStop(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Rail de la ligne : les arrêts s'enchaînent visuellement comme sur un plan
-                            TimelineDot(accent, isEnd = isEnd, highlighted = false, showAbove = stopIndex > 0 && trimmed.isEmpty(), showBelow = stopIndex < groups.lastIndex && trimmed.isEmpty())
+                            ListedStop(
+                                TrackStop.listed(isEnd, isYours = false), lineColor, MaterialTheme.colorScheme.surface,
+                                comesFrom = stopIndex > 0 && trimmed.isEmpty(), goesOn = stopIndex < groups.lastIndex && trimmed.isEmpty()
+                            )
                             Text(
                                 stop.name,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -483,7 +500,7 @@ private fun LiveSection(live: List<PassageStatus>, notice: String, nowMs: Long) 
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        PassageHeadline(status, nowMs, fontSize = 17.sp)
+                        PassageHeadline(status, nowMs, fontSize = 17.sp, wordSize = 17.sp)
                         PassageTexts.rowDetail(status, nowMs)?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -571,7 +588,7 @@ private fun DayChip(label: String, target: LocalDate, selected: LocalDate, timet
 
 @Composable
 private fun TripScreen(timetable: LineTimetable, tripIndex: Int, highlightedStopIndex: Int) {
-    val accent = lineColor(timetable.line)
+    val lineColor = colorFromHex(LineColors.routeStrokeHex(timetable.line))
     val calls = remember(timetable, tripIndex) { timetable.calls(tripIndex) }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -582,20 +599,20 @@ private fun TripScreen(timetable: LineTimetable, tripIndex: Int, highlightedStop
             )
             SectionLabel("Arrêts desservis", Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp))
         }
-        items(calls, key = { it.position }) { call -> TripCallRow(call, accent, call.stopIndex == highlightedStopIndex, isFirst = call.position == 0, isLast = call.position == calls.lastIndex) }
+        items(calls, key = { it.position }) { call -> TripCallRow(call, lineColor, call.stopIndex == highlightedStopIndex, isFirst = call.position == 0, isLast = call.position == calls.lastIndex) }
     }
 }
 
 @Composable
-private fun TripCallRow(call: TimetableCall, accent: Color, highlighted: Boolean, isFirst: Boolean, isLast: Boolean) {
-    val color = if (highlighted) accent else MaterialTheme.colorScheme.onSurface
-    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun TripCallRow(call: TimetableCall, lineColor: Color, highlighted: Boolean, isFirst: Boolean, isLast: Boolean) {
+    val color = if (highlighted) lineColor else MaterialTheme.colorScheme.onSurface
+    Row(modifier = Modifier.padding(horizontal = 20.dp).listedStop(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             call.time, fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = color,
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.width(56.dp)
         )
-        TimelineDot(accent, isEnd = isFirst || isLast, highlighted = highlighted, showAbove = !isFirst, showBelow = !isLast)
+        ListedStop(TrackStop.listed(isEnd = isFirst || isLast, isYours = highlighted), lineColor, MaterialTheme.colorScheme.surface, comesFrom = !isFirst, goesOn = !isLast)
         Text(
             call.stop.name, style = MaterialTheme.typography.bodyMedium, color = color,
             fontWeight = if (highlighted || isFirst || isLast) FontWeight.SemiBold else FontWeight.Normal,
@@ -628,27 +645,6 @@ private fun LineHeaderCard(line: String, title: String, subtitle: String, conten
                     }
                 }
                 content?.let { Column { it() } }
-            }
-        }
-    }
-}
-
-/** Point sur le rail d'une ligne (détail d'une course, liste des arrêts). */
-@Composable
-private fun TimelineDot(accent: Color, isEnd: Boolean, highlighted: Boolean, showAbove: Boolean, showBelow: Boolean) {
-    Box(modifier = Modifier.width(20.dp).height(48.dp), contentAlignment = Alignment.Center) {
-        Column(modifier = Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.width(3.dp).weight(1f).background(if (showAbove) accent.copy(alpha = 0.35f) else Color.Transparent))
-            Box(Modifier.width(3.dp).weight(1f).background(if (showBelow) accent.copy(alpha = 0.35f) else Color.Transparent))
-        }
-        val size = if (highlighted) 16.dp else if (isEnd) 13.dp else 10.dp
-        Box(
-            modifier = Modifier.size(size).clip(CircleShape)
-                .background(if (highlighted || isEnd) accent else MaterialTheme.colorScheme.surface)
-                .padding(if (highlighted || isEnd) 0.dp else 2.dp)
-        ) {
-            if (!(highlighted || isEnd)) {
-                Box(Modifier.fillMaxSize().clip(CircleShape).background(accent.copy(alpha = 0.6f)))
             }
         }
     }

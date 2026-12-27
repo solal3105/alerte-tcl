@@ -163,7 +163,7 @@ struct LiveMapRepresentable: UIViewRepresentable {
             let step = MapStyle.shared.vehicleStep(zoom: viewpoint.zoom)
             if let lastStep, time - lastStep < step - 0.05 { return }
             // Une fois par seconde : un véhicule dont la position vient de devenir obsolète
-            // (règle partagée `Vehicle.hideAfterSeconds`) quitte la carte sans attendre le prochain fetch.
+            // (`Vehicle.isShownOnMap`) quitte la carte sans attendre le prochain fetch.
             if time - lastExpirySweep >= 1 {
                 lastExpirySweep = time
                 removeVehicleAnnotations(ids: vehicleAnnotations.filter { !$0.value.vehicle.isShownOnMap }.map(\.key))

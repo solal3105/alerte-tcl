@@ -13,6 +13,9 @@
 		4F38BD2A2F15B0BB00E05786 /* TravauxService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F38BD292F15B0BB00E05786 /* TravauxService.swift */; };
 		4F38BD2E2F15B0E200E05786 /* TravauxViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F38BD2D2F15B0E200E05786 /* TravauxViewModel.swift */; };
 		4F38BD302F15B17000E05786 /* TravauxMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F38BD2F2F15B17000E05786 /* TravauxMapView.swift */; };
+		D3D1C951210ECAFCA3468D8C /* LineBoardCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0C951210ECAFCA3468D8C /* LineBoardCard.swift */; };
+		D3D197E22F8678555558F55A /* StopSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D097E22F8678555558F55A /* StopSheet.swift */; };
+		D3D1CC17A83AEC2194CC7B95 /* VehicleSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0CC17A83AEC2194CC7B95 /* VehicleSheet.swift */; };
 		4F39DE032F1BABC200F24E3D /* NetworkConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F39DE022F1BABC200F24E3D /* NetworkConfiguration.swift */; };
 		4F9DFF9A2F14577200E01BFB /* ParkingMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9DFF992F14577200E01BFB /* ParkingMapView.swift */; };
 		4F9DFF9D2F1457E200E01BFB /* Parking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9DFF9C2F1457E200E01BFB /* Parking.swift */; };
@@ -37,12 +40,14 @@
 		AAA20007 /* ServerErrorOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA20014 /* ServerErrorOverlay.swift */; };
 		D3D11023B15D79C0740BA866 /* VehicleIllustration.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */; };
 		D3D16939C1742F3DE4335973 /* LiveVehicleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D06939C1742F3DE4335973 /* LiveVehicleView.swift */; };
+		D3D113C680BE4259EE2CC078 /* CloseButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D013C680BE4259EE2CC078 /* CloseButton.swift */; };
+		D3D150EEBDC6188A6DB0AAB4 /* LineTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D050EEBDC6188A6DB0AAB4 /* LineTrack.swift */; };
+		D3D1B1C335D665CC34C3A2D5 /* LineBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0B1C335D665CC34C3A2D5 /* LineBadge.swift */; };
 		D3D1932A59F41B0C284F2CAC /* VehicleStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0932A59F41B0C284F2CAC /* VehicleStage.swift */; };
 		D3D121E13B184C5EB32C1B9B /* MiniatureStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */; };
 		D3D14076052C47DCC5E8E759 /* VehicleCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */; };
 		D3D1B0E0218D03E22DE352D8 /* VehicleRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */; };
 		4FCD05E12F17051200390BE1 /* MergedStop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCD05E02F17051200390BE1 /* MergedStop.swift */; };
-		4FCD05E32F17056D00390BE1 /* TransitStopViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */; };
 		C07C0000000000000000A002 /* NetworkCutViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A001 /* NetworkCutViews.swift */; };
 		C07C0000000000000000A006 /* LinePageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A005 /* LinePageView.swift */; };
 		C07C0000000000000000A008 /* VelovMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07C0000000000000000A007 /* VelovMapView.swift */; };
@@ -68,6 +73,7 @@
 		A1000050 /* DemoShowcase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000051 /* DemoShowcase.swift */; };
 		A200000B /* TimetableViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000C /* TimetableViews.swift */; };
 		A1000042 /* LineColorHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000043 /* LineColorHelper.swift */; };
+		D3D101F57ECDBE26D193EF92 /* EpochTime.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D001F57ECDBE26D193EF92 /* EpochTime.swift */; };
 		A2000030 /* AppColorTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000031 /* AppColorTokens.swift */; };
 		AB100016 /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB100005 /* GlassStyle.swift */; };
 		AB100017 /* CityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB100006 /* CityView.swift */; };
@@ -156,6 +162,9 @@
 		4F38BD292F15B0BB00E05786 /* TravauxService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravauxService.swift; sourceTree = "<group>"; };
 		4F38BD2D2F15B0E200E05786 /* TravauxViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravauxViewModel.swift; sourceTree = "<group>"; };
 		4F38BD2F2F15B17000E05786 /* TravauxMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravauxMapView.swift; sourceTree = "<group>"; };
+		D3D0C951210ECAFCA3468D8C /* LineBoardCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineBoardCard.swift; sourceTree = "<group>"; };
+		D3D097E22F8678555558F55A /* StopSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopSheet.swift; sourceTree = "<group>"; };
+		D3D0CC17A83AEC2194CC7B95 /* VehicleSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleSheet.swift; sourceTree = "<group>"; };
 		4F39DE022F1BABC200F24E3D /* NetworkConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkConfiguration.swift; sourceTree = "<group>"; };
 		4F9DFF992F14577200E01BFB /* ParkingMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParkingMapView.swift; sourceTree = "<group>"; };
 		4F9DFF9C2F1457E200E01BFB /* Parking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Parking.swift; sourceTree = "<group>"; };
@@ -182,12 +191,14 @@
 		AAA20014 /* ServerErrorOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerErrorOverlay.swift; sourceTree = "<group>"; };
 		D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleIllustration.swift; sourceTree = "<group>"; };
 		D3D06939C1742F3DE4335973 /* LiveVehicleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVehicleView.swift; sourceTree = "<group>"; };
+		D3D013C680BE4259EE2CC078 /* CloseButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloseButton.swift; sourceTree = "<group>"; };
+		D3D050EEBDC6188A6DB0AAB4 /* LineTrack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineTrack.swift; sourceTree = "<group>"; };
+		D3D0B1C335D665CC34C3A2D5 /* LineBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineBadge.swift; sourceTree = "<group>"; };
 		D3D0932A59F41B0C284F2CAC /* VehicleStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleStage.swift; sourceTree = "<group>"; };
 		D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniatureStage.swift; sourceTree = "<group>"; };
 		D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleCanvas.swift; sourceTree = "<group>"; };
 		D3D0B0E0218D03E22DE352D8 /* VehicleRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VehicleRenderer.swift; sourceTree = "<group>"; };
 		4FCD05E02F17051200390BE1 /* MergedStop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergedStop.swift; sourceTree = "<group>"; };
-		4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransitStopViews.swift; sourceTree = "<group>"; };
 		C07C0000000000000000A001 /* NetworkCutViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkCutViews.swift; sourceTree = "<group>"; };
 		C07C0000000000000000A005 /* LinePageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinePageView.swift; sourceTree = "<group>"; };
 		C07C0000000000000000A007 /* VelovMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelovMapView.swift; sourceTree = "<group>"; };
@@ -212,6 +223,7 @@
 		A1000051 /* DemoShowcase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoShowcase.swift; sourceTree = "<group>"; };
 		A200000C /* TimetableViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableViews.swift; sourceTree = "<group>"; };
 		A1000043 /* LineColorHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineColorHelper.swift; sourceTree = "<group>"; };
+		D3D001F57ECDBE26D193EF92 /* EpochTime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpochTime.swift; sourceTree = "<group>"; };
 		A2000031 /* AppColorTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppColorTokens.swift; sourceTree = "<group>"; };
 		AB100005 /* GlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassStyle.swift; sourceTree = "<group>"; };
 		AB100006 /* CityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CityView.swift; sourceTree = "<group>"; };
@@ -298,6 +310,7 @@
 				D3D05B93110DB6BD6360F13C /* Throttle.swift */,
 				A1000051 /* DemoShowcase.swift */,
 				A1000043 /* LineColorHelper.swift */,
+				D3D001F57ECDBE26D193EF92 /* EpochTime.swift */,
 				A2000031 /* AppColorTokens.swift */,
 				AB100005 /* GlassStyle.swift */,
 				AAA20012 /* ColorHex.swift */,
@@ -394,9 +407,11 @@
 				D3D0D70A2A55FF34999249B7 /* IntroScene.swift */,
 				4FD3050C2F1E68CB00EAFA92 /* WidgetViews.swift */,
 				4FD305042F1E60C600EAFA92 /* DataSourceErrorsSheet.swift */,
-				4FCD05E22F17056D00390BE1 /* TransitStopViews.swift */,
 				C07C0000000000000000A001 /* NetworkCutViews.swift */,
 				4F38BD2F2F15B17000E05786 /* TravauxMapView.swift */,
+				D3D0C951210ECAFCA3468D8C /* LineBoardCard.swift */,
+				D3D097E22F8678555558F55A /* StopSheet.swift */,
+				D3D0CC17A83AEC2194CC7B95 /* VehicleSheet.swift */,
 				4FAB0E1F2F500000000AB001 /* AboutView.swift */,
 				D3D0A767624FD76B5C7DB8DA /* ProjectPosters.swift */,
 				D3D0E6E4DEC0954AD08BA5ED /* AboutOpeningView.swift */,
@@ -427,6 +442,9 @@
 				AAA20014 /* ServerErrorOverlay.swift */,
 				D3D01023B15D79C0740BA866 /* VehicleIllustration.swift */,
 				D3D06939C1742F3DE4335973 /* LiveVehicleView.swift */,
+				D3D013C680BE4259EE2CC078 /* CloseButton.swift */,
+				D3D050EEBDC6188A6DB0AAB4 /* LineTrack.swift */,
+				D3D0B1C335D665CC34C3A2D5 /* LineBadge.swift */,
 				D3D0932A59F41B0C284F2CAC /* VehicleStage.swift */,
 				D3D021E13B184C5EB32C1B9B /* MiniatureStage.swift */,
 				D3D04076052C47DCC5E8E759 /* VehicleCanvas.swift */,
@@ -634,6 +652,9 @@
 				AAA00002 /* ContentView.swift in Sources */,
 				AAA00004 /* Alert.swift in Sources */,
 				4F38BD302F15B17000E05786 /* TravauxMapView.swift in Sources */,
+				D3D1C951210ECAFCA3468D8C /* LineBoardCard.swift in Sources */,
+				D3D197E22F8678555558F55A /* StopSheet.swift in Sources */,
+				D3D1CC17A83AEC2194CC7B95 /* VehicleSheet.swift in Sources */,
 				AAA00005 /* TransportLine.swift in Sources */,
 				AAA00006 /* TCLAPIService.swift in Sources */,
 				AAA00007 /* NotificationService.swift in Sources */,
@@ -663,6 +684,7 @@
 				A1000050 /* DemoShowcase.swift in Sources */,
 				A200000B /* TimetableViews.swift in Sources */,
 				A1000042 /* LineColorHelper.swift in Sources */,
+				D3D101F57ECDBE26D193EF92 /* EpochTime.swift in Sources */,
 				A2000030 /* AppColorTokens.swift in Sources */,
 				AAA20002 /* ColorHex.swift in Sources */,
 				AAA20005 /* AppGroup.swift in Sources */,
@@ -685,12 +707,14 @@
 				AAA20007 /* ServerErrorOverlay.swift in Sources */,
 				D3D11023B15D79C0740BA866 /* VehicleIllustration.swift in Sources */,
 				D3D16939C1742F3DE4335973 /* LiveVehicleView.swift in Sources */,
+				D3D113C680BE4259EE2CC078 /* CloseButton.swift in Sources */,
+				D3D150EEBDC6188A6DB0AAB4 /* LineTrack.swift in Sources */,
+				D3D1B1C335D665CC34C3A2D5 /* LineBadge.swift in Sources */,
 				D3D1932A59F41B0C284F2CAC /* VehicleStage.swift in Sources */,
 				D3D121E13B184C5EB32C1B9B /* MiniatureStage.swift in Sources */,
 				D3D14076052C47DCC5E8E759 /* VehicleCanvas.swift in Sources */,
 				D3D1B0E0218D03E22DE352D8 /* VehicleRenderer.swift in Sources */,
 				4F38BD2A2F15B0BB00E05786 /* TravauxService.swift in Sources */,
-				4FCD05E32F17056D00390BE1 /* TransitStopViews.swift in Sources */,
 				C07C0000000000000000A002 /* NetworkCutViews.swift in Sources */,
 				4FD3050D2F1E68CB00EAFA92 /* WidgetViews.swift in Sources */,
 				AAA00024 /* Vehicle.swift in Sources */,

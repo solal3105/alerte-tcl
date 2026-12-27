@@ -24,13 +24,18 @@ data class StopInfo(
     /** L'heure prévue du véhicule à cet arrêt (epoch, secondes). */
     val aimedTimeEpoch: Long? = null,
     /** Le véhicule y va ; sinon, c'est le dernier qu'il a atteint. */
-    val isAhead: Boolean = false
+    val isAhead: Boolean = false,
+    /** Sa course part de là : il y attend l'heure, ou vient d'en partir. */
+    val isStart: Boolean = false
 ) {
     /** Identifiant TCL de l'arrêt, commun au GeoServer et aux fiches horaires. */
     val numericId: Int? get() = idOf(stopRef)
 
     /** Ce qu'il est pour le véhicule : « Dernier arrêt atteint » ou « Prochain arrêt ». */
     val title: String get() = if (isAhead) VehicleTexts.NEXT_STOP else VehicleTexts.LAST_STOP
+
+    /** Le rang du premier arrêt où le véhicule peut encore prendre quelqu'un, quand celui-ci est au rang [known] de son trajet. */
+    internal fun nextFrom(known: Int): Int = if (isAhead) known else known + 1
 
     /** Où est le véhicule, en une phrase : « Dernier arrêt atteint : Bellecour ». Null sans nom d'arrêt. */
     val line: String? get() = stopName?.let { "$title : $it" }
@@ -64,21 +69,24 @@ data class Vehicle(
     /** Numéro de parc extrait du VehicleRef SIRI (ex. "ActIV:Vehicle:Bus:1512:LOC" → "1512"). */
     val fleetNumber: String? get() = id.split(":").getOrNull(3)?.takeIf { it.isNotEmpty() }
 
+    /** Son retard en secondes, négatif s'il est en avance. Au départ de sa course, il a beau y être en avance, il part à l'heure. */
+    internal val lateness: Int get() = if (knownStop?.isStart == true) delay.coerceAtLeast(0) else delay
+
     /** Ponctualité en une phrase (« 2 min de retard », « À l'heure »), cf. [VehicleTexts]. */
-    val delayText: String get() = VehicleTexts.punctuality(delay)
+    val delayText: String get() = VehicleTexts.punctuality(lateness)
 
     /** Retard ou avance d'au moins une minute : la ponctualité s'écrit alors en orange. */
-    val isOffSchedule: Boolean get() = VehicleTexts.isOffSchedule(delay)
+    val isOffSchedule: Boolean get() = VehicleTexts.isOffSchedule(lateness)
 
     /** Son heure à cet arrêt (epoch, secondes) : l'horaire prévu corrigé du retard constaté. Null quand TCL ne donne pas d'horaire. */
-    val knownStopTimeEpoch: Long? get() = knownStop?.aimedTimeEpoch?.plus(delay)
+    val knownStopTimeEpoch: Long? get() = knownStop?.aimedTimeEpoch?.plus(lateness)
 
     /** Âge de la dernière position transmise par TCL (RecordedAtTime SIRI), en secondes. */
     fun positionAgeSeconds(nowEpochMs: Long): Long? =
         recordedAtEpoch?.let { (nowEpochMs / 1000 - it).coerceAtLeast(0) }
 
     /**
-     * Fraîcheur de la position, pour l'affichage (couleur de l'étiquette et de la fiche).
+     * Fraîcheur de la position.
      * Le flux SIRI TCL republie chaque véhicule toutes les ~15-60 s ; passé
      * [HIDE_AFTER_SECONDS] sans nouvelle position, elle est obsolète : le véhicule
      * quitte la carte et sa fiche, si elle est ouverte, le signale.
@@ -92,14 +100,11 @@ data class Vehicle(
         }
     }
 
-    /**
-     * L'âge de la position, seulement quand elle n'est plus fraîche (« position d'il y a 1 min 10 ») :
-     * une position récente ne mérite pas d'être rappelée. Null sinon.
-     */
-    fun stalenessLine(nowEpochMs: Long): String? {
-        if (positionFreshness(nowEpochMs) == PositionFreshness.FRESH) return null
-        return positionAgeSeconds(nowEpochMs)?.let { "position d'il y a ${formattedAge(it)}" }
-    }
+    /** L'âge de la position : « position d'il y a 1 min 10 ». Null quand TCL ne le donne pas. */
+    fun ageLine(nowEpochMs: Long): String? = positionAgeSeconds(nowEpochMs)?.let { "position d'il y a ${formattedAge(it)}" }
+
+    /** Le même, seulement quand elle n'est plus fraîche : ailleurs que dans la fiche du véhicule, une position récente ne mérite pas d'être rappelée. */
+    fun stalenessLine(nowEpochMs: Long): String? = ageLine(nowEpochMs)?.takeIf { positionFreshness(nowEpochMs) != PositionFreshness.FRESH }
 
     /** False dès que la position est obsolète : le véhicule n'est plus dessiné sur la carte. */
     fun isShownOnMap(nowEpochMs: Long): Boolean = positionFreshness(nowEpochMs) != PositionFreshness.STALE
@@ -110,22 +115,13 @@ data class Vehicle(
 
         /** Formate un âge en texte court ("12 s", "1 min 30", "4 min"). */
         fun formattedAge(seconds: Long): String {
-            if (seconds < 60) return "$seconds s"
+            if (seconds < 60) return "$seconds\u00A0s"
             val m = seconds / 60
             val r = seconds % 60
-            if (m >= 5 || r == 0L) return "$m min"
-            return "$m min ${r.toString().padStart(2, '0')}"
+            if (m >= 5 || r == 0L) return "$m\u00A0min"
+            return "$m\u00A0min\u00A0${r.toString().padStart(2, '0')}"
         }
     }
 }
 
-enum class PositionFreshness {
-    FRESH, AGING, STALE;
-
-    /** Couleur d'état associée (jetons partagés, variantes claire et sombre). */
-    val color: com.alertetcl.shared.design.ThemedColor get() = when (this) {
-        FRESH -> com.alertetcl.shared.design.AppColors.fresh
-        AGING -> com.alertetcl.shared.design.AppColors.aging
-        STALE -> com.alertetcl.shared.design.AppColors.stale
-    }
-}
+enum class PositionFreshness { FRESH, AGING, STALE }

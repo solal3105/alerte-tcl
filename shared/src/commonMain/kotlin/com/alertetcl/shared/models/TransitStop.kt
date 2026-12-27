@@ -77,8 +77,10 @@ class StopFinder internal constructor(internal val stops: List<TransitStop>) {
      * celui où le véhicule va (mesuré sur 23 minutes de tout le réseau, le 27 décembre 2026).
      *
      * @param bearing le cap tel que TCL le donne, null s'il n'y est pas ; un cap de 0 y est écrit.
+     * @param order le rang de l'arrêt dans la course du véhicule, à partir de 1.
      */
-    fun stop(ref: String, aimedTimeEpoch: Long?, bearing: Double?) = StopInfo(ref, find(ref)?.nom, aimedTimeEpoch, isAhead = bearing == null)
+    fun stop(ref: String, aimedTimeEpoch: Long?, bearing: Double?, order: Int?) =
+        StopInfo(ref, find(ref)?.nom, aimedTimeEpoch, isAhead = bearing == null, isStart = order == 1)
 
     /** Le nom d'un terminus. */
     fun destination(ref: String): String? = find(ref)?.nom
