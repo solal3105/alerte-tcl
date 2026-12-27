@@ -271,6 +271,8 @@ bleu ne suit que les changements de cap qui se voient (`SteadyCompass`).
 Les badges des arrêts se dessinent un à un, quand la carte les demande (`OnStyleImageMissingListener`) : préparés d'avance, ceux de tout
 le réseau occupaient 70 Mo à chaque ouverture de l'onglet, pour les quelques dizaines qu'on voit. Une carte quittée se vide avant de se
 fermer (`rememberManagedMapView`) : Compose garde un moment la vue des derniers écrans quittés, et chacune gardait toutes ses images.
+Elle s'arrête aussi à ce moment-là, même si l'onglet l'avait déjà arrêtée en le quittant : une carte qui n'est prête qu'après se met en
+marche d'elle-même, et son point bleu fermait l'application en tournant sur une carte fermée.
 
 Une carte s'ouvre là où l'on est sans passer par la ville (`MapOpening`, module partagé, testé ; `opensOnUser` sur iOS, `openMap` sur
 Android) : partir de la ville puis plonger sur nous lui faisait dessiner tout le chemin au moment où le téléphone a le plus à faire. Sur

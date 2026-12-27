@@ -104,6 +104,9 @@ internal fun rememberManagedMapView(): MapView {
     DisposableEffect(Unit) {
         mapView.onCreate(null)
         onDispose {
+            // Un onglet quitté arrête sa carte aussitôt, mais une carte qui n'est prête qu'après se met en marche d'elle-même : son point
+            // bleu tournait encore une fois la carte fermée, ce qui fermait l'application
+            mapView.onStop()
             // Compose retient la vue d'écrans déjà quittés, et la carte ses images et ses tracés avec elle : elle les rend en partant
             mapView.getMapAsync { it.setStyle(Style.Builder()) }
             mapView.onDestroy()
