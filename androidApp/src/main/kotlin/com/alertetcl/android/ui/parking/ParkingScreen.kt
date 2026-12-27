@@ -85,6 +85,7 @@ import com.alertetcl.shared.models.ParkingState
 import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.android.ui.components.MapTopBar
+import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.enableLocationComponent
@@ -95,6 +96,7 @@ import com.alertetcl.android.ui.openUrl
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
 import com.google.gson.JsonObject
+import kotlinx.coroutines.delay
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
@@ -156,24 +158,12 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
         currentRegion.value?.let { vm.loadInRegion(it) }
     }
 
-    // Retour au premier plan : relire tout de suite ce qui a vieilli, sans attendre la minute (parité iOS
-    // scenePhase). Les arceaux et les places de deux-roues, qui ne changent pas, restent gardés.
-    val parkingLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(parkingLifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
-                currentRegion.value?.let { vm.loadInRegion(it) }
-            }
-        }
-        parkingLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { parkingLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Rechargement silencieux toutes les minutes pour les données en direct des voitures.
-    LaunchedEffect(isLive) {
-        if (!isLive) return@LaunchedEffect
-        while (true) {
-            kotlinx.coroutines.delay(60_000)
+    // Au retour au premier plan, relire ce qui a vieilli (parité iOS scenePhase) : les arceaux et les places de deux-roues, qui ne
+    // changent pas, restent gardés. Puis, sans bruit, les places des voitures toutes les minutes.
+    WhileShown(isLive) {
+        currentRegion.value?.let { vm.loadInRegion(it) }
+        while (isLive) {
+            delay(60_000)
             currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }
         }
     }

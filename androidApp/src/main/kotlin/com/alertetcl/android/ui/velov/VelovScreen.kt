@@ -49,14 +49,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.alertetcl.android.data.FavoritesStore
 import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.MapTopBar
+import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
@@ -157,21 +155,13 @@ fun VelovScreen() {
     val mapHeight = remember { mutableFloatStateOf(0f) }
     val statusBarHeight = WindowInsets.statusBars.getTop(density)
 
-    // Relevé des stations : au premier affichage, toutes les minutes, et au retour au premier plan.
-    LaunchedEffect(Unit) {
+    // Relevé des stations toutes les minutes. En arrivant, le dernier suffit s'il a moins d'une minute.
+    WhileShown {
         vm.loadInRegion(LYON)
         while (true) {
             delay(REFRESH_MS)
             vm.loadInRegion(LYON, forceRefresh = true)
         }
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) vm.loadInRegion(LYON, forceRefresh = true)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Mode démo « velov… » : la carte est centrée sur la scène place Bellecour, puis la fiche d'une station
@@ -243,8 +233,8 @@ fun VelovScreen() {
                 if (opening && demo == null) recenterOnUser(context, map, unlessMoved = true)
             }
         }
-        LaunchedEffect(mapLibreMap) {
-            val map = mapLibreMap ?: return@LaunchedEffect
+        WhileShown(mapLibreMap) {
+            val map = mapLibreMap ?: return@WhileShown
             while (true) {
                 here = map.knownPosition()
                 delay(POSITION_MS)

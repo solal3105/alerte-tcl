@@ -138,7 +138,7 @@ class StreetRide internal constructor(
 }
 
 /** De combien se tourner pour aller d'un cap à un autre au plus court, en degrés dans le sens des aiguilles d'une montre. */
-internal fun turn(from: Double, to: Double): Double = (to - from + 540).mod(360.0) - 180
+fun turn(from: Double, to: Double): Double = (to - from + 540).mod(360.0) - 180
 
 /** Un point de la carte à plat autour de Lyon, en mètres vers l'est et vers le nord. */
 internal class Flat(val x: Double, val y: Double) {

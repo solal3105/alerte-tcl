@@ -24,15 +24,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.geo.turn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.location.CompassEngine
+import org.maplibre.android.location.CompassListener
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -40,6 +44,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import kotlin.math.abs
 
 // ── Styles de fond de carte ─────────────────────────────────────────────────
 // Tuiles OpenFreeMap — 100% gratuit, sans clé API
@@ -94,12 +99,15 @@ internal fun rememberManagedMapView(): MapView {
     }
     DisposableEffect(Unit) {
         mapView.onCreate(null)
+        onDispose { mapView.onDestroy() }
+    }
+    // En arrière-plan, la carte ne demande plus ni la position ni la boussole
+    LifecycleStartEffect(mapView) {
         mapView.onStart()
         mapView.onResume()
-        onDispose {
+        onStopOrDispose {
             mapView.onPause()
             mapView.onStop()
-            mapView.onDestroy()
         }
     }
     return mapView
@@ -130,6 +138,40 @@ internal fun enableLocationComponent(context: Context, map: MapLibreMap, style: 
         isLocationComponentEnabled = true
         renderMode = RenderMode.COMPASS
         cameraMode = CameraMode.NONE
+        // Chaque pas du point redessine la carte entière
+        setMaxAnimationFps(30)
+        compassEngine?.takeIf { it !is SteadyCompass }?.let { compassEngine = SteadyCompass(it) }
+    }
+}
+
+/**
+ * La boussole du point bleu, sans ses frémissements. Celle de MapLibre annonce un nouveau cap deux fois par seconde, même d'un dixième de
+ * degré, et chacun s'anime pendant une demi-seconde : la carte se redessinait sans arrêt dans la main de quelqu'un qui ne bouge pas.
+ */
+private class SteadyCompass(private val compass: CompassEngine) : CompassEngine by compass {
+    private val relays = mutableMapOf<CompassListener, CompassListener>()
+
+    override fun addCompassListener(listener: CompassListener) {
+        val relay = object : CompassListener by listener {
+            private var shown: Double? = null
+
+            override fun onCompassChanged(heading: Float) {
+                if (shown?.let { abs(turn(it, heading.toDouble())) < VISIBLE_TURN } == true) return
+                shown = heading.toDouble()
+                listener.onCompassChanged(heading)
+            }
+        }
+        relays[listener] = relay
+        compass.addCompassListener(relay)
+    }
+
+    override fun removeCompassListener(listener: CompassListener) {
+        relays.remove(listener)?.let(compass::removeCompassListener)
+    }
+
+    private companion object {
+        /** En degrés : en dessous, personne ne voit le point tourner. */
+        const val VISIBLE_TURN = 3.0
     }
 }
 

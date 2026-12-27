@@ -60,7 +60,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -83,6 +82,8 @@ import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.TimetableStopGroup
 import com.alertetcl.shared.models.TimetableTexts
 import com.alertetcl.android.ui.colorFromHex
+import com.alertetcl.android.ui.components.WhileShown
+import com.alertetcl.android.ui.components.rememberNow
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.TimetableCall
@@ -347,8 +348,7 @@ private fun StopTimesScreen(
     var live by remember(timetable, stopIndexes) { mutableStateOf<List<Passage>?>(null) }
     val stopIds = remember(timetable, stopIndexes) { stopIndexes.mapNotNull { timetable.stops.getOrNull(it)?.id } }
     // Même état que la fiche d'arrêt, recalculé chaque seconde : un départ ne se grise qu'une fois le bus passé.
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); nowMs = System.currentTimeMillis() } }
+    val nowMs by rememberNow(1_000)
     val approaching = remember(vehicles, timetable, stopIds) {
         StopApproach.approaching(vehicles, timetable, stopIds, stopName, System.currentTimeMillis())
     }
@@ -377,7 +377,7 @@ private fun StopTimesScreen(
     }
 
     if (isServiceDay) {
-        LaunchedEffect(stopIds) {
+        WhileShown(stopIds) {
             val termini = runCatching { LineTermini.all() }.getOrDefault(emptyMap())
             while (true) {
                 val all = stopIds.flatMap { id -> runCatching { TransitStopService.shared.fetchPassagesForStop(id) }.getOrDefault(emptyList()) }

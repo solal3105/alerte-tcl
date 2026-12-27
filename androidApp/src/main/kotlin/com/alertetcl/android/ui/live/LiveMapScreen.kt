@@ -85,7 +85,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -154,7 +153,9 @@ import com.alertetcl.shared.design.AppColors
 import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.LineNumberText
 import com.alertetcl.android.ui.components.VehicleIllustration
+import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.openCard
+import com.alertetcl.android.ui.components.rememberNow
 import com.alertetcl.android.ui.components.rememberReducedMotion
 import com.alertetcl.android.ui.vehicle3d.LiveVehicleView
 import com.alertetcl.shared.geo.LinePath
@@ -182,6 +183,7 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -223,6 +225,9 @@ private const val CUT_TAP_REACH_DP = 12f
 
 // Le temps, en secondes, entre deux pas des véhicules de l'écran dans les rues, et de celui qu'on suit.
 private const val FRAME = 0.033
+
+// Le temps, en secondes, que mettent les noms de la carte à prendre leur place une fois qu'elle s'est arrêtée.
+private const val NAMES_SETTLE = 1.0
 
 // Précompilé une seule fois — réutilisé dans les LaunchedEffect (parité iOS : aucune allocation par tick)
 private val ICON_KEY_REGEX = Regex("[^A-Za-z0-9]")
@@ -297,8 +302,7 @@ fun LiveMapScreen(
     val networkCuts by alertsVm.networkCuts.collectAsState()
     // Instant de lecture des coupures (secondes), avancé chaque minute : une ligne coupée ce soir passe
     // en pointillés à l'heure dite sans attendre une nouvelle lecture.
-    var cutsNow by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
-    LaunchedEffect(Unit) { while (true) { delay(60_000); cutsNow = System.currentTimeMillis() / 1000 } }
+    val cutsNow = rememberNow(60_000).longValue / 1000
     // Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     var cutPreview by remember { mutableStateOf<NetworkCut?>(null) }
     // Feuille « Lignes et horaires » ouverte, et sur quelle page : la capsule, une ligne coupée touchée
@@ -619,10 +623,7 @@ fun LiveMapScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Messages contextuels : flux vide alors que tout fonctionne, ou données figées.
-            var statusNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-            LaunchedEffect(Unit) {
-                while (true) { delay(5_000); statusNowMs = System.currentTimeMillis() }
-            }
+            val statusNowMs by rememberNow(5_000)
             if (vehiclesError == null && !isLoading && lastUpdateMs != null && vehicles.isEmpty()) {
                 StatusCapsule("TCL ne transmet aucune position en ce moment")
             }
@@ -881,6 +882,10 @@ fun LiveMapScreen(
                 try {
                     var nextStep = 0.0
                     var shown: Pair<String?, String?>? = null
+                    var drawn: String? = null
+                    var seenFrom: MapCamera? = null
+                    var movedAt = 0.0
+                    var namesFade: Boolean? = null
                     // Un changement de style invalide `source` : sortir plutôt que crasher
                     while (style.isFullyLoaded) {
                         val now = System.currentTimeMillis() / 1000.0
@@ -889,11 +894,24 @@ fun LiveMapScreen(
                         val isChanging = followed.show(vehicle, vehicle?.let { vm.placeOf(it, now) }, now)
 
                         val camera = readMapCamera(map)
+                        if (camera != seenFrom) {
+                            seenFrom = camera
+                            movedAt = now
+                        }
+                        // À chaque pas d'un véhicule, MapLibre replace les noms de la carte et les fond pendant un tiers de seconde : même
+                        // immobile, elle se redessinait sans arrêt. Ils ne se fondent que quand elle bouge.
+                        val isMapMoving = now - movedAt < NAMES_SETTLE
+                        if (namesFade != isMapMoving) {
+                            namesFade = isMapMoving
+                            style.transition = TransitionOptions(300, 0, isMapMoving)
+                        }
                         val wanted = focusedId to followed.withoutMarker
                         if (now >= nextStep || wanted != shown) {
                             shown = wanted
                             val current = vehiclesRef.value.filter { it.id != followed.withoutMarker && (!camera.showsStreets || it.coordinate in camera.visible) }
-                            source.setGeoJson(buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, now, tickSb))
+                            val geojson = buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, now, tickSb)
+                            if (geojson != drawn) source.setGeoJson(geojson)
+                            drawn = geojson
                             val isMoving = current.any { vm.isMoving(it, now) }
                             nextStep = now + when {
                                 isMoving && camera.showsStreets -> FRAME
@@ -1223,13 +1241,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                     // Fraîcheur de la position : âge de la dernière transmission TCL,
                     // mis à jour chaque seconde tant que la fiche est ouverte.
                     if (v.recordedAtEpoch != null) {
-                        var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
-                        LaunchedEffect(Unit) {
-                            while (true) {
-                                nowMs = System.currentTimeMillis()
-                                delay(1_000)
-                            }
-                        }
+                        val nowMs by rememberNow(1_000)
                         val age = v.positionAgeSeconds(nowMs) ?: 0L
                         val freshness = v.positionFreshness(nowMs)
                         Row(
@@ -1519,7 +1531,7 @@ private fun MergedStopDetailSheet(
     // perçue est celle du plus rapide, pas du plus lent. Les bouts de ligne sont gardés d'une fois sur l'autre : les redemander ne coûte
     // rien, et ils reviennent avec le réseau.
     var refreshes by remember(answers) { mutableIntStateOf(0) }
-    LaunchedEffect(answers, refreshes) {
+    WhileShown(answers, refreshes) {
         while (true) {
             answers.startRefresh()
             coroutineScope {
@@ -1559,8 +1571,7 @@ private fun MergedStopDetailSheet(
         }
     }
     // L'état de chaque passage se recalcule chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); nowMs = System.currentTimeMillis() } }
+    val nowMs by rememberNow(1_000)
     val minute by remember { derivedStateOf { nowMs / 60_000 } }
     val stopCuts = remember(networkCuts, minute) {
         NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, minute * 60)
@@ -1651,8 +1662,7 @@ private fun StopSheetNotice(notice: StopNotice, onRetry: () -> Unit) {
  */
 @Composable
 private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: () -> Unit, onClose: () -> Unit) {
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); nowMs = System.currentTimeMillis() } }
+    val nowMs by rememberNow(1_000)
     val lineColor = colorFromHex(LineColors.backgroundHex(focus.line))
     val lineText = colorFromHex(LineColors.textHex(focus.line))
     Row(
