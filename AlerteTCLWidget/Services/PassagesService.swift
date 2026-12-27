@@ -100,12 +100,13 @@ enum PassagesService {
         let lineKey = WidgetLinePalette.key(for: stop.line)
         let cacheKey = "passages.\(stop.stopId).\(lineKey).\(WidgetDirectionMatching.tokens(stop.direction).joined())"
         do {
-            let response = try await WidgetNetwork.json(Response.self, from: "\(ProxyEndpoint.baseURL)/passages?id=\(stop.stopId)")
+            let announced = try await WidgetNetwork.json(Response.self, from: "\(ProxyEndpoint.baseURL)/passages?id=\(stop.stopId)").values
+                .filter { WidgetLinePalette.key(for: $0.ligne) == lineKey }
+            let destinations = await TimetableService.sameWay(Set(announced.map(\.direction)), from: stop)
             var seen = Set<Date>()
-            let departures = response.values
+            let departures = announced
                 .compactMap { value -> WidgetDeparture? in
-                    guard WidgetLinePalette.key(for: value.ligne) == lineKey,
-                          WidgetDirectionMatching.namesMatch(value.direction, stop.direction),
+                    guard destinations.contains(value.direction),
                           let time = apiFormatter.date(from: value.heurepassage),
                           time >= now.addingTimeInterval(-pastTolerance),
                           time <= now.addingTimeInterval(horizon),

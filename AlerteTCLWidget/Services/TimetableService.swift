@@ -70,6 +70,20 @@ enum TimetableService {
         return result
     }
 
+    /// Les `destinations` annoncées au quai qui sont dans le sens du widget : son terminus et, d'après la fiche horaire, ceux des courses qui
+    /// s'arrêtent avant (tous les T4 vers La Doua le week-end). La fiche n'est lue que s'il y en a d'autres que le terminus.
+    static func sameWay(_ destinations: Set<String>, from stop: WidgetStop) async -> Set<String> {
+        let known = destinations.filter { WidgetDirectionMatching.namesMatch($0, stop.direction) }
+        let others = destinations.subtracting(known)
+        guard !others.isEmpty, let timetable = await timetable(for: stop) else { return known }
+        let here = Set(stopIndexes(in: timetable, stop: stop))
+        let ends = timetable.patterns.compactMap { pattern -> String? in
+            guard let last = pattern.last, pattern.dropLast().contains(where: here.contains) else { return nil }
+            return timetable.stops[last].name
+        }
+        return known.union(others.filter { other in ends.contains { WidgetDirectionMatching.sameName($0, other) } })
+    }
+
     // MARK: - Chargement
 
     /// La fiche du sens : d'abord le sens dont le terminus correspond, sinon celui dont un quai porte l'identifiant de l'arrêt.
