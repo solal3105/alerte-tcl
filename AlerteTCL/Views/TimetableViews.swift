@@ -365,8 +365,7 @@ private struct TimetableDayList: View {
 
     @Environment(\.liveVehicles) private var vehicles
     @State private var showOtherDays = false
-    @State private var livePassages: [Shared.Passage] = []
-    @State private var liveLoaded = false
+    @State private var live = LiveDepartures.companion.LOADING
     @State private var approaching: [ApproachingVehicle] = []
     @State private var day: TimetableDay
     @State private var otherDays: [Date]
@@ -409,7 +408,7 @@ private struct TimetableDayList: View {
     private func upcoming(at nowMs: Int64) -> [PassageStatus] {
         guard isServiceDay else { return [] }
         return TimetableLive.shared.upcoming(
-            passages: livePassages, approaching: approaching, timetable: timetable,
+            passages: live.passages, approaching: approaching, timetable: timetable,
             stopIndexes: TimetableFormat.kotlinInts(stopIndexes), nowEpochMs: nowMs
         )
     }
@@ -436,7 +435,7 @@ private struct TimetableDayList: View {
                     scrollToNext(proxy)
                 }
                 // Le bloc « En direct » change de hauteur en arrivant : on recale la liste sur le prochain passage.
-                .onChange(of: liveLoaded) { _, _ in scrollToNext(proxy) }
+                .onChange(of: live.isLoading) { _, _ in scrollToNext(proxy) }
             }
         }
         .task(id: stopIndexes) { await refreshLive() }
@@ -539,18 +538,18 @@ private struct TimetableDayList: View {
     // MARK: Passages en direct
 
     /// Les passages suivis en direct, écrits comme sur la fiche d'arrêt.
-    private func liveSection(_ live: [PassageStatus], nowMs: Int64) -> some View {
+    private func liveSection(_ coming: [PassageStatus], nowMs: Int64) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionLabel(text: "En direct")
-            if live.isEmpty {
-                Text(liveLoaded ? PassageTexts.shared.NONE_ANNOUNCED : "Chargement des passages en direct…")
+            if coming.isEmpty {
+                Text(live.notice)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 8)
             } else {
                 VStack(spacing: 6) {
-                    ForEach(Array(live.enumerated()), id: \.offset) { _, status in liveRow(status, nowMs: nowMs) }
+                    ForEach(Array(coming.enumerated()), id: \.offset) { _, status in liveRow(status, nowMs: nowMs) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
@@ -579,14 +578,13 @@ private struct TimetableDayList: View {
     private func refreshLive() async {
         while !Task.isCancelled {
             if isServiceDay {
-                var all: [Shared.Passage] = []
+                var received: [Shared.Passage]?
                 for stopId in stopIds {
                     if let passages = try? await Shared.TransitStopService.companion.shared.fetchPassagesForStop(stopId: stopId) {
-                        all.append(contentsOf: passages)
+                        received = (received ?? []) + passages
                     }
                 }
-                livePassages = TimetableLive.shared.nextPassages(passages: all, timetable: timetable, stopIndexes: TimetableFormat.kotlinInts(stopIndexes))
-                liveLoaded = true
+                live = live.refreshed(received: received, timetable: timetable, stopIndexes: TimetableFormat.kotlinInts(stopIndexes))
             }
             await NetworkConfiguration.pause(milliseconds: 30_000)
         }

@@ -12,7 +12,7 @@ import com.alertetcl.shared.models.PassageStatus
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopApproach
 import com.alertetcl.shared.models.Vehicle
-import com.alertetcl.shared.models.Passage
+import com.alertetcl.shared.models.LiveDepartures
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -343,7 +343,7 @@ private fun StopTimesScreen(
     val day = remember(timetable, stopIndexes, date) { TimetableDay(timetable, stopIndexes, date.toString()) }
     val isServiceDay = date == today
     // Passages en direct, rafraîchis toutes les 30 secondes tant que la journée en cours est affichée.
-    var live by remember(timetable, stopIndexes) { mutableStateOf<List<Passage>?>(null) }
+    var live by remember(timetable, stopIndexes) { mutableStateOf(LiveDepartures.LOADING) }
     val stopIds = remember(timetable, stopIndexes) { stopIndexes.mapNotNull { timetable.stops.getOrNull(it)?.id } }
     val approaching = remember(vehicles, timetable, stopIds) {
         StopApproach.approaching(vehicles, timetable, stopIds, stopName, System.currentTimeMillis())
@@ -352,7 +352,7 @@ private fun StopTimesScreen(
     // seule à se redessiner.
     val now = rememberNow(1_000)
     val upcoming by remember(timetable, stopIndexes, approaching) {
-        derivedStateOf { TimetableLive.upcoming(live.orEmpty(), approaching, timetable, stopIndexes, now.longValue) }
+        derivedStateOf { TimetableLive.upcoming(live.passages, approaching, timetable, stopIndexes, now.longValue) }
     }
     // Rang du prochain départ dans la grille de la journée en cours ; null pour un autre jour.
     val nextIndex by remember(day, isServiceDay, approaching) {
@@ -366,8 +366,8 @@ private fun StopTimesScreen(
     if (isServiceDay) {
         WhileShown(stopIds) {
             while (true) {
-                val all = stopIds.flatMap { id -> runCatching { TransitStopService.shared.fetchPassagesForStop(id) }.getOrDefault(emptyList()) }
-                live = TimetableLive.nextPassages(all, timetable, stopIndexes)
+                val answers = stopIds.mapNotNull { id -> runCatching { TransitStopService.shared.fetchPassagesForStop(id) }.getOrNull() }
+                live = live.refreshed(answers.takeIf { it.isNotEmpty() }?.flatten(), timetable, stopIndexes)
                 delay(PhoneNetwork.pauseMs(30_000))
             }
         }
@@ -379,7 +379,7 @@ private fun StopTimesScreen(
     }
     val listState: LazyListState = rememberLazyListState()
     // Ouvre la liste sur l'heure du prochain passage, et l'y recale quand le direct arrive. Ensuite, elle reste où on l'a laissée.
-    LaunchedEffect(day, live != null) {
+    LaunchedEffect(day, live.isLoading) {
         val next = nextIndex ?: return@LaunchedEffect
         val index = day.hours.indexOfFirst { it.hasNext(next) }
         if (index >= 0) listState.scrollToItem(index + 2)  // après les sections « En direct » et le libellé
@@ -418,7 +418,7 @@ private fun StopTimesScreen(
                 item { StaleNotice(TimetableTexts.staleNotice(timetable.validToDate.formatLong().lowercase())) }
             }
             if (isServiceDay) {
-                item { LiveSection(upcoming.filter { it.phase.isLive }.takeIf { live != null }, now.longValue) }
+                item { LiveSection(upcoming.filter { it.phase.isLive }, live.notice, now.longValue) }
             }
             if (day.hours.isEmpty()) {
                 item { EmptyText("Aucun passage prévu ce jour-là à cet arrêt.") }
@@ -458,29 +458,25 @@ private fun StopTimesScreen(
     }
 }
 
-/** Les passages suivis en direct à cet arrêt, avec le même gros texte que la fiche d'arrêt ; null pendant le chargement. */
+/** Les passages suivis en direct à cet arrêt, avec le même gros texte que la fiche d'arrêt ; sans aucun, [notice] dit pourquoi. */
 @Composable
-private fun LiveSection(live: List<PassageStatus>?, nowMs: Long) {
+private fun LiveSection(live: List<PassageStatus>, notice: String, nowMs: Long) {
     Column(modifier = Modifier.padding(bottom = 8.dp)) {
         SectionLabel("En direct", Modifier.padding(start = 20.dp, top = 12.dp))
-        when {
-            live == null -> Text("Chargement des passages en direct…", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-            live.isEmpty() -> Text(PassageTexts.NONE_ANNOUNCED, style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-            else -> Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                live.forEach { status ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            PassageHeadline(status, nowMs, fontSize = 17.sp)
-                            PassageTexts.rowDetail(status, nowMs)?.let {
-                                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
+        if (live.isEmpty()) Text(notice, style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        else Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            live.forEach { status ->
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        PassageHeadline(status, nowMs, fontSize = 17.sp)
+                        PassageTexts.rowDetail(status, nowMs)?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

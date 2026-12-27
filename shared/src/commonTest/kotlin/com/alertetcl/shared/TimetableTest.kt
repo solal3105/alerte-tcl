@@ -1,6 +1,8 @@
 package com.alertetcl.shared
 
 import com.alertetcl.shared.models.DirectionMatching
+import com.alertetcl.shared.models.StopNotice
+import com.alertetcl.shared.models.LiveDepartures
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.LineTimetable
@@ -300,7 +302,8 @@ class TimetableTest {
             passage("C12", "Grange Blanche", "21:52:00", "T"),
         )
         val bellecour = listOf(1)
-        val next = TimetableLive.nextPassages(passages, timetable, bellecour)
+        val live = LiveDepartures.LOADING.refreshed(passages, timetable, bellecour)
+        val next = live.passages
         assertEquals(listOf("Grange Blanche", "Hôp. Feyzin Vénissieux"), next.map { it.direction })
         // La course plus courte dit où elle va, et la grille ne la donne pas pour passée
         val now = TimetableTime.epochSeconds("2026-09-15", 1310) * 1000
@@ -308,6 +311,12 @@ class TimetableTest {
         assertEquals("prévu 21:52\u00A0· jusqu'à Grange Blanche", PassageTexts.rowDetail(upcoming[0], now))
         assertEquals("21:55", PassageTexts.rowDetail(upcoming[1], now))
         assertEquals(0, TimetableDay(timetable, bellecour, "2026-09-15").nextIndex(upcoming, now))
+        // Dans un tunnel, ils restent ; la page ne dit jamais que rien n'est annoncé quand elle n'a pas pu le lire
+        val underground = live.refreshed(null, timetable, bellecour)
+        assertEquals(next, underground.passages)
+        assertEquals(StopNotice.FAILED.title, underground.notice)
+        assertEquals(PassageTexts.NONE_ANNOUNCED, underground.refreshed(emptyList(), timetable, bellecour).notice)
+        assertTrue(LiveDepartures.LOADING.isLoading && !LiveDepartures.LOADING.refreshed(null, timetable, bellecour).isLoading)
     }
 
     @Test
