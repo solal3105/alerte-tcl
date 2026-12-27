@@ -167,7 +167,8 @@ c'est lui que TCL donne, et dessous « À l'heure ». Le bandeau se retire tant 
 pictogramme du bus juste en dessous faisaient double emploi). De haut en bas :
 
 - le badge de sa ligne et sa destination en grand, puis « 2 min de retard · position d'il y a 32 s », relue chaque seconde. Le retard et
-  l'avance sont en orange ; quand il a quitté la carte faute de position récente, une phrase le dit ;
+  l'avance sont en orange. TCL dit en avance un véhicule garé au départ de sa course : il part à l'heure, et c'est ce qui s'écrit
+  (`Vehicle.lateness`). Quand il a quitté la carte faute de position récente, une phrase le dit ;
 - le véhicule en 3D, posé sur sa ligne (`JourneyTrack`, module partagé, testé) : un trait à sa couleur, d'un bord à l'autre de l'écran,
   pâle derrière lui, plein devant. À gauche l'arrêt qu'il a derrière lui, à droite le prochain, chacun sous son anneau. Quand il en passe un,
   la ligne avance sous lui. Elle commence au départ de sa course et finit à son terminus ;

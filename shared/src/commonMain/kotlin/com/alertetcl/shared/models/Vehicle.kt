@@ -24,7 +24,9 @@ data class StopInfo(
     /** L'heure prévue du véhicule à cet arrêt (epoch, secondes). */
     val aimedTimeEpoch: Long? = null,
     /** Le véhicule y va ; sinon, c'est le dernier qu'il a atteint. */
-    val isAhead: Boolean = false
+    val isAhead: Boolean = false,
+    /** Sa course part de là : il y attend l'heure, ou vient d'en partir. */
+    val isStart: Boolean = false
 ) {
     /** Identifiant TCL de l'arrêt, commun au GeoServer et aux fiches horaires. */
     val numericId: Int? get() = idOf(stopRef)
@@ -67,14 +69,17 @@ data class Vehicle(
     /** Numéro de parc extrait du VehicleRef SIRI (ex. "ActIV:Vehicle:Bus:1512:LOC" → "1512"). */
     val fleetNumber: String? get() = id.split(":").getOrNull(3)?.takeIf { it.isNotEmpty() }
 
+    /** Son retard en secondes, négatif s'il est en avance. Au départ de sa course, il a beau y être en avance, il part à l'heure. */
+    internal val lateness: Int get() = if (knownStop?.isStart == true) delay.coerceAtLeast(0) else delay
+
     /** Ponctualité en une phrase (« 2 min de retard », « À l'heure »), cf. [VehicleTexts]. */
-    val delayText: String get() = VehicleTexts.punctuality(delay)
+    val delayText: String get() = VehicleTexts.punctuality(lateness)
 
     /** Retard ou avance d'au moins une minute : la ponctualité s'écrit alors en orange. */
-    val isOffSchedule: Boolean get() = VehicleTexts.isOffSchedule(delay)
+    val isOffSchedule: Boolean get() = VehicleTexts.isOffSchedule(lateness)
 
     /** Son heure à cet arrêt (epoch, secondes) : l'horaire prévu corrigé du retard constaté. Null quand TCL ne donne pas d'horaire. */
-    val knownStopTimeEpoch: Long? get() = knownStop?.aimedTimeEpoch?.plus(delay)
+    val knownStopTimeEpoch: Long? get() = knownStop?.aimedTimeEpoch?.plus(lateness)
 
     /** Âge de la dernière position transmise par TCL (RecordedAtTime SIRI), en secondes. */
     fun positionAgeSeconds(nowEpochMs: Long): Long? =

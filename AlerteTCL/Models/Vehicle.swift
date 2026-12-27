@@ -124,6 +124,7 @@ struct MonitoredVehicleJourney: Codable {
 struct MonitoredCall: Codable {
     let AimedArrivalTime: String?
     let AimedDepartureTime: String?
+    let Order: Int?
     let StopPointRef: RefValue?
 }
 

@@ -260,6 +260,7 @@ data class VehicleLocation(
 @Serializable
 data class MonitoredCallDto(
     @SerialName("StopPointRef") val StopPointRef: SiriValue? = null,
+    @SerialName("Order") val Order: Int? = null,
     @SerialName("AimedArrivalTime") val AimedArrivalTime: String? = null,
     @SerialName("AimedDepartureTime") val AimedDepartureTime: String? = null
 )

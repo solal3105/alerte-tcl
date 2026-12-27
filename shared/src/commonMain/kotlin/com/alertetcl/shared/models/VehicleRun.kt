@@ -8,7 +8,7 @@ import kotlin.math.abs
  * extrapolé depuis sa position : l'heure d'un arrêt est l'horaire prévu, corrigé du retard constaté à la dernière position transmise.
  */
 internal class VehicleRun private constructor(
-    vehicle: Vehicle,
+    private val vehicle: Vehicle,
     private val known: StopInfo,
     /** L'heure prévue du véhicule à l'arrêt que TCL donne (epoch, secondes). */
     private val aimedEpoch: Long,
@@ -26,11 +26,8 @@ internal class VehicleRun private constructor(
     /** Le rang de l'arrêt où il va : au départ, c'est le deuxième, même s'il peut encore y prendre quelqu'un. */
     val ahead: Int get() = next.coerceAtLeast(1)
 
-    /** Garé au départ, un véhicule en avance ne part pas pour autant avant l'heure. */
-    private val lateness: Int = if (isAtStart) vehicle.delay.coerceAtLeast(0) else vehicle.delay
-
     /** Quand le véhicule devrait être à cet arrêt (epoch, secondes). */
-    fun arrivalAt(call: TimetableCall): Long = aimedEpoch + (call.minutes - at.minutes) * 60L + lateness
+    fun arrivalAt(call: TimetableCall): Long = aimedEpoch + (call.minutes - at.minutes) * 60L + vehicle.lateness
 
     companion object {
         /** Les courses de [timetable] qui passent à l'arrêt que TCL donne à l'heure prévue, à une minute près : la plus juste d'abord. */
