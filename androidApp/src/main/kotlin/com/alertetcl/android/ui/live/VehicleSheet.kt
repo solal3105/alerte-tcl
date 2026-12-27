@@ -26,9 +26,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -283,7 +286,7 @@ private fun Photos(urls: List<String>) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(urls) { url ->
-            WikimediaPhoto(url, ContentScale.Crop, Modifier.size(180.dp, 112.dp).clip(RoundedCornerShape(10.dp)).clickable { opened = url })
+            WikimediaPhoto(url, ContentScale.Crop, Modifier.size(180.dp, 112.dp).clip(RoundedCornerShape(10.dp)).background(Tokens.neutralFill).clickable { opened = url })
         }
     }
     opened?.let { url ->
@@ -299,14 +302,17 @@ private fun Photos(urls: List<String>) {
 /** Une photo de Wikimedia, demandée par le client réseau du module partagé : Coil n'en reçoit rien sur Android. */
 @Composable
 private fun WikimediaPhoto(url: String, contentScale: ContentScale, modifier: Modifier) {
+    var isMissing by remember(url) { mutableStateOf(false) }
     val photo by produceState<ImageBitmap?>(null, url) {
         value = withContext(Dispatchers.IO) {
             WikimediaService.shared.fetchImageBytes(url)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
         }
+        isMissing = value == null
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         photo?.let { Image(it, contentDescription = VehicleTexts.PHOTOS, contentScale = contentScale, modifier = Modifier.fillMaxSize()) }
-            ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            ?: if (isMissing) Icon(Icons.Filled.BrokenImage, contentDescription = VehicleTexts.PHOTOS, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            else CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
     }
 }
 
