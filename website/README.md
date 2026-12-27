@@ -21,24 +21,17 @@ python3 -m http.server 8000
 
 ## URLs à renseigner dans App Store Connect
 
-Une fois déployé (GitHub Pages, Netlify, Cloudflare Pages, Vercel…), remplacez `https://votre-domaine.com` ci-dessous :
-
 | Champ App Store Connect | Valeur |
 | --- | --- |
-| **URL marketing** | `https://votre-domaine.com/` |
-| **URL d'assistance** | `https://votre-domaine.com/support.html` |
-| **URL de politique de confidentialité** | `https://votre-domaine.com/privacy.html` |
+| **URL marketing** | `https://lyon-pocket.netlify.app/` |
+| **URL d'assistance** | `https://lyon-pocket.netlify.app/support.html` |
+| **URL de politique de confidentialité** | `https://lyon-pocket.netlify.app/privacy.html` |
 | **Copyright** | `2026 Solal Gendrin` |
 
-## Déploiement rapide (Cloudflare Pages)
+## Mise en ligne
 
-```bash
-# Depuis la racine du repo
-cd website
-npx wrangler pages deploy . --project-name lyon-pocket
-```
-
-Ou GitHub Pages : pousser le dossier `website/` sur une branche `gh-pages` et activer Pages dans les settings du repo.
+Netlify publie ce dossier sur <https://lyon-pocket.netlify.app> à chaque changement qui arrive sur `main` (`netlify.toml`, à la racine).
+Une proposition de modification qui touche `website/` reçoit d'abord son aperçu, à une adresse à part.
 
 ## Aucune dépendance
 

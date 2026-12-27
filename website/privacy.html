@@ -17,6 +17,7 @@
 .doc .updated { color: var(--muted); font-size: 14px; margin-bottom: 40px; }
 .doc h2 { font-size: 22px; font-weight: 700; margin: 40px 0 12px; letter-spacing: -0.01em; }
 .doc p, .doc li { color: var(--ink-soft); font-size: 16px; line-height: 1.75; }
+.doc p + p { margin-top: 12px; }
 .doc ul { padding-left: 22px; margin: 8px 0; }
 .doc a { color: var(--green); font-weight: 500; }
 .doc a:hover { text-decoration: underline; }
@@ -55,10 +56,10 @@
 <main class="doc">
   <a href="index.html" class="back">← Retour à l'accueil</a>
   <h1>Politique de confidentialité</h1>
-  <p class="updated">Dernière mise à jour : avril 2026</p>
+  <p class="updated">Dernière mise à jour : 27 décembre 2026</p>
 
   <div class="summary-box">
-    <strong>En résumé :</strong> Lyon Pocket ne collecte, ne stocke et ne transmet <strong>aucune donnée personnelle</strong>. L'application fonctionne entièrement en local sur votre appareil.
+    <strong>En résumé :</strong> Lyon Pocket ne collecte et ne conserve <strong>aucune donnée personnelle</strong>. L'application n'a ni compte, ni publicité, ni outil de mesure d'audience, et vos réglages restent sur votre appareil.
   </div>
 
   <h2>1. Données de localisation</h2>
@@ -67,13 +68,14 @@
     <li>centrer la carte sur votre position actuelle ;</li>
     <li>afficher les arrêts, véhicules et parkings à proximité.</li>
   </ul>
-  <p>Votre position n'est <strong>jamais transmise</strong> à un serveur. Elle est traitée uniquement sur votre appareil et n'est pas enregistrée.</p>
+  <p>Votre position n'est <strong>ni enregistrée, ni envoyée à Lyon Pocket</strong> : elle est traitée sur votre appareil.</p>
+  <p>Pour afficher une carte, l'application doit en revanche demander ce qui se trouve dans la zone affichée. Le fond de carte vient d'Apple sur iPhone, d'OpenFreeMap et d'Esri sur Android ; les arceaux vélos et les places deux-roues viennent de la Métropole de Lyon. Sur iPhone, le widget «&nbsp;Travaux autour de moi&nbsp;» demande aussi à la Métropole les chantiers proches de vous. Ces services reçoivent donc une zone, qui peut être celle où vous vous trouvez. L'application n'y joint ni nom, ni identifiant.</p>
 
   <h2>2. Données réseau</h2>
   <p>L'application interroge un proxy Cloudflare Workers pour récupérer les données temps réel du réseau TCL (alertes, horaires, véhicules, lignes). Ces requêtes ne contiennent aucune donnée personnelle et ne sont pas associées à votre identité.</p>
 
   <h2>3. Notifications</h2>
-  <p>Si vous activez les notifications, Lyon Pocket utilise les services de notifications push d'Apple (APNs) pour vous informer des perturbations sur les lignes que vous suivez. Aucun identifiant personnel n'est transmis à un tiers.</p>
+  <p>Si vous activez les notifications, c'est votre appareil qui vérifie les perturbations des lignes que vous suivez et qui vous prévient. La liste de ces lignes ne le quitte pas, et aucun identifiant personnel n'est transmis à un tiers.</p>
 
   <h2>4. Données stockées localement</h2>
   <p>Les préférences (lignes suivies, arrêts favoris, configuration du widget) sont stockées <strong>localement sur votre appareil</strong> via UserDefaults. Ces données ne quittent jamais votre appareil.</p>
