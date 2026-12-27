@@ -1,15 +1,9 @@
 package com.alertetcl.shared.models
 
-/** La section « En direct » de la fiche horaire d'un arrêt, dans le même état que sur la fiche de l'arrêt : au plus trois passages. */
-object TimetableLive {
-    fun upcoming(passages: List<Passage>, approaching: List<ApproachingVehicle>, timetable: LineTimetable, stopIndexes: List<Int>, nowEpochMs: Long): List<PassageStatus> =
-        StopBoard.upcoming(
-            passages, approaching, timetable, stopIndexes, nowEpochMs,
-            limit = SHOWN, terminus = timetable.terminusFrom(stopIndexes) ?: timetable.headsign
-        )
-}
-
-/** Les passages annoncés dans cette section, relus toutes les trente secondes. Quand elle n'en montre aucun, [notice] dit pourquoi. */
+/**
+ * Les passages annoncés dans la section « En direct » de la fiche horaire d'un arrêt, relus toutes les trente secondes. Quand elle n'en
+ * montre aucun, [notice] dit pourquoi.
+ */
 class LiveDepartures private constructor(val passages: List<Passage>, val notice: String) {
     val isLoading: Boolean get() = this === LOADING
 
@@ -19,6 +13,9 @@ class LiveDepartures private constructor(val passages: List<Passage>, val notice
         else LiveDepartures(next(received, timetable, stopIndexes), PassageTexts.NONE_ANNOUNCED)
 
     companion object {
+        /** Combien de passages montre la section. */
+        const val SHOWN = 3
+
         val LOADING = LiveDepartures(emptyList(), "Chargement des passages en direct…")
 
         /**
@@ -33,5 +30,3 @@ class LiveDepartures private constructor(val passages: List<Passage>, val notice
                 .take(SHOWN)
     }
 }
-
-private const val SHOWN = 3

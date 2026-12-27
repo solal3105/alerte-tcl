@@ -407,10 +407,7 @@ private struct TimetableDayList: View {
     /// Passages à venir à l'instant `nowMs`, dans le même état que sur la fiche d'arrêt ; aucun pour un autre jour.
     private func upcoming(at nowMs: Int64) -> [PassageStatus] {
         guard isServiceDay else { return [] }
-        return TimetableLive.shared.upcoming(
-            passages: live.passages, approaching: approaching, timetable: timetable,
-            stopIndexes: TimetableFormat.kotlinInts(stopIndexes), nowEpochMs: nowMs
-        )
+        return day.upcoming(passages: live.passages, approaching: approaching, nowEpochMs: nowMs)
     }
 
     /// Rang du prochain départ dans la grille de la journée en cours ; nil pour un autre jour.
@@ -482,7 +479,7 @@ private struct TimetableDayList: View {
     // MARK: En-tête et choix du jour
 
     private var header: some View {
-        LineHeaderCard(line: timetable.line, title: "Vers \(timetable.headsign)", subtitle: "Arrêt \(stopName)") {
+        LineHeaderCard(line: timetable.line, title: "Vers \(day.terminus)", subtitle: "Arrêt \(stopName)") {
             VStack(alignment: .leading, spacing: 10) {
                 Text(TimetableFormat.longDate(date))
                     .font(.subheadline.weight(.semibold))

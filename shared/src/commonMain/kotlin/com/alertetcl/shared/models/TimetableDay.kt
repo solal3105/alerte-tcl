@@ -5,23 +5,30 @@ package com.alertetcl.shared.models
  * fois par jour affiché. Chaque seconde, seul le rang du prochain départ se relit ([nextIndex]) : une heure de la grille n'est à
  * redessiner que si l'un de ses départs vient de passer.
  */
-class TimetableDay(timetable: LineTimetable, stopIndexes: List<Int>, isoDate: String) {
+class TimetableDay(private val timetable: LineTimetable, private val stopIndexes: List<Int>, isoDate: String) {
     val departures: List<TimetableDeparture> = timetable.departures(stopIndexes, isoDate)
+    /** Où l'on va ce jour-là : au bout de la ligne ou, quand aucune course n'y va, là où finissent la plupart (les T4 des vacances, à La Doua). */
+    val terminus: String
     val hours: List<TimetableHour>
     /** Ce que veulent dire les repères écrits à côté des minutes. */
     val legend: List<TimetableMark>
     val hasAfterMidnight: Boolean = departures.any { TimetableTime.isAfterMidnight(it.minutes) }
 
     init {
+        val ends = departures.filterNot { it.isTerminus }.groupingBy { it.terminus }.eachCount()
+        terminus = if (ends.isEmpty() || timetable.headsign in ends) timetable.headsign else ends.maxBy { it.value }.key
         // Une lettre par terminus inhabituel, dans l'ordre où ils se présentent
-        val letters = departures.filter { !it.isTerminus && it.terminus != timetable.headsign }.map { it.terminus }.distinct()
-            .withIndex().associate { (rank, terminus) -> terminus to ('a' + rank).toString() }
-        legend = letters.map { (terminus, letter) -> TimetableMark(letter, "vers $terminus") } +
+        val letters = (ends.keys - terminus).withIndex().associate { (rank, end) -> end to ('a' + rank).toString() }
+        legend = letters.map { (end, letter) -> TimetableMark(letter, "vers $end") } +
             listOf(TimetableMark(ARRIVAL, "heure d'arrivée, cet arrêt est le terminus")).filter { departures.any { it.isTerminus } }
         hours = departures.withIndex().groupBy { it.value.minutes / 60 }.map { (hour, ranked) ->
             TimetableHour(hour, ranked.first().index, ranked.map { (_, it) -> TimetableEntry(it, if (it.isTerminus) ARRIVAL else letters[it.terminus]) })
         }
     }
+
+    /** Les passages à venir quand cette journée est celle en cours, dans le même état que sur la fiche de l'arrêt. */
+    fun upcoming(passages: List<Passage>, approaching: List<ApproachingVehicle>, nowEpochMs: Long): List<PassageStatus> =
+        StopBoard.upcoming(passages, approaching, timetable, stopIndexes, nowEpochMs, limit = LiveDepartures.SHOWN, terminus = terminus)
 
     /**
      * Rang du prochain départ de la journée en cours, -1 quand elle est finie. Un départ ne compte comme passé qu'une fois le bus

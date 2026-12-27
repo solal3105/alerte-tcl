@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import kotlinx.coroutines.delay
 import com.alertetcl.android.ui.components.NothingFound
 import com.alertetcl.shared.services.TransitStopService
-import com.alertetcl.shared.models.TimetableLive
 import com.alertetcl.shared.models.PassageStatus
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopApproach
@@ -351,8 +350,8 @@ private fun StopTimesScreen(
     // Même état que la fiche d'arrêt, recalculé chaque seconde : un départ ne se grise qu'une fois le bus passé, et sa rangée est la
     // seule à se redessiner.
     val now = rememberNow(1_000)
-    val upcoming by remember(timetable, stopIndexes, approaching) {
-        derivedStateOf { TimetableLive.upcoming(live.passages, approaching, timetable, stopIndexes, now.longValue) }
+    val upcoming by remember(day, approaching) {
+        derivedStateOf { day.upcoming(live.passages, approaching, now.longValue) }
     }
     // Rang du prochain départ dans la grille de la journée en cours ; null pour un autre jour.
     val nextIndex by remember(day, isServiceDay, approaching) {
@@ -387,7 +386,7 @@ private fun StopTimesScreen(
 
     Column(Modifier.fillMaxSize()) {
         // L'en-tête reste visible : la liste seule défile.
-        LineHeaderCard(timetable.line, "Vers ${timetable.headsign}", "Arrêt $stopName") {
+        LineHeaderCard(timetable.line, "Vers ${day.terminus}", "Arrêt $stopName") {
             Text(date.formatLong(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 DayChip("Aujourd'hui", today, date, timetable, accent) { date = it }

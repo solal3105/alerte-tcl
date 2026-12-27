@@ -14,7 +14,6 @@ import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableKeys
 import com.alertetcl.shared.models.TimetableLineSummary
-import com.alertetcl.shared.models.TimetableLive
 import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTime
 import com.alertetcl.shared.models.TimetableTrip
@@ -307,10 +306,11 @@ class TimetableTest {
         assertEquals(listOf("Grange Blanche", "Hôp. Feyzin Vénissieux"), next.map { it.direction })
         // La course plus courte dit où elle va, et la grille ne la donne pas pour passée
         val now = TimetableTime.epochSeconds("2026-09-15", 1310) * 1000
-        val upcoming = TimetableLive.upcoming(next, emptyList(), timetable, bellecour, now)
+        val day = TimetableDay(timetable, bellecour, "2026-09-15")
+        val upcoming = day.upcoming(next, emptyList(), now)
         assertEquals("prévu 21:52\u00A0· jusqu'à Grange Blanche", PassageTexts.rowDetail(upcoming[0], now))
         assertEquals("21:55", PassageTexts.rowDetail(upcoming[1], now))
-        assertEquals(0, TimetableDay(timetable, bellecour, "2026-09-15").nextIndex(upcoming, now))
+        assertEquals(0, day.nextIndex(upcoming, now))
         // Dans un tunnel, ils restent ; la page ne dit jamais que rien n'est annoncé quand elle n'a pas pu le lire
         val underground = live.refreshed(null, timetable, bellecour)
         assertEquals(next, underground.passages)

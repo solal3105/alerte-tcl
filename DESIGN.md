@@ -143,11 +143,14 @@ su, et ce qui est affiché ne s'en va pas :
 Dans la grille horaire du jour, le départ suivi porte le même état : un départ ne se grise qu'une fois
 le bus passé (le premier passage à venir est rattaché à sa course), à défaut deux minutes après son
 heure, et la section « En direct » écrit les passages avec le même gros texte, ceux des courses plus
-courtes que la ligne compris : la grille les compte aussi. Heures, minutes et repères de la légende
-viennent de `TimetableDay` (module partagé, testé), préparés une fois par jour affiché ; l'heure avance
-chaque seconde, mais une rangée ne se redessine que quand l'un de ses départs passe. La grille s'ouvre
-sur l'heure du prochain départ, puis reste où on l'a laissée. Le bandeau d'un véhicule
-touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », et sa fiche reprend
+courtes que la ligne compris : la grille les compte aussi. Le titre dit où l'on va ce jour-là : le bout de
+la ligne ou, un jour où aucune course n'y va (le T4 pendant les vacances), là où elles finissent, sans
+repère à côté de chaque minute. Titre, heures, minutes et repères de la légende viennent de
+`TimetableDay` (module partagé, testé), préparés une fois par jour affiché ; l'heure avance chaque
+seconde, mais une rangée ne se redessine que quand l'un de ses départs passe. La grille s'ouvre sur
+l'heure du prochain départ, puis reste où on l'a laissée.
+
+Le bandeau d'un véhicule touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », et sa fiche reprend
 « Dernier arrêt atteint » avec le nom seul : ni heure ni « dans N min », l'horaire prévu de cet arrêt
 ne dit pas quand le véhicule y est passé (remarque de Solal du 4 octobre 2026). Le bandeau se retire
 tant qu'une fiche d'arrêt est ouverte.
