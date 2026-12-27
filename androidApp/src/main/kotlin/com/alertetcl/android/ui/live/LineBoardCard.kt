@@ -16,8 +16,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Subway
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.HorizontalDivider
@@ -69,7 +71,9 @@ private const val BEAT_MS = 1_800L
 
 internal fun vehicleTypeIcon(type: VehicleType): ImageVector = when (type) {
     VehicleType.BUS, VehicleType.TROLLEY -> Icons.Filled.DirectionsBus
-    else -> Icons.Filled.Tram
+    VehicleType.TRAM, VehicleType.FUNICULAR -> Icons.Filled.Tram
+    VehicleType.METRO -> Icons.Filled.Subway
+    VehicleType.NAVIGONE -> Icons.Filled.DirectionsBoat
 }
 
 /**
