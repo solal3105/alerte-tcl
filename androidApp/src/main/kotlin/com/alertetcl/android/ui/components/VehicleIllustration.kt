@@ -23,6 +23,7 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alertetcl.android.R
+import com.alertetcl.shared.design.ApproachTrack
 import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.VehicleModel
 
@@ -34,8 +35,8 @@ import com.alertetcl.shared.models.VehicleModel
  */
 @Composable
 fun VehicleIllustration(model: VehicleModel, place: VehicleDrawing.Place, modifier: Modifier = Modifier, isWorried: Boolean = false) {
-    val scale = place.scale
-    Box(modifier.size(place.width.dp, place.height.dp), contentAlignment = Alignment.BottomCenter) {
+    val scale = place.scale(model)
+    Box(modifier.size(place.width.dp, place.height(model).dp), contentAlignment = Alignment.BottomCenter) {
         Image(
             bitmap = ImageBitmap.imageResource(model.drawings.run { if (isWorried) worried else if (place.isLarge) large else small }),
             contentDescription = null,
@@ -48,15 +49,16 @@ fun VehicleIllustration(model: VehicleModel, place: VehicleDrawing.Place, modifi
     }
 }
 
-/** Le même véhicule de profil, sans ombre, sur la mini-ligne des prochains passages. */
+/** Le même véhicule de profil, sans ombre : il vient à un arrêt ([ApproachTrack]), l'avant et les roues dans le coin en bas à droite. */
 @Composable
-fun VehicleProfile(model: VehicleModel, width: Dp, height: Dp) {
+fun VehicleProfile(model: VehicleModel, modifier: Modifier = Modifier) {
     Image(
         bitmap = ImageBitmap.imageResource(model.drawings.profile),
         contentDescription = null,
+        alignment = Alignment.BottomEnd,
         contentScale = ContentScale.Fit,
         filterQuality = FilterQuality.High,
-        modifier = Modifier.size(width, height)
+        modifier = modifier.size(ApproachTrack.VEHICLE_WIDTH.dp, ApproachTrack.VEHICLE_HEIGHT.dp)
     )
 }
 

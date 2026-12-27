@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -29,6 +30,8 @@ fun SheetHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
+    /** À la suite du sous-titre. */
+    note: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
@@ -37,13 +40,22 @@ fun SheetHeader(
     ) {
         leading?.invoke()
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null || note != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
+                    note?.invoke()
+                }
             }
         }
-        FilledTonalIconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Filled.Close, contentDescription = "Fermer", modifier = Modifier.size(18.dp))
-        }
+        SheetCloseButton(onClose)
+    }
+}
+
+/** Le bouton « Fermer » d'une feuille, le même partout. */
+@Composable
+fun SheetCloseButton(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalIconButton(onClick = onClose, modifier = modifier.size(32.dp)) {
+        Icon(Icons.Filled.Close, contentDescription = "Fermer", modifier = Modifier.size(18.dp))
     }
 }
