@@ -20,9 +20,17 @@ object LineColors {
     fun needsBorder(line: String): Boolean =
         LinePalette.colorFor(line)?.let { isLight(it.backgroundHex) } ?: true
 
-    /** Couleur du tracé sur la carte. */
+    /** Couleur du trait d'une ligne : grise quand elle n'en a pas, ou une si claire que le trait s'y perdrait. */
     fun routeStrokeHex(line: String): String =
-        LinePalette.colorFor(line)?.backgroundHex ?: AppColors.routeUnknown
+        if (needsBorder(line)) AppColors.routeUnknown else backgroundHex(line)
+
+    /** Couleur de la flèche qui dit, au bord d'un véhicule, où il va : celle de sa ligne, ou de son texte si la ligne est trop claire. */
+    fun headingHex(line: String): String =
+        if (needsBorder(line)) textHex(line) else backgroundHex(line)
+
+    /** La même, posée de loin sur le point du véhicule : blanche, sauf sur un point trop clair. */
+    fun dotHeadingHex(line: String): String =
+        if (needsBorder(line)) textHex(line) else "#FFFFFF"
 
     /** Luminance relative d'une couleur `#RRGGBB` ; au-delà de 0,85 elle est considérée claire. */
     private fun isLight(hex: String): Boolean {

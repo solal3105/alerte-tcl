@@ -1,3 +1,4 @@
+import Shared
 import SwiftUI
 
 struct DataSourceErrorsSheet: View {
@@ -35,13 +36,9 @@ struct DataSourceErrorsSheet: View {
                 } header: {
                     Text("Sources de données en erreur")
                 } footer: {
-                    let h = Calendar.current.component(.hour, from: Date())
-                    Text(h >= 22 || h < 6
-                        ? "Il est probable que Grand Lyon coupe ses serveurs la nuit. Pas d'inquiétude, tout reviendra demain matin !"
-                        : "Ces erreurs sont généralement temporaires. Réessayez dans quelques instants."
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    Text(DataOutage.companion.OUTLOOK)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 
                 Section {
@@ -64,6 +61,10 @@ struct DataSourceErrorsSheet: View {
             }
             .navigationTitle("Erreurs de chargement")
             .navigationBarTitleDisplayMode(.inline)
+            // Tout est revenu : plus rien à dire ici
+            .onChange(of: viewModel.error == nil && alertViewModel.error == nil) { _, isBack in
+                if isBack { dismiss() }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Fermer") {
@@ -132,10 +133,9 @@ struct ErrorRow: View {
                 Text(title)
                     .font(.system(size: 15, weight: .medium))
                 
-                Text(simplifiedError)
+                Text(DataOutage.companion.of(error: error).message)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
             
             Spacer()
@@ -156,28 +156,6 @@ struct ErrorRow: View {
             .disabled(isRetrying)
         }
         .padding(.vertical, 4)
-    }
-    
-    private var simplifiedError: String {
-        // Les messages déjà rédigés pour l'utilisateur passent tels quels.
-        if error.contains("Grand Lyon refusent l'accès") {
-            return error
-        }
-        let hour = Calendar.current.component(.hour, from: Date())
-        if hour >= 22 || hour < 6 {
-            return "Les serveurs Grand Lyon se reposent la nuit — réessayez après 6h"
-        }
-        if error.contains("504") || error.contains("Timeout") || error.contains("timeout") || error.contains("timed out") {
-            return "Le serveur prend son temps... réessayez dans quelques instants"
-        } else if error.contains("500") || error.contains("502") || error.contains("503") {
-            return "Serveur en maintenance, revenez bientôt"
-        } else if error.contains("connection") || error.contains("network") || error.contains("Network") {
-            return "Vérifiez votre connexion internet"
-        } else if error.contains("401") || error.contains("403") {
-            return "Erreur d'authentification avec l'API Grand Lyon"
-        } else {
-            return "Données temporairement indisponibles"
-        }
     }
 }
 

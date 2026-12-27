@@ -14,6 +14,9 @@ object DirectionMatching {
         'û' to 'u', 'ü' to 'u', 'ú' to 'u', 'ÿ' to 'y', 'ñ' to 'n', 'œ' to 'o', 'æ' to 'a'
     )
 
+    /** Le nom en minuscules et sans accents, ponctuation gardée. */
+    internal fun withoutAccents(name: String): String = buildString { for (c in name.lowercase()) append(accentFree[c] ?: c) }
+
     /** Minuscules, sans accents, lettres et chiffres uniquement. */
     fun normalize(name: String): String = tokens(name).joinToString("")
 
@@ -21,8 +24,7 @@ object DirectionMatching {
     private fun tokens(name: String): List<String> {
         val result = ArrayList<String>()
         val current = StringBuilder()
-        for (c in name.lowercase()) {
-            val base = accentFree[c] ?: c
+        for (base in withoutAccents(name)) {
             if (base in 'a'..'z' || base in '0'..'9') {
                 current.append(base)
             } else if (current.isNotEmpty()) {
@@ -37,25 +39,36 @@ object DirectionMatching {
     /** Abréviations usuelles des noms de lieux, ramenées au mot complet (« St-Genis » / « Saint-Genis »). */
     private val aliases = mapOf("st" to "saint", "ste" to "sainte")
 
-    /** Un mot en abrège un autre s'il en est le début (« hop » / « hopital »). */
-    private fun abbreviates(x: String, y: String): Boolean =
-        x == y || (minOf(x.length, y.length) >= 2 && (x.startsWith(y) || y.startsWith(x)))
+    /** Un mot en abrège un autre s'il en est le début, d'au moins [letters] lettres (« hop » / « hopital »). */
+    private fun abbreviates(x: String, y: String, letters: Int): Boolean =
+        x == y || (minOf(x.length, y.length) >= letters && (x.startsWith(y) || y.startsWith(x)))
+
+    /** Mot à mot, l'un abrège l'autre. Une initiale suffit si le dernier mot est le même : « G.Berger » / « Gaston Berger ». */
+    private fun sameWords(a: List<String>, b: List<String>): Boolean {
+        val letters = if (a.lastOrNull() == b.lastOrNull()) 1 else 2
+        return a.size == b.size && a.indices.all { abbreviates(a[it], b[it], letters) }
+    }
+
+    /** Les mots de [short] sont tous dans [long], dans le même ordre et à partir du même début. */
+    private fun skipsWords(short: List<String>, long: List<String>): Boolean {
+        val rest = long.iterator()
+        return short.first() == long.first() && short.all { word -> rest.asSequence().any { it == word } }
+    }
+
+    /** Vrai si les deux noms se lisent pareil : accents, ponctuation et abréviations ne comptent pas. Pour reconnaître un arrêt. */
+    fun sameName(a: String, b: String): Boolean = sameWords(tokens(a), tokens(b))
 
     /**
-     * Vrai si les deux noms désignent le même lieu : identiques une fois normalisés, ou chaque
-     * mot de l'un abrège le mot correspondant de l'autre (« Hôp. Feyzin » / « Hôpital Feyzin »),
-     * ou l'un commence comme l'autre.
+     * Vrai si les deux noms désignent le même bout de ligne : ils se lisent pareil (« Hôp. Feyzin » / « Hôpital Feyzin »), l'un
+     * saute des mots de l'autre (« Eurexpo » / « Eurexpo Entrée Princ. »), ou ils commencent par les mêmes lettres. Trop large pour
+     * un arrêt : tous ceux d'une commune commencent souvent par son nom.
      */
     fun namesMatch(a: String, b: String): Boolean {
-        val ta = tokens(a)
-        val tb = tokens(b)
-        if (ta.isEmpty() || tb.isEmpty()) return false
-        if (ta == tb) return true
-        if (ta.size == tb.size && ta.indices.all { abbreviates(ta[it], tb[it]) }) return true
-        val na = ta.joinToString("")
-        val nb = tb.joinToString("")
-        if (na.length < PREFIX_LENGTH || nb.length < PREFIX_LENGTH) return false
-        return na.startsWith(nb.take(PREFIX_LENGTH)) || nb.startsWith(na.take(PREFIX_LENGTH))
+        val (short, long) = listOf(tokens(a), tokens(b)).sortedBy { it.size }
+        if (short.isEmpty()) return false
+        if (sameWords(short, long) || skipsWords(short, long)) return true
+        val starts = listOf(short, long).map { it.joinToString("").take(PREFIX_LENGTH) }
+        return starts[0] == starts[1] && starts[0].length == PREFIX_LENGTH
     }
 
     /**

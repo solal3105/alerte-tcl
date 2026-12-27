@@ -41,4 +41,12 @@ object LivePolling {
         if (refreshInMs == null) return maxOf(DEFAULT_INTERVAL_MS - fetchDurationMs, MIN_WAIT_MS)
         return (refreshInMs + Random.nextLong(MAX_SPREAD_MS + 1)).coerceIn(MIN_INTERVAL_MS, MAX_INTERVAL_MS)
     }
+
+    /**
+     * Attente avant la première requête quand le suivi reprend, de retour sur l'onglet ou dans l'application : rien si les dernières
+     * positions, reçues il y a [ageMs], ont vieilli ; sinon ce qui reste avant que le relais en ait de nouvelles.
+     * @param refreshInMs délai annoncé avec elles (null : inconnu)
+     */
+    fun resumeDelayMs(refreshInMs: Long?, ageMs: Long?): Long =
+        if (ageMs == null) 0 else ((refreshInMs ?: DEFAULT_INTERVAL_MS) - ageMs).coerceIn(0, MAX_INTERVAL_MS)
 }

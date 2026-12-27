@@ -1,41 +1,30 @@
 package com.alertetcl.shared.services
 
 import com.alertetcl.shared.geo.GeoRegion
-import com.alertetcl.shared.geo.LatLng
-import com.alertetcl.shared.models.AvailabilityColor
+import com.alertetcl.shared.geo.MapTiles
 import com.alertetcl.shared.models.Parking
 import com.alertetcl.shared.models.ParkingState
 import com.alertetcl.shared.models.ParkingType
-import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
-import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.dto.ParkingFeature
-import com.alertetcl.shared.network.dto.ParkingResponse
-import com.alertetcl.shared.network.safeDecode
-import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.util.AppLogger
-import com.alertetcl.shared.util.SpatialTileCache
-import com.alertetcl.shared.util.TileCacheConfig
+import com.alertetcl.shared.util.TileCache
 import com.alertetcl.shared.util.parseIsoEpoch
-import io.ktor.client.call.body
-import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
-import io.ktor.client.statement.HttpResponse
-import io.ktor.http.HttpStatusCode
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
 
-class ParkingService {
+class ParkingService internal constructor(private val client: HttpClient) {
     private val baseURL = "https://data.grandlyon.com/geoserver/ogc/features/v1/collections"
-    private val client = HttpClientProvider.client
 
     private val mutex = Mutex()
     private val simpleCache = mutableMapOf<ParkingType, Pair<List<Parking>, Long>>()
     private val simpleCacheValiditySeconds = 30L
 
-    private val bikeTileCache = SpatialTileCache<Parking>(TileCacheConfig.STATIC_DATA)
-    private val motoTileCache = SpatialTileCache<Parking>(TileCacheConfig.STATIC_DATA)
+    private val bikeTileCache = TileCache<Parking>()
+    private val motoTileCache = TileCache<Parking>()
 
     private fun collectionName(type: ParkingType) = when (type) {
         ParkingType.CAR ->
@@ -58,84 +47,27 @@ class ParkingService {
                 }
             }
         }
-        val (parkings, _) = fetchPage(type, bbox = null, limit = null, startIndex = 0)
+        val parkings = fetch(type)
         mutex.withLock { simpleCache[type] = parkings to Clock.System.now().epochSeconds }
         return parkings
     }
 
-    suspend fun fetchParkingsInRegion(type: ParkingType, region: GeoRegion, forceRefresh: Boolean = false): List<Parking> {
-        if (type == ParkingType.CAR) return fetchParkings(type, forceRefresh)
-
+    /** Les arceaux ou les places de deux-roues que montre la carte : seuls les carrés qui manquent sont demandés. */
+    suspend fun fetchParkingsInRegion(type: ParkingType, region: GeoRegion): List<Parking> {
         val tileCache = if (type == ParkingType.BIKE) bikeTileCache else motoTileCache
-        // Pull-to-refresh : invalider les tuiles pour forcer un vrai re-fetch
-        if (forceRefresh) tileCache.clear()
-        tileCache.pruneExpired()
+        val (kept, missing) = tileCache.read(MapTiles.covering(region))
+        if (missing.isEmpty()) return kept
 
-        val (cached, missing) = tileCache.getItemsForBoundingBox(
-            region.minLatitude, region.minLongitude,
-            region.maxLatitude, region.maxLongitude
-        )
-        if (missing.isEmpty()) return cached
-
-        // Pagination obligatoire : GeoServer plafonne à PAGE_LIMIT features par page
-        val bbox = tileCache.bboxStringFor(missing)
-        val newParkings = mutableListOf<Parking>()
-        var startIndex = 0
-        var pageFeatureCount: Int
-        do {
-            val (pageParkings, featureCount) = fetchPage(type, bbox = bbox, limit = PAGE_LIMIT, startIndex = startIndex)
-            newParkings += pageParkings
-            pageFeatureCount = featureCount
-            startIndex += featureCount
-        } while (pageFeatureCount == PAGE_LIMIT)
-
-        // Distribute new parkings to their tiles
-        val tileSize = TileCacheConfig.STATIC_DATA.tileSizeDegrees
-        for (tile in missing) {
-            val tileMinLon = tile.x * tileSize
-            val tileMaxLon = (tile.x + 1) * tileSize
-            val tileMinLat = tile.y * tileSize
-            val tileMaxLat = (tile.y + 1) * tileSize
-            val items = newParkings.filter {
-                it.longitude in tileMinLon..tileMaxLon &&
-                it.latitude  in tileMinLat..tileMaxLat
-            }
-            tileCache.set(tile, items)
-        }
-
-        val seen = mutableSetOf<String>()
-        val all = mutableListOf<Parking>()
-        (cached + newParkings).forEach { if (seen.add(it.id)) all += it }
-        return all
+        val received = fetch(type, "&bbox=${MapTiles.boundingBox(missing)}&limit=$PAGE_LIMIT")
+        val byTile = received.groupBy { MapTiles.at(it.latitude, it.longitude) }
+        missing.forEach { tileCache.keep(it, byTile[it].orEmpty()) }
+        // Le rectangle demandé déborde sur des carrés déjà gardés
+        return (kept + received).distinctBy { it.id }
     }
 
-    /**
-     * Récupère une page. Renvoie les parkings décodés et le nombre brut de features reçues :
-     * la pagination doit se baser sur ce dernier, certaines features pouvant être ignorées au décodage.
-     */
-    private suspend fun fetchPage(
-        type: ParkingType,
-        bbox: String?,
-        limit: Int?,
-        startIndex: Int
-    ): Pair<List<Parking>, Int> {
-        val sb = StringBuilder("$baseURL/${collectionName(type)}/items?f=application/json&sortby=gid")
-        if (!bbox.isNullOrEmpty()) sb.append("&bbox=$bbox")
-        if (limit != null) sb.append("&limit=$limit")
-        if (startIndex > 0) sb.append("&startIndex=$startIndex")
-
-        val response: HttpResponse = safeRequest {
-            client.get(sb.toString()) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
-            }
-        }
-
-        if (response.status != HttpStatusCode.OK)
-            throw ApiError.HttpError(response.status.value)
-
-        val body: ParkingResponse = safeDecode { response.body() }
-
-        return body.features.mapNotNull { decodeParking(it, type) } to body.features.size
+    private suspend fun fetch(type: ParkingType, area: String = ""): List<Parking> {
+        val layer = "$baseURL/${collectionName(type)}/items?f=application/json&sortby=gid$area"
+        return client.wholeLayer(layer) { place: ParkingFeature -> decodeParking(place, type) }
     }
 
     private fun decodeParking(feature: ParkingFeature, type: ParkingType): Parking? {
@@ -185,6 +117,6 @@ class ParkingService {
         /** Limite de features par page côté GeoServer. */
         private const val PAGE_LIMIT = 1000
 
-        val shared = ParkingService()
+        val shared = ParkingService(HttpClientProvider.client)
     }
 }

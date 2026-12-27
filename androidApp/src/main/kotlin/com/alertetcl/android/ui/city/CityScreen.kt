@@ -1,18 +1,20 @@
 package com.alertetcl.android.ui.city
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,26 +34,34 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.glass
+import com.alertetcl.android.ui.film.FilmView
+import com.alertetcl.android.ui.map.ManagedMapView
+import com.alertetcl.android.ui.map.lastUserPlace
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.recenterOnUser
+import com.alertetcl.android.ui.map.openStill
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.parking.ParkingScreen
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.travaux.TravauxScreen
+import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.MapOpening
 import com.alertetcl.shared.models.CityTile
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.tile.TileOperation
 
 /**
  * Onglet « Autour de moi » : un accueil à tuiles de verre posées sur une carte immobile (stationnement et
@@ -72,13 +82,6 @@ fun CityScreen() {
     if (type == null) TravauxScreen(header) else ParkingScreen(type, header)
 }
 
-private fun tileIcon(tile: CityTile): ImageVector = when (tile) {
-    CityTile.PARKING_CAR -> Icons.Filled.DirectionsCar
-    CityTile.BIKE_RACKS  -> Icons.Filled.DirectionsBike
-    CityTile.MOTO        -> Icons.Filled.TwoWheeler
-    CityTile.TRAVAUX     -> Icons.Filled.Build
-}
-
 /**
  * Accueil : la carte de la ville, immobile, sous un voile ; les tuiles de verre par-dessus, deux par
  * rangée, une tuile seule dans sa rangée prenant toute la largeur.
@@ -86,6 +89,12 @@ private fun tileIcon(tile: CityTile): ImageVector = when (tile) {
 @Composable
 private fun CityChooser(onChoose: (CityTile) -> Unit) {
     val tiles = CityTile.all
+    // La tuile dont le film passe : un seul bouge à la fois.
+    var playing by remember { mutableStateOf(tiles.first()) }
+    @Composable
+    fun Tile(tile: CityTile, modifier: Modifier, wide: Boolean) =
+        CityTileCard(tile, modifier, wide, isPlaying = tile == playing, onEnd = { playing = tile.next }) { onChoose(tile) }
+
     Box(modifier = Modifier.fillMaxSize()) {
         MapBackdrop()
         val background = MaterialTheme.colorScheme.background
@@ -102,60 +111,60 @@ private fun CityChooser(onChoose: (CityTile) -> Unit) {
             Spacer(Modifier.height(6.dp))
             tiles.filter { it.parkingType != null }.chunked(2).forEach { row ->
                 if (row.size == 1) {
-                    CityTileCard(row.first(), Modifier.fillMaxWidth(), wide = true) { onChoose(row.first()) }
-                } else Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    row.forEach { tile -> CityTileCard(tile, Modifier.weight(1f)) { onChoose(tile) } }
+                    Tile(row.first(), Modifier.fillMaxWidth(), wide = true)
+                } else Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    row.forEach { Tile(it, Modifier.weight(1f).fillMaxHeight(), wide = false) }
                 }
             }
-            tiles.filter { it.parkingType == null }.forEach { tile ->
-                CityTileCard(tile, Modifier.fillMaxWidth(), wide = true) { onChoose(tile) }
-            }
+            tiles.filter { it.parkingType == null }.forEach { Tile(it, Modifier.fillMaxWidth(), wide = true) }
             Spacer(Modifier.height(96.dp))
         }
     }
 }
 
-/** Carte MapLibre sans interaction, centrée sur la position si elle est connue, sinon sur Lyon. */
+/** L'image de la ville derrière les tuiles, prise autour de [center] et gardée tant que l'application est ouverte. */
+private class CityPicture(val isDark: Boolean, val center: LatLng, val image: ImageBitmap)
+
+private var cityPicture by mutableStateOf<CityPicture?>(null)
+
+/**
+ * La ville en fond, autour de notre position si elle est connue : une carte sans gestes, que son image remplace dès qu'elle est dessinée.
+ * Vivante, elle ajoutait sa mémoire à celle de la tuile ouverte, et se refaisait à chaque retour.
+ */
 @Composable
 private fun MapBackdrop() {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
+    val here = remember { lastUserPlace(context) }
+    val taken = cityPicture?.takeIf { it.isDark == isDark && MapOpening.stillShows(it.center, here) }
+    if (taken != null) {
+        Image(taken.image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        return
+    }
+    val center = MapOpening.pictureCenter(here)
     val mapView = rememberManagedMapView()
-    AndroidView(
-        factory = {
-            mapView.also { mv ->
-                mv.getMapAsync { map ->
-                    map.uiSettings.setAllGesturesEnabled(false)
-                    map.uiSettings.isLogoEnabled = false
-                    map.uiSettings.isAttributionEnabled = false
-                    map.uiSettings.isCompassEnabled = false
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(45.7578, 4.8320)).zoom(14.0).build()
-                    map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { recenterOnUser(context, map) }
-                }
-            }
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+    ManagedMapView(mapView) { map ->
+        // Une seule fois, et pas s'il lui manque un morceau : elle reste alors vivante, et se complète d'elle-même
+        var canBeTaken = true
+        mapView.addOnTileActionListener { action, _, _, _, _, _, _ -> if (action == TileOperation.Error) canBeTaken = false }
+        openStill(map, center)
+        map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark))
+        mapView.addOnDidBecomeIdleListener {
+            if (canBeTaken) map.snapshot { cityPicture = CityPicture(isDark, center, it.asImageBitmap()) }
+            canBeTaken = false
+        }
+    }
 }
 
+/** Une tuile : la mascotte en situation ([CityTile.film]), et ce qu'on trouve derrière. */
 @Composable
-private fun CityTileCard(tile: CityTile, modifier: Modifier, wide: Boolean = false, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier = modifier
-            .heightIn(min = if (wide) 96.dp else 172.dp)
-            .glass(shape, alpha = 0.86f)
-            .clickable { onClick() }
-            .padding(18.dp)
-    ) {
+private fun CityTileCard(tile: CityTile, modifier: Modifier, wide: Boolean, isPlaying: Boolean, onEnd: () -> Unit, onClick: () -> Unit) {
+    Box(modifier = modifier.glass(RoundedCornerShape(28.dp), alpha = 0.86f).clickable { onClick() }.padding(18.dp)) {
         if (wide) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                TileIcon(tile)
-                TileTexts(tile)
-            }
+            PictureAndText(picture = { FilmView(tile.film, isPlaying = isPlaying, onEnd = onEnd) }) { TileTexts(tile) }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TileIcon(tile)
+                FilmView(tile.film, Modifier.align(Alignment.CenterHorizontally), isPlaying, onEnd)
                 TileTexts(tile)
             }
         }
@@ -167,17 +176,6 @@ private fun TileTexts(tile: CityTile) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(tile.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(tile.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** Pictogramme à l'accent sur un disque bleuté : une seule couleur pour tout l'accueil. */
-@Composable
-private fun TileIcon(tile: CityTile, size: Int = 52, iconSize: Int = 26) {
-    Box(
-        modifier = Modifier.size(size.dp).background(Tokens.accent.copy(alpha = 0.12f), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(tileIcon(tile), null, tint = Tokens.accent, modifier = Modifier.size(iconSize.dp))
     }
 }
 
@@ -193,7 +191,16 @@ private fun CityHeader(tile: CityTile, onBack: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour à l'accueil", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        TileIcon(tile, size = 28, iconSize = 16)
+        Box(Modifier.size(28.dp).background(Tokens.accent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(tileIcon(tile), null, tint = Tokens.accent, modifier = Modifier.size(16.dp))
+        }
         Text(tile.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
+}
+
+private fun tileIcon(tile: CityTile): ImageVector = when (tile) {
+    CityTile.PARKING_CAR -> Icons.Filled.DirectionsCar
+    CityTile.BIKE_RACKS  -> Icons.Filled.DirectionsBike
+    CityTile.MOTO        -> Icons.Filled.TwoWheeler
+    CityTile.TRAVAUX     -> Icons.Filled.Build
 }

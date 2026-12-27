@@ -8,9 +8,6 @@ extension VelovStation: Identifiable {
 extension VelovFilter: Identifiable {
     public var id: String { name }
 }
-extension LatLng {
-    var clCoordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
-}
 
 /// Ouvre Plans sur l'itinéraire à pied jusqu'à une station.
 @MainActor
@@ -65,15 +62,13 @@ struct VelovFilterChips: View {
 
 /// Ce que le marqueur d'une station affiche sur la carte : son état réel à « Maintenant », ce qui y
 /// est prévu (une fourchette, « 3–8 ») quand le curseur d'heure a bougé.
-struct VelovMapMarker: Identifiable {
+struct VelovMapMarker {
     let station: VelovStation
     /// Le texte du carré, tel quel : un nombre, ou la fourchette prévue mise en forme par le module partagé.
     let label: String
     let availability: AvailabilityColor
     /// Le filtre pour lequel le texte a été établi : le pictogramme du marqueur le suit.
     let filter: VelovFilter
-
-    var id: Int32 { station.id }
 
     /// L'état réel de la station.
     init(station: VelovStation, filter: VelovFilter) {
@@ -89,31 +84,6 @@ struct VelovMapMarker: Identifiable {
         self.label = forecast.label
         self.availability = forecast.availability
         self.filter = filter
-    }
-}
-
-/// Marqueur d'une station sur la carte Vélo'v : un point à la couleur de disponibilité de loin,
-/// le carré avec le texte du marqueur au zoom des arrêts. Comparable : quand le curseur d'heure
-/// glisse, seuls les marqueurs dont le texte ou la couleur change sont redessinés.
-struct VelovMarker: View, Equatable {
-    let marker: VelovMapMarker
-    let compact: Bool
-
-    static func == (lhs: VelovMarker, rhs: VelovMarker) -> Bool {
-        lhs.compact == rhs.compact && lhs.marker.id == rhs.marker.id && lhs.marker.label == rhs.marker.label
-            && lhs.marker.availability == rhs.marker.availability && lhs.marker.filter == rhs.marker.filter
-    }
-
-    /// Deux images pré-rendues et gardées (`MarkerImageCache`) : ni ombre ni forme recalculée par marqueur.
-    var body: some View {
-        Image(uiImage: compact
-            ? MarkerImageCache.velovDot(availability: marker.availability)
-            : MarkerImageCache.velovMarker(
-                label: marker.label,
-                availability: marker.availability,
-                symbol: velovFilterSymbol(marker.filter == .all ? .mechanical : marker.filter)
-            )
-        )
     }
 }
 
@@ -203,7 +173,7 @@ private struct VelovStationTitle: View {
     @ObservedObject private var locationService = LocationService.shared
 
     var body: some View {
-        let here = locationService.currentLocation.map { LatLng(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        let here = locationService.currentLocation.map { $0.coordinate.latLng }
         let subtitle = VelovStationCard.shared.subtitle(station: station, from: here)
         VStack(alignment: .leading, spacing: 2) {
             Text(station.displayName)
@@ -305,7 +275,7 @@ struct VelovStationCardView: View {
                         Button(VelovStationCard.shared.DETAILS, action: onDetails)
                             .font(.subheadline.weight(.semibold))
                     }
-                    VelovForecastSliderFace(position: nil, trackLevels: panel.trackLevels, ticks: panel.ticks)
+                    VelovForecastSliderFace(trackLevels: panel.trackLevels, ticks: panel.ticks)
                     if let risk = panel.risk {
                         VelovForecastRiskLine(text: risk)
                             .padding(.top, 2)

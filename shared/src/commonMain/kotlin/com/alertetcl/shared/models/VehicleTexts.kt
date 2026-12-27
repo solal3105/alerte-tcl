@@ -23,9 +23,7 @@ object VehicleTexts {
         return "$minutes min ${if (delaySeconds > 0) "de retard" else "d'avance"}"
     }
 
-    /** Titre de l'arrêt que TCL donne pour un véhicule : le dernier qu'il a atteint, jamais le prochain. */
+    /** Titre du seul arrêt que TCL donne pour un véhicule : le dernier qu'il a atteint, ou le prochain pour le Navigône. */
     const val LAST_STOP = "Dernier arrêt atteint"
-
-    /** « Dernier arrêt atteint : Bellecour ». */
-    fun lastStop(stopName: String): String = "$LAST_STOP : $stopName"
+    const val NEXT_STOP = "Prochain arrêt"
 }

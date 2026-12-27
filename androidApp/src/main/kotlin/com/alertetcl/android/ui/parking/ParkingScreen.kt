@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +35,6 @@ import androidx.compose.material.icons.filled.Euro
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
@@ -52,11 +49,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +59,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,30 +73,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.geo.LatLng as GeoLatLng
 import com.alertetcl.shared.models.AvailabilityColor
 import com.alertetcl.shared.models.Parking
 import com.alertetcl.shared.models.ParkingState
 import com.alertetcl.shared.models.ParkingType
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.android.ui.components.MapTopBar
+import com.alertetcl.android.ui.components.WhileShown
+import com.alertetcl.android.ui.map.LocateButton
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.rememberLocateUser
+import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberManagedMapView
+import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.rememberMapPart
 import com.alertetcl.android.ui.openUrl
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
 import com.google.gson.JsonObject
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.geometry.LatLng
+import kotlinx.coroutines.delay
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -139,10 +141,10 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     val isLoading by vm.isLoading.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
 
-    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var mapStyle by remember { mutableStateOf<Style?>(null) }
+    var mapLibreMap by rememberMapPart<MapLibreMap>()
+    var mapStyle by rememberMapPart<Style>()
     val isDark = isSystemInDarkTheme()
-    var isSatellite by remember { mutableStateOf(false) }
+    var isSatellite by rememberSaveable { mutableStateOf(false) }
 
     val parkingsRef = remember { mutableStateOf<List<Parking>>(emptyList()) }
     parkingsRef.value = dedupedParkings
@@ -159,79 +161,56 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
         currentRegion.value?.let { vm.loadInRegion(it) }
     }
 
-    // Retour au premier plan : recharger immédiatement plutôt que d'attendre
-    // le prochain tick du countdown (parité iOS scenePhase).
-    val parkingLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(parkingLifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
-                currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }
-            }
-        }
-        parkingLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { parkingLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Rechargement silencieux toutes les minutes pour les données en direct des voitures.
-    LaunchedEffect(isLive) {
-        if (!isLive) return@LaunchedEffect
-        while (true) {
-            kotlinx.coroutines.delay(60_000)
-            currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }
+    // Au retour au premier plan, relire ce qui a vieilli (parité iOS scenePhase) : les arceaux et les places de deux-roues, qui ne
+    // changent pas, restent gardés.
+    WhileShown { currentRegion.value?.let { vm.loadInRegion(it) } }
+    // Puis, sans bruit, les places des voitures toutes les minutes, et le reste tant qu'il n'est pas venu.
+    val isMissing = errorMessage != null
+    WhileShown(isLive, isMissing) {
+        while (isLive || isMissing) {
+            delay(PhoneNetwork.pauseMs(60_000))
+            currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) }?.join()
         }
     }
 
-    val locateUser = rememberLocateUser(mapLibreMap)
-
+    val scope = rememberCoroutineScope()
+    val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AndroidView(
-            factory = { _ ->
-                mapView.also { mv ->
-                    mv.getMapAsync { map ->
-                        mapLibreMap = map
-                        map.uiSettings.isLogoEnabled        = false
-                        map.uiSettings.isAttributionEnabled = false
-                        map.uiSettings.isCompassEnabled     = false
-                        map.cameraPosition = CameraPosition.Builder()
-                            .target(LatLng(45.764043, 4.835659))
-                            .zoom(13.0)
-                            .build()
-                        map.addOnCameraIdleListener {
-                            val cam = map.cameraPosition
-                            val zoom = cam.zoom
-                            val target = cam.target
-                            if (target != null) {
-                                val deltaLat = 0.6 / 2.0.pow(zoom - 8.0)
-                                val region = GeoRegion(
-                                    center = GeoLatLng(target.latitude, target.longitude),
-                                    latitudeDelta = deltaLat, longitudeDelta = deltaLat
-                                )
-                                currentRegion.value = region
-                                vm.loadInRegion(region)
-                            }
-                        }
-                        map.addOnMapClickListener { latLng ->
-                            val screen = map.projection.toScreenLocation(latLng)
-                            val pt = PointF(screen.x, screen.y)
-                            val hits = map.queryRenderedFeatures(pt, PARKING_LAYER)
-                            if (hits.isNotEmpty()) {
-                                val id = hits[0].getStringProperty("id")
-                                selectedParking = parkingsRef.value.find { it.id == id }
-                                return@addOnMapClickListener true
-                            }
-                            false
-                        }
-                        map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
-                            mapStyle = style
-                            enableLocationComponent(context, map, style)
-                        }
-                    }
+        ManagedMapView(mapView) { map ->
+            mapLibreMap = map
+            openMap(context, map, camera, scope, cityZoom = 13.0)
+            map.addOnCameraIdleListener {
+                val cam = map.cameraPosition
+                val zoom = cam.zoom
+                val target = cam.target
+                if (target != null) {
+                    val deltaLat = 0.6 / 2.0.pow(zoom - 8.0)
+                    val region = GeoRegion(
+                        center = GeoLatLng(target.latitude, target.longitude),
+                        latitudeDelta = deltaLat, longitudeDelta = deltaLat
+                    )
+                    currentRegion.value = region
+                    vm.loadInRegion(region)
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+            }
+            map.addOnMapClickListener { latLng ->
+                val screen = map.projection.toScreenLocation(latLng)
+                val pt = PointF(screen.x, screen.y)
+                val hits = map.queryRenderedFeatures(pt, PARKING_LAYER)
+                if (hits.isNotEmpty()) {
+                    val id = hits[0].getStringProperty("id")
+                    selectedParking = parkingsRef.value.find { it.id == id }
+                    return@addOnMapClickListener true
+                }
+                false
+            }
+            map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
+                mapStyle = style
+                enableLocationComponent(context, map, style)
+            }
+        }
 
         // Switch base style on satellite toggle
         LaunchedEffect(isSatellite, isDark) {
@@ -267,28 +246,21 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
                 val hasActiveFilters = !showParcRelais || !showRealtimeParkings
                 MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
             }
-            MapCircleFab(
-                icon = Icons.Filled.MyLocation, contentDesc = "Ma position",
-                onClick = locateUser
-            )
+            LocateButton { mapLibreMap }
         }
 
         // Grand Lyon ne répond pas : une carte au centre, comme sur iOS.
         errorMessage?.let { err ->
             MapDataErrorCard(
                 error = err,
-                onRetry = { currentRegion.value?.let { vm.loadInRegion(it, forceRefresh = true) } },
+                onRetry = { currentRegion.value?.let(vm::retry) },
                 modifier = Modifier.align(Alignment.Center)
             )
         }
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showFilterSheet = false },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) {
+        BottomSheet(onDismiss = { showFilterSheet = false }) {
             ParkingFilterSheet(
                 showParcRelais = showParcRelais,
                 onToggleParcRelais = { vm.toggleParcRelais() },
@@ -303,11 +275,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     }
 
     selectedParking?.let { p ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedParking = null },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) { ParkingDetailSheet(p) }
+        BottomSheet(onDismiss = { selectedParking = null }) { ParkingDetailSheet(p) }
     }
 
     // Update parking markers

@@ -41,4 +41,14 @@ class LivePollingTest {
         assertEquals(22_500L, LivePolling.nextDelayMs(refreshInMs = 5_000, fetchDurationMs = 0, consecutiveErrors = 1))
         assertEquals(60_000L, LivePolling.nextDelayMs(refreshInMs = null, fetchDurationMs = 0, consecutiveErrors = 6))
     }
+
+    /** Dix secondes hors de l'application : le relais n'a rien de nouveau avant vingt autres. Après une pause plus longue, on demande aussitôt. */
+    @Test
+    fun comingBackAsksOnlyForSomethingNew() {
+        assertEquals(20_000L, LivePolling.resumeDelayMs(refreshInMs = 30_000, ageMs = 10_000))
+        assertEquals(0L, LivePolling.resumeDelayMs(refreshInMs = 30_000, ageMs = 120_000))
+        assertEquals(5_000L, LivePolling.resumeDelayMs(refreshInMs = null, ageMs = 10_000))
+        assertEquals(LivePolling.MAX_INTERVAL_MS, LivePolling.resumeDelayMs(refreshInMs = 90_000, ageMs = 0))
+        assertEquals(0L, LivePolling.resumeDelayMs(refreshInMs = null, ageMs = null), "rien n'a jamais été reçu")
+    }
 }

@@ -2,13 +2,6 @@ import SwiftUI
 import MapKit
 import Shared
 
-// MARK: - Merged Stop Marker (supprimé)
-//
-// Le marqueur SwiftUI a été supprimé au profit de `MergedStopAnnotationView`
-// (UIKit, UIImage pré-rendue). Voir `MarkerImageCache` + `MapAnnotations`.
-
-// MARK: - Transit Stop Detail Sheet
-
 // MARK: - Line Badge (réutilisable)
 
 struct LineBadge: View {
@@ -81,11 +74,11 @@ struct LineBoardCard: View {
     let nowMs: Int64
     /// La ligne ne passe pas ici dans ce sens, maintenant ou plus tard aujourd'hui.
     var cut: NetworkCuts.StopCut? = nil
-    /// Fiche horaire connue : sans passage, on sait alors que rien n'est prévu.
-    let timetableKnown: Bool
+    /// Ce qui s'écrit quand aucun passage n'est à montrer.
+    let noPassage: String
     /// Cadre la carte sur le véhicule du passage et l'arrêt.
     let onLocate: (ApproachingVehicle) -> Void
-    var onShowOnMap: (() -> Void)? = nil
+    let onShowOnMap: () -> Void
     let onShowTimetable: () -> Void
 
     private var line: String { board.group.line }
@@ -98,20 +91,20 @@ struct LineBoardCard: View {
                     .font(.system(size: 17, weight: .semibold))
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                if let onShowOnMap, let label = TransportMode.detectFromLine(line).shared.showOnMapLabel {
+                if let label = TransportMode.detectFromLine(line).shared.showOnMapLabel {
                     iconButton("map", label: label, action: onShowOnMap)
                 }
                 iconButton("calendar", label: "Tous les horaires", action: onShowTimetable)
             }
             if let first = board.first {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .lastTextBaseline, spacing: 10) {
                     PassageHeadline(status: first, nowMs: nowMs, size: 30)
                         .layoutPriority(1)
-                    if let detail = PassageTexts.shared.headlineDetail(board: board, nowEpochMs: nowMs, timeZoneId: StopApproach.shared.TIME_ZONE) {
+                    if let detail = PassageTexts.shared.headlineDetail(board: board, nowEpochMs: nowMs) {
                         Text(detail)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
                 if let approach = first.approach {
@@ -122,7 +115,7 @@ struct LineBoardCard: View {
                             MiniLine(
                                 line: line,
                                 stopsBefore: Int(approach.stopsBefore),
-                                vehicleIcon: (VehicleType(shared: approach.vehicle.vehicleType) ?? .bus).icon
+                                vehicle: VehicleModel.companion.of(vehicle: approach.vehicle)
                             )
                             VehicleStatusLines(lead: first.location, vehicle: approach.vehicle, nowMs: nowMs)
                         }
@@ -132,14 +125,14 @@ struct LineBoardCard: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Montre ce véhicule sur la carte")
                 }
-                if let then = PassageTexts.shared.thenLine(board: board, timeZoneId: StopApproach.shared.TIME_ZONE) {
+                if let then = PassageTexts.shared.thenLine(board: board) {
                     Text(then)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             } else {
-                Text(PassageTexts.shared.noPassage(timetableKnown: timetableKnown))
+                Text(noPassage)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -179,7 +172,7 @@ struct PassageHeadline: View {
 
     var body: some View {
         // La source est posée devant le texte sans compter dans l'alignement : la ligne de base reste celle du texte.
-        Text(status.headline(nowEpochMs: nowMs, timeZoneId: StopApproach.shared.TIME_ZONE))
+        Text(status.headline(nowEpochMs: nowMs))
             .font(.system(size: size, weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(status.phase.isLive ? Color.primary : Color.secondary)
@@ -191,16 +184,48 @@ struct PassageHeadline: View {
     @ViewBuilder
     private var source: some View {
         if status.phase.isLive {
-            Image(systemName: "circle.fill")
-                .font(.system(size: size * 0.32))
-                .foregroundStyle(Color.appSuccess)
-                .symbolEffect(.pulse)
+            LiveDot()
+                .frame(width: size * 0.375, height: size * 0.375)
+                .accessibilityElement()
                 .accessibilityLabel("Suivi en direct")
         } else {
             Image(systemName: "clock")
                 .font(.system(size: size * 0.5, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Horaire prévu")
+        }
+    }
+}
+
+/// Le point vert du direct. Le système le fait battre à lui seul, à une quinzaine d'images par seconde : avec un effet de SwiftUI,
+/// l'application y travaillait à chaque image tant qu'une fiche restait ouverte.
+private struct LiveDot: UIViewRepresentable {
+    func makeUIView(context: Context) -> DotView {
+        let dot = DotView()
+        dot.backgroundColor = UIColor(Color.appSuccess)
+        return dot
+    }
+
+    func updateUIView(_ dot: DotView, context: Context) {}
+
+    final class DotView: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            layer.cornerRadius = bounds.height / 2
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+            let beat = CABasicAnimation(keyPath: "opacity")
+            beat.toValue = 0.35
+            beat.duration = 0.9
+            beat.autoreverses = true
+            beat.repeatCount = .infinity
+            beat.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            beat.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 15)
+            beat.isRemovedOnCompletion = false
+            layer.add(beat, forKey: "battement")
         }
     }
 }
@@ -231,7 +256,8 @@ struct VehicleStatusLines: View {
             .fontWeight(vehicle.isOffSchedule ? .semibold : .regular)
             .foregroundStyle(vehicle.isOffSchedule ? Color.appWarning : Color.secondary)
         guard let lead else { return punctuality }
-        return Text("\(lead) · \(punctuality)")
+        // Une espace insécable : le point ne commence jamais une ligne
+        return Text("\(lead)\u{00A0}· \(punctuality)")
     }
 }
 
@@ -243,7 +269,7 @@ private struct MiniLine: View {
 
     let line: String
     let stopsBefore: Int
-    let vehicleIcon: String
+    let vehicle: VehicleModel
 
     private var color: Color { LineColorHelper.backgroundColor(for: line) }
 
@@ -254,7 +280,7 @@ private struct MiniLine: View {
                     .foregroundStyle(.tertiary)
                     .padding(.trailing, 4)
             }
-            vehicleMark
+            VehicleProfile(model: vehicle, width: 50, height: 32)
             ForEach(0..<min(stopsBefore, Self.maxStops), id: \.self) { _ in
                 segment
                 Circle()
@@ -266,7 +292,7 @@ private struct MiniLine: View {
                 .strokeBorder(color, lineWidth: 3.5)
                 .frame(width: 14, height: 14)
         }
-        .frame(height: 22)
+        .frame(height: 32)
         // La phrase qui suit dit la même chose.
         .accessibilityHidden(true)
     }
@@ -277,73 +303,46 @@ private struct MiniLine: View {
             .frame(maxWidth: .infinity)
             .frame(height: 3)
     }
-
-    private var vehicleMark: some View {
-        Image(systemName: vehicleIcon)
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(LineColorHelper.textColor(for: line))
-            .frame(width: 22, height: 22)
-            .background(color, in: Circle())
-    }
 }
 
 // MARK: - Fiche d'un arrêt (passages de tous les quais fusionnés)
 
 struct MergedStopDetailSheet: View {
     let mergedStop: MergedStop
-    let stopsVM: TransitStopViewModel
-    /// Positions des véhicules, pour dire où est le bus de chaque passage (mises à jour toutes les 15 s).
-    @ObservedObject var liveVM: LiveVehiclesViewModel
+    /// Positions des véhicules, pour dire où est le bus de chaque passage : `model` les reçoit, la fiche ne se redessine pas pour elles.
+    let liveVM: LiveVehiclesViewModel
+    /// Coupures du réseau : les horaires prévus pendant une coupure sont retirés et la carte du sens le dit.
+    let networkCuts: NetworkCutsFile?
     /// Appelé quand l'utilisateur veut voir sur la carte les bus d'une ligne dans un sens
     /// (le parent applique le filtre et referme la fiche).
-    var onFocus: ((StopLineFocus) -> Void)? = nil
+    let onFocus: (StopLineFocus) -> Void
     /// Appelé quand l'utilisateur touche le véhicule d'un passage (le parent le cadre avec l'arrêt).
-    var onLocateVehicle: ((Vehicle) -> Void)? = nil
-    /// Coupures du réseau : les horaires prévus pendant une coupure sont retirés et la carte du sens le dit.
-    var networkCuts: NetworkCutsFile? = nil
+    let onLocateVehicle: (Vehicle) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var allPassages: [Passage] = []
-    @State private var isLoading = false
+    @StateObject private var model: StopSheetModel
     @State private var showWidgetSheet = false
-    /// Terminus par ligne et sens, pour déduire le sens d'une destination affichée.
-    @State private var termini: [String: String] = [:]
     @State private var timetableRequest: StopTimetableRequest?
-    /// Fiches horaires par sens (l'ordre des arrêts), chargées une fois par fiche ouverte ; clé `PassageGroup.key`.
-    @State private var timetables: [String: LineTimetable] = [:]
-    /// Position de l'arrêt dans la fiche horaire de chaque sens.
-    @State private var stopIndexes: [String: [KotlinInt]] = [:]
-    @State private var timetableLookups: Set<String> = []
-    @State private var approaches: [String: [ApproachingVehicle]] = [:]
+
+    init(
+        mergedStop: MergedStop, liveVM: LiveVehiclesViewModel, networkCuts: NetworkCutsFile?,
+        onFocus: @escaping (StopLineFocus) -> Void, onLocateVehicle: @escaping (Vehicle) -> Void
+    ) {
+        self.mergedStop = mergedStop
+        self.liveVM = liveVM
+        self.networkCuts = networkCuts
+        self.onFocus = onFocus
+        self.onLocateVehicle = onLocateVehicle
+        _model = StateObject(wrappedValue: StopSheetModel(stop: mergedStop))
+    }
 
     /// Un choix par ligne et par sens pour les widgets : le quai qui sert ce sens, le terminus du sens.
     /// Les sens viennent des dessertes des quais, donc connus même sans passage annoncé.
     private var widgetOptions: [WidgetStop] {
-        passageGroups.map { group in
-            let stopId = group.stopId.map { Int(truncating: $0) } ?? mergedStop.stops[0].id
+        model.sheet.rows.map(\.group).map { group in
+            let stopId = group.stopId.map { Int(truncating: $0) } ?? Int(mergedStop.stops[0].id)
             return WidgetStop(stopId: stopId, stopName: mergedStop.nom, line: group.line, direction: group.terminus)
         }
     }
-
-    /// Un groupe par ligne et par sens réel (module partagé) : le sens vient du quai du passage, le
-    /// terminus du sens ; une rame qui s'arrête avant reste dans son sens. Les sens desservis sans
-    /// passage annoncé sont présents aussi, vides, pour montrer la fiche horaire ; un sens qui ne fait
-    /// qu'arriver ici (terminus) n'est pas affiché.
-    private var passageGroups: [PassageGroup] {
-        allGroups.filter { group in
-            guard group.passages.isEmpty, let timetable = timetables[group.key] else { return true }
-            return !StopBoard.shared.isArrivalOnly(timetable: timetable, stopIds: stopIds, stopName: mergedStop.nom)
-        }
-    }
-
-    /// Tous les sens connus, y compris ceux qui ne font qu'arriver ; sert à charger les fiches horaires.
-    private var allGroups: [PassageGroup] {
-        let dessertes = Dictionary(uniqueKeysWithValues: mergedStop.stops.map { (KotlinInt(value: Int32($0.id)), $0.desserte) })
-        return StopPassages.shared.group(passages: allPassages.map(\.shared), dessertes: dessertes, termini: termini)
-    }
-
-    private var stopIds: [KotlinInt] { mergedStop.stops.map { KotlinInt(value: Int32($0.id)) } }
-
-    private var commune: String? { mergedStop.stops.map(\.commune).first { !$0.isEmpty } }
 
     var body: some View {
         NavigationStack {
@@ -351,15 +350,11 @@ struct MergedStopDetailSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     header
 
-                    if isLoading {
-                        loadingState
-                    } else if passageGroups.isEmpty {
-                        emptyState
+                    if let notice = model.sheet.notice {
+                        StopNoticeView(notice: notice) { Task { await model.retry() } }
                     } else {
                         boards
-                        if !mergedStop.allLines.isEmpty {
-                            widgetButton
-                        }
+                        widgetButton
                     }
                 }
                 .padding(.horizontal, 16)
@@ -384,99 +379,25 @@ struct MergedStopDetailSheet: View {
             // Rafraîchit les passages toutes les 30 s tant que la fiche est ouverte
             // (annulé automatiquement à la fermeture du sheet).
             while !Task.isCancelled {
-                await loadAllPassages()
-                #if DEBUG
-                // Modes démo « horaires-arret » / « horaires-course » : ouvrir la fiche horaire de la première ligne.
-                if ["horaires-arret", "horaires-course"].contains(DemoShowcase.current ?? ""), timetableRequest == nil, let group = passageGroups.first {
-                    timetableRequest = timetableRequest(for: group)
-                }
-                #endif
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                await model.refresh()
+                await NetworkConfiguration.pause(milliseconds: 30_000)
             }
         }
-        .task {
-            termini = (try? await LineTermini.shared.all()) ?? [:]
-            loadTimetablesIfNeeded()
+        .task { for await vehicles in liveVM.$vehicles.values { model.vehiclesMoved(vehicles) } }
+        #if DEBUG
+        .onReceive(model.$sheet) { sheet in
+            // Modes démo « horaires-arret » / « horaires-course » : ouvrir la fiche horaire de la première ligne.
+            guard ["horaires-arret", "horaires-course"].contains(DemoShowcase.current ?? ""), timetableRequest == nil, let row = sheet.rows.first else { return }
+            timetableRequest = timetableRequest(for: row.group)
         }
-        .onChange(of: allPassages) { _, _ in loadTimetablesIfNeeded() }
-        .onChange(of: liveVM.vehicles) { _, _ in recomputeApproaches() }
+        #endif
         .sheet(isPresented: $showWidgetSheet) {
             AddToWidgetSheet(stopName: mergedStop.nom, options: widgetOptions)
         }
     }
 
-    @MainActor
-    private func loadAllPassages() async {
-        // Le spinner ne s'affiche qu'au premier chargement : les refreshs
-        // suivants remplacent les données en place, sans clignotement.
-        if allPassages.isEmpty { isLoading = true }
-
-        // Charger les passages de TOUS les quais du groupe en parallèle, et afficher dès qu'un
-        // quai a répondu : l'attente perçue est celle du plus rapide, pas du plus lent.
-        await withTaskGroup(of: Void.self) { group in
-            for stop in mergedStop.stops {
-                let stopId = stop.id
-                group.addTask { @MainActor in
-                    await stopsVM.loadAllPassagesForStop(stopId: stopId)
-                    mergeLoadedPassages()
-                }
-            }
-        }
-        mergeLoadedPassages()
-        isLoading = false
-    }
-
-    /// Rassemble les passages déjà chargés de tous les quais du groupe, triés par heure.
-    @MainActor
-    private func mergeLoadedPassages() {
-        let ids = Set(mergedStop.stops.map(\.id))
-        let passages = stopsVM.transitStops
-            .filter { ids.contains($0.id) }
-            .flatMap(\.passages)
-            .sorted { $0.heurepassage < $1.heurepassage }
-        if passages != allPassages { allPassages = passages }
-        if !passages.isEmpty { isLoading = false }
-    }
-
-    /// Charge l'ordre des arrêts de chaque ligne et sens affichés (une seule requête par sens, gardée en cache).
-    private func loadTimetablesIfNeeded() {
-        guard !termini.isEmpty || !allPassages.isEmpty else { return }
-        for group in allGroups where !timetableLookups.contains(group.key) {
-            timetableLookups.insert(group.key)
-            Task { @MainActor in
-                let timetable = try? await TimetableService.companion.shared.findForStopIds(
-                    line: group.line, destination: group.terminus,
-                    stopIds: stopIds,
-                    stopName: mergedStop.nom, termini: termini
-                )
-                if let timetable {
-                    timetables[group.key] = timetable
-                    stopIndexes[group.key] = timetable.stopIndexesForIds(stopIds: stopIds, stopName: mergedStop.nom)
-                    recomputeApproaches()
-                }
-            }
-        }
-    }
-
-    /// Véhicules en route vers l'arrêt, recalculés à chaque réception de positions, pour les sens dont l'ordre des arrêts est connu.
-    private func recomputeApproaches() {
-        guard !timetables.isEmpty else { return }
-        let lines = Set(timetables.values.map(\.line))
-        let candidates = liveVM.vehicles.filter { lines.contains($0.lineName) }.map(\.shared)
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        var result: [String: [ApproachingVehicle]] = [:]
-        for (key, timetable) in timetables {
-            let list = StopApproach.shared.approaching(
-                vehicles: candidates, timetable: timetable, stopIds: stopIds, stopName: mergedStop.nom,
-                nowEpochMs: now, timeZoneId: StopApproach.shared.TIME_ZONE, limit: 3
-            )
-            if !list.isEmpty { result[key] = list }
-        }
-        approaches = result
-    }
-
     private func locate(_ approach: ApproachingVehicle) {
-        guard let onLocateVehicle, let vehicle = liveVM.vehicles.first(where: { $0.id == approach.vehicle.id }) else { return }
+        guard let vehicle = liveVM.vehicles.first(where: { $0.id == approach.vehicle.id }) else { return }
         onLocateVehicle(vehicle)
     }
 
@@ -488,15 +409,17 @@ struct MergedStopDetailSheet: View {
             stopName: mergedStop.nom,
             latitude: mergedStop.coordinate.latitude,
             longitude: mergedStop.coordinate.longitude,
-            vehicleId: nil
+            vehicleId: nil,
+            vehicleModel: nil
         )
     }
 
     private func timetableRequest(for group: PassageGroup) -> StopTimetableRequest {
         StopTimetableRequest(
             line: group.line,
+            directionCode: group.directionCode,
             destination: group.terminus,
-            stopIds: mergedStop.stops.map(\.id).sorted(),
+            stopIds: mergedStop.stops.map { Int($0.id) }.sorted(),
             stopName: mergedStop.nom
         )
     }
@@ -509,8 +432,8 @@ struct MergedStopDetailSheet: View {
                     .font(.title3.weight(.bold))
                     .lineLimit(2)
                 HStack(spacing: 6) {
-                    if let commune {
-                        Text(commune)
+                    if !mergedStop.commune.isEmpty {
+                        Text(mergedStop.commune)
                     }
                     if mergedStop.pmr {
                         Image(systemName: "figure.roll")
@@ -522,7 +445,7 @@ struct MergedStopDetailSheet: View {
             }
             Spacer(minLength: 8)
             Button {
-                Task { await loadAllPassages() }
+                Task { await model.refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 17, weight: .semibold))
@@ -535,25 +458,22 @@ struct MergedStopDetailSheet: View {
         }
     }
 
-    /// Une carte par ligne et sens, recalculée chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
+    /// Une carte par ligne et sens, recalculée chaque seconde : aucun délai ne reste figé entre deux rafraîchissements. Seules celles qui sont à
+    /// l'écran existent : un grand pôle en compte une trentaine.
     private var boards: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
             let stopCuts = mergedStop.networkCuts(in: networkCuts, nowEpoch: nowMs / 1000)
-            VStack(spacing: 10) {
-                ForEach(passageGroups, id: \.key) { group in
+            LazyVStack(spacing: 10) {
+                ForEach(model.sheet.rows, id: \.group.key) { row in
+                    let group = row.group
                     LineBoardCard(
-                        board: StopBoard.shared.board(
-                            group: group, approaching: approaches[group.key] ?? [], timetable: timetables[group.key],
-                            stopIndexes: stopIndexes[group.key] ?? [], nowEpochMs: nowMs,
-                            cutWindows: NetworkCuts.shared.windowsAt(cuts: stopCuts, line: group.line, directionCode: group.directionCode),
-                            timeZoneId: StopApproach.shared.TIME_ZONE
-                        ),
+                        board: row.board(cuts: stopCuts, nowEpochMs: nowMs),
                         nowMs: nowMs,
                         cut: NetworkCuts.shared.noticeFor(cuts: stopCuts, line: group.line, directionCode: group.directionCode),
-                        timetableKnown: timetables[group.key] != nil,
+                        noPassage: row.noPassage,
                         onLocate: locate,
-                        onShowOnMap: onFocus == nil ? nil : { onFocus?(stopLineFocus(for: group)) },
+                        onShowOnMap: { onFocus(stopLineFocus(for: group)) },
                         onShowTimetable: { timetableRequest = timetableRequest(for: group) }
                     )
                 }
@@ -575,15 +495,38 @@ struct MergedStopDetailSheet: View {
         .tint(Color.appAccent)
         .padding(.top, 4)
     }
+}
 
-    private var loadingState: some View {
+/// Ce qui tient lieu de passages dans la fiche d'un arrêt : l'attente, ou la raison pour laquelle il n'y a rien à montrer.
+private struct StopNoticeView: View {
+    let notice: StopNotice
+    let onRetry: () -> Void
+
+    var body: some View {
         VStack(spacing: 12) {
-            ProgressView()
-                .scaleEffect(1.2)
-            
-            Text("Chargement des passages...")
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 40))
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+                    .scaleEffect(1.2)
+            }
+            Text(notice.title)
                 .font(.headline)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if let detail = notice.detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+            }
+            if notice == .failed {
+                Button("Réessayer", action: onRetry)
+                    .buttonStyle(.bordered)
+                    .tint(Color.appAccent)
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity)
@@ -591,26 +534,14 @@ struct MergedStopDetailSheet: View {
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 3)
     }
-    
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "clock.badge.questionmark")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            
-            Text("Aucune ligne connue")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-            
-            Text("Nous ne savons pas encore quelles lignes passent ici. Réessayez dans un instant.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
+
+    /// Aucun pendant l'attente, qui montre une roue.
+    private var symbol: String? {
+        switch notice {
+        case .failed: return "wifi.exclamationmark"
+        case .arrivalOnly: return "figure.walk.arrival"
+        case .noneAnnounced: return "clock.badge.questionmark"
+        default: return nil
         }
-        .padding(32)
-        .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 3)
     }
 }

@@ -1,13 +1,14 @@
 package com.alertetcl.shared.models
 
 import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.LinePath
 import com.alertetcl.shared.geo.fastDistance2D
+import com.alertetcl.shared.util.LYON_TIME
 import com.alertetcl.shared.util.parseIsoEpoch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -22,8 +23,6 @@ import kotlin.math.cos
  * DESIGN.md (« Coupures du réseau »). Les vues ne recalculent rien : elles dessinent ce que ces fonctions rendent.
  */
 object NetworkCuts {
-    const val TIME_ZONE = "Europe/Paris"
-
     /** Au-delà, la lecture des alertes ne tourne plus : mieux vaut ne rien montrer qu'une coupure peut-être levée. */
     const val MAX_AGE_SECONDS = 6 * 3600L
 
@@ -106,7 +105,7 @@ object NetworkCuts {
 
     /**
      * Une coupure que la carte dessine en ce moment : la ligne passe en pointillés à sa couleur, entière
-     * ([wholeLine]) ou le long de ses tronçons coupés dans les deux sens ([linePieces]).
+     * ([wholeLine]) ou le long de ses tronçons coupés dans les deux sens ([drawnLine]).
      */
     data class MapCut(val cut: NetworkCut) {
         val line: String get() = cut.ligne
@@ -140,8 +139,18 @@ object NetworkCuts {
     private fun mapCut(cut: NetworkCut): MapCut? =
         MapCut(cut).takeIf { it.wholeLine || it.bothWays }
 
+    /** Ce que la carte dessine d'une ligne : des traits pleins, et des pointillés là où elle ne roule pas. */
+    class DrawnLine(val solid: List<LinePath>, val dotted: List<LinePath>)
+
+    /** Le dessin de [line] selon ses coupures [cuts] en cours. */
+    fun drawnLine(line: NetworkLine, cuts: List<MapCut>): DrawnLine {
+        if (cuts.isEmpty()) return DrawnLine(line.paths, emptyList())
+        val (dotted, solid) = linePieces(line.paths.map { it.points }, cuts).flatten().filter { it.points.size >= 2 }.partition { it.cut }
+        return DrawnLine(solid.map { LinePath.of(it.points) }, dotted.map { LinePath.of(it.points) })
+    }
+
     /** Un morceau du tracé d'une ligne sur la carte : plein, ou en pointillés là où elle ne roule pas. */
-    data class RoutePiece(val points: List<LatLng>, val cut: Boolean)
+    internal data class RoutePiece(val points: List<LatLng>, val cut: Boolean)
 
     /** Un point du tracé de la ligne est sur un tronçon coupé à moins de cette distance (les deux viennent du GeoServer). */
     private const val ON_CUT_METERS = 25.0
@@ -158,7 +167,7 @@ object NetworkCuts {
      * superposent, seul le premier les garde : deux suites de points qui partent de bouts opposés se
      * décaleraient et se fondraient en tirets. Une ligne sans coupure garde ses tracés entiers.
      */
-    fun linePieces(routes: List<List<LatLng>>, cuts: List<MapCut>): List<List<RoutePiece>> {
+    internal fun linePieces(routes: List<List<LatLng>>, cuts: List<MapCut>): List<List<RoutePiece>> {
         val dotted = mutableListOf<Zone>()
         return routes.map { route ->
             val pieces = routePieces(route, cuts).flatMap { piece ->
@@ -708,7 +717,7 @@ object NetworkCuts {
 
     private fun capitalize(text: String): String = text.replaceFirstChar { it.uppercase() }
     private fun opposite(direction: String): String = if (direction == "A") "R" else "A"
-    private fun local(epoch: Long): LocalDateTime = Instant.fromEpochSeconds(epoch).toLocalDateTime(TimeZone.of(TIME_ZONE))
+    private fun local(epoch: Long): LocalDateTime = Instant.fromEpochSeconds(epoch).toLocalDateTime(LYON_TIME)
 
     /** Journée de service : avant 4 h du matin, c'est encore la veille. */
     private fun serviceDate(epoch: Long): LocalDate {

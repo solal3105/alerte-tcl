@@ -49,14 +49,6 @@ enum TimetableService {
         return calendar
     }()
 
-    private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Europe/Paris")
-        return f
-    }()
-
     /// Les prochains passages théoriques à ce quai pour la ligne et le sens, après `after`, sur trois journées de service.
     static func departures(for stop: WidgetStop, after: Date, limit: Int) async -> [WidgetDeparture] {
         guard let timetable = await timetable(for: stop) else { return [] }
@@ -78,22 +70,37 @@ enum TimetableService {
         return result
     }
 
+    /// Les `destinations` annoncées au quai qui sont dans le sens du widget : son terminus et, d'après la fiche horaire, ceux des courses qui
+    /// s'arrêtent avant (tous les T4 vers La Doua le week-end). La fiche n'est lue que s'il y en a d'autres que le terminus.
+    static func sameWay(_ destinations: Set<String>, from stop: WidgetStop) async -> Set<String> {
+        let known = destinations.filter { WidgetDirectionMatching.namesMatch($0, stop.direction) }
+        let others = destinations.subtracting(known)
+        guard !others.isEmpty, let timetable = await timetable(for: stop) else { return known }
+        let reached = ends(in: timetable, from: stop)
+        return known.union(others.filter { other in reached.contains { WidgetDirectionMatching.sameName($0, other) } })
+    }
+
     // MARK: - Chargement
 
-    /// La fiche du sens : d'abord le sens dont le terminus correspond, sinon celui dont un quai porte l'identifiant de l'arrêt.
+    /// La fiche du sens : celui que nomme le widget, sinon celui de son quai. À un quai qui sert les deux (le Navigône à Terrasses
+    /// Presqu'Île), celui dont une course en repart pour aller là où va le widget ; mieux vaut aucun horaire que ceux de l'autre sens.
     private static func timetable(for stop: WidgetStop) async -> LineTimetable? {
         guard let index = await index() else { return nil }
         let key = WidgetLinePalette.key(for: stop.line)
         guard let line = index.lines.first(where: { $0.key == key }) else { return nil }
-        let matching = line.directions.filter { WidgetDirectionMatching.namesMatch($0.headsign, stop.direction) }
-        let candidates = matching.count == 1 ? matching : line.directions
-        var fallback: LineTimetable?
-        for direction in candidates {
-            guard let timetable = await lineFile(key: key, dir: direction.dir) else { continue }
-            if timetable.stops.contains(where: { $0.id == stop.stopId }) { return timetable }
-            if fallback == nil, matching.contains(where: { $0.dir == direction.dir }) { fallback = timetable }
+        let named = line.directions.filter { WidgetDirectionMatching.namesMatch($0.headsign, stop.direction) }
+        if named.count == 1 { return await lineFile(key: key, dir: named[0].dir) }
+        var timetables: [LineTimetable] = []
+        for direction in line.directions {
+            if let timetable = await lineFile(key: key, dir: direction.dir) { timetables.append(timetable) }
         }
-        return fallback
+        let serving = timetables.filter { timetable in timetable.stops.contains { $0.id == stop.stopId } }
+        if serving.count == 1 { return serving[0] }
+        let candidates = serving.isEmpty ? timetables : serving
+        func going(_ isDirection: (String, String) -> Bool) -> LineTimetable? {
+            candidates.first { ends(in: $0, from: stop).contains { isDirection($0, stop.direction) } }
+        }
+        return going(WidgetDirectionMatching.sameName) ?? going(WidgetDirectionMatching.namesMatch)
     }
 
     private static func index() async -> Index? {
@@ -126,13 +133,22 @@ enum TimetableService {
     private static func stopIndexes(in timetable: LineTimetable, stop: WidgetStop) -> [Int] {
         let byId = timetable.stops.indices.filter { timetable.stops[$0].id == stop.stopId }
         if !byId.isEmpty { return byId }
-        return timetable.stops.indices.filter { WidgetDirectionMatching.namesMatch(timetable.stops[$0].name, stop.stopName) }
+        return timetable.stops.indices.filter { WidgetDirectionMatching.sameName(timetable.stops[$0].name, stop.stopName) }
+    }
+
+    /// Où finissent les courses de cette fiche qui repartent de l'arrêt.
+    private static func ends(in timetable: LineTimetable, from stop: WidgetStop) -> [String] {
+        let here = Set(stopIndexes(in: timetable, stop: stop))
+        return timetable.patterns.compactMap { pattern in
+            guard let last = pattern.last, pattern.dropLast().contains(where: here.contains) else { return nil }
+            return timetable.stops[last].name
+        }
     }
 
     /// Minutes de départ (depuis minuit de la journée de service) des courses qui partent de ces quais ce jour-là, triées.
     private static func departureMinutes(in timetable: LineTimetable, stopIndexes: [Int], serviceDay: Date) -> [Int] {
-        guard let validFrom = dayFormatter.date(from: timetable.validFrom),
-              let validTo = dayFormatter.date(from: timetable.validTo),
+        guard let validFrom = FeedDate.day(timetable.validFrom),
+              let validTo = FeedDate.day(timetable.validTo),
               let offset = calendar.dateComponents([.day], from: validFrom, to: serviceDay).day,
               offset >= 0, serviceDay <= validTo else { return [] }
         let active = Set(timetable.services.indices.filter { timetable.services[$0].contains(offset) })

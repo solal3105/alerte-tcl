@@ -28,6 +28,9 @@ android {
 
     kotlinOptions { jvmTarget = "17" }
 
+    // Les véhicules en 3D, les mêmes fichiers que l'application iOS.
+    sourceSets["main"].assets.srcDir(rootProject.file("modeles3d"))
+
     packaging {
         resources.excludes += setOf(
             "META-INF/AL2.0", "META-INF/LGPL2.1",

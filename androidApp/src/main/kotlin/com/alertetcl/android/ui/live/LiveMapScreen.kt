@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,13 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Accessible
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material.icons.filled.Subway
@@ -49,6 +48,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,19 +61,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.models.PositionFreshness
 import com.alertetcl.shared.util.DemoShowcase
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
-import com.alertetcl.shared.models.VehicleTexts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.Composable
@@ -82,16 +82,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ColorFilter
@@ -108,10 +113,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.alertetcl.shared.services.BusTrackerService
 import com.alertetcl.shared.services.WikimediaService
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,39 +127,47 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.colorFromHex
+import com.alertetcl.android.ui.map.LocateButton
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.hasLocationPermission
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.recenterOnUser
-import com.alertetcl.android.ui.map.rememberLocateUser
+import com.alertetcl.android.ui.map.openMap
+import com.alertetcl.android.ui.map.openOnUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
-import com.alertetcl.shared.models.BusLine
+import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.rememberMapPart
+import com.alertetcl.android.ui.map.showUserDot
+import com.alertetcl.shared.models.DataOutage
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.MergedStop
-import com.alertetcl.shared.models.Passage
+import com.alertetcl.shared.models.NetworkLine
 import com.alertetcl.shared.design.MapStyle
+import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.StopLineFocus
-import com.alertetcl.shared.models.StopMergingEngine
-import com.alertetcl.shared.models.TransitLine
+import com.alertetcl.shared.models.StopNotice
+import com.alertetcl.shared.models.StopSheetAnswers
 import com.alertetcl.shared.models.TransportMode
-import com.alertetcl.shared.models.AnimatedVehicle
-import com.alertetcl.shared.models.TransitStop
 import com.alertetcl.shared.models.Vehicle
-import com.alertetcl.shared.models.LineTimetable
-import com.alertetcl.shared.models.StopApproach
-import com.alertetcl.shared.models.StopPassages
-import com.alertetcl.shared.models.StopBoard
-import com.alertetcl.shared.models.PassageGroup
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.design.AppColors
-import androidx.compose.runtime.mutableStateMapOf
 import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.LineNumberText
+import com.alertetcl.android.ui.components.VehicleIllustration
+import com.alertetcl.android.ui.components.WhileShown
+import com.alertetcl.android.ui.components.openCard
+import com.alertetcl.android.ui.components.rememberNow
+import com.alertetcl.android.ui.components.rememberReducedMotion
+import com.alertetcl.android.ui.vehicle3d.LiveVehicleView
+import com.alertetcl.shared.geo.LinePath
+import com.alertetcl.shared.geo.StreetRide
+import com.alertetcl.shared.geo.StreetRoutes
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.android.ui.theme.compose
 import com.alertetcl.shared.services.BusLineService
@@ -160,13 +175,14 @@ import com.alertetcl.shared.services.TransitLineService
 import com.alertetcl.shared.services.LineTermini
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.services.TransitStopService
+import com.alertetcl.shared.vehicle3d.StageLight
 import com.alertetcl.shared.viewmodels.LiveVehiclesViewModel
 import com.google.gson.JsonObject
-import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
@@ -174,10 +190,10 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import com.alertetcl.shared.models.MapFilterTexts
 import com.alertetcl.shared.models.LinesHub
@@ -188,6 +204,9 @@ import com.alertetcl.android.ui.lines.LinesCapsule
 import com.alertetcl.android.ui.lines.LinesPage
 import com.alertetcl.android.ui.lines.LinesSheet
 import com.alertetcl.android.ui.cuts.CutPreviewBanner
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.hypot
+import kotlin.time.Duration.Companion.seconds
 
 
 private const val METRO_SRC       = "metro-src"
@@ -204,12 +223,16 @@ private const val VEHICLES_HALO_LAYER = "vehicles-halo-layer"
 private const val VEHICLES_LAYER  = "vehicles-layer"
 private const val VEHICLES_ARROW_LAYER = "vehicles-arrow-layer"
 private const val VEHICLES_DOT_DIRECTION_LAYER = "vehicles-dot-direction-layer"
-/** Flèche blanche posée sur le point d'un véhicule en dezoom (même image pour toutes les lignes). */
-private const val VEHICLE_DOT_DIRECTION_ICON = "vehicle_dot_direction"
 private const val STOPS_LAYER       = "stops-layer"        // CircleLayer mode compact
 private const val STOPS_BADGE_LAYER = "stops-badge-layer"  // SymbolLayer mode badges (zoom serré)
 // Distance (dp) à laquelle un doigt touche une ligne en pointillés.
 private const val CUT_TAP_REACH_DP = 12f
+
+// Le temps, en secondes, entre deux pas des véhicules de l'écran dans les rues, et de celui qu'on suit.
+private const val FRAME = 0.033
+
+// Le temps, en secondes, que mettent les noms de la carte à prendre leur place une fois qu'elle s'est arrêtée.
+private const val NAMES_SETTLE = 1.0
 
 // Précompilé une seule fois — réutilisé dans les LaunchedEffect (parité iOS : aucune allocation par tick)
 private val ICON_KEY_REGEX = Regex("[^A-Za-z0-9]")
@@ -237,8 +260,9 @@ private fun toMapColor(hex: String): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveMapScreen(
-    /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification d'une alerte). */
-    openLine: String? = null
+    /** Ligne dont la page s'ouvre dans « Lignes et horaires » (notification touchée) ; [onLineOpened] dit que c'est fait. */
+    openLine: String?,
+    onLineOpened: () -> Unit
 ) {
     val androidVm: LiveMapAndroidViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val vm = androidVm.vm
@@ -279,19 +303,23 @@ fun LiveMapScreen(
     val isLive       by vm.isLive.collectAsState()
     val lastUpdateMs by vm.lastUpdateEpochMs.collectAsState()
 
-    val alerts by alertsVm.alerts.collectAsState()
+    val trafficNews by alertsVm.news.collectAsState()
     val alertsError by alertsVm.errorMessage.collectAsState()
+    // Ce qui empêche les positions ou les alertes d'arriver
+    val errors = listOfNotNull(vehiclesError, alertsError)
     val networkCuts by alertsVm.networkCuts.collectAsState()
     // Instant de lecture des coupures (secondes), avancé chaque minute : une ligne coupée ce soir passe
     // en pointillés à l'heure dite sans attendre une nouvelle lecture.
-    var cutsNow by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); cutsNow = System.currentTimeMillis() / 1000 } }
+    val cutsNow = rememberNow(60_000).longValue / 1000
     // Coupure annoncée montrée sur la carte « comme elle sera », jusqu'à « Revenir au direct ».
     var cutPreview by remember { mutableStateOf<NetworkCut?>(null) }
     // Feuille « Lignes et horaires » ouverte, et sur quelle page : la capsule, une ligne coupée touchée
     // sur la carte (sa page) ou une notification.
     var linesRoot by remember { mutableStateOf<LinesPage?>(null) }
-    LaunchedEffect(openLine) { openLine?.let { linesRoot = LinesPage.Line(it) } }
+    // Échelle et partie visible de la carte.
+    var mapCamera by remember { mutableStateOf<MapCamera?>(null) }
+    // Sonne à chaque image où la carte bouge, et quand on choisit un véhicule à suivre.
+    val mapWakes = remember { Channel<Unit>(Channel.CONFLATED) }
     // Coupures dessinées maintenant, par ligne en majuscules : leurs lignes passent en pointillés. Recalculées
     // chaque minute, elles ne redessinent les tracés que si elles changent.
     val routeCuts = remember(networkCuts, cutsNow, cutPreview) {
@@ -314,22 +342,24 @@ fun LiveMapScreen(
     val showTramTraces  by store.showTramTraces.collectAsState(initial = true)
     val showMetroTraces by store.showMetroTraces.collectAsState(initial = true)
     val isDark = isSystemInDarkTheme()
-    var isSatellite    by remember { mutableStateOf(false) }
+    var isSatellite    by rememberSaveable { mutableStateOf(false) }
 
-    val transitLines = produceState<List<TransitLine>>(initialValue = emptyList()) {
+    val transitLines = produceState<List<NetworkLine>>(initialValue = emptyList()) {
         value = runCatching { TransitLineService.shared.fetchTransitLines() }.getOrDefault(emptyList())
     }
-    val busLines = produceState<List<BusLine>>(initialValue = emptyList()) {
+    // Après les premières positions, reçues ou non : au tout premier lancement, 22 Mo de tracés leur disputeraient le réseau (parité iOS)
+    val busLines = produceState<List<NetworkLine>>(initialValue = emptyList()) {
+        merge(vm.lastUpdateEpochMs, vm.errorMessage).first { it != null }
         value = runCatching { BusLineService.shared.fetchBusLines() }.getOrDefault(emptyList())
     }
     // Chargé une seule fois au démarrage (comme iOS), affichage contrôlé par zoom/toggle
-    val stops = produceState<List<TransitStop>>(initialValue = emptyList()) {
+    val mergedStops by produceState(initialValue = emptyList<MergedStop>()) {
         value = runCatching { TransitStopService.shared.fetchStops() }.getOrDefault(emptyList())
     }
     // Index des fiches horaires : rafraîchit la palette officielle des couleurs de lignes.
     // ... et retire des filtres enregistrés les lignes qui n'existent plus (renumérotation du réseau).
     LaunchedEffect(Unit) {
-        val index = runCatching { TimetableService.shared.fetchIndex() }.getOrNull() ?: return@LaunchedEffect
+        val index = TimetableService.shared.awaitIndex()
         val saved = store.selectedLiveLines.first()
         val kept = MapFilterTexts.keepKnownLines(saved, index)
         if (kept != saved) store.setSelectedLiveLines(kept)
@@ -338,6 +368,7 @@ fun LiveMapScreen(
     val paletteVersion by LinePalette.version.collectAsState()
 
     val stopFocus by vm.stopFocus.collectAsState()
+    LaunchedEffect(stopFocus) { mapWakes.trySend(Unit) }
     val filteredVehicles by remember {
         derivedStateOf {
             val focus = stopFocus
@@ -350,25 +381,24 @@ fun LiveMapScreen(
     }
 
     // MapLibre state
-    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var mapStyle    by remember { mutableStateOf<Style?>(null) }
+    var mapLibreMap by rememberMapPart<MapLibreMap>()
+    var mapStyle    by rememberMapPart<Style>()
     // Sérialise les appels GL init (addSource/addLayer) — évite la saturation du GL thread au démarrage
     val glInitMutex        = remember { Mutex() }
     val vehiclesLayerReady = remember { mutableStateOf(false) }
+    val followedVehicle    = remember { mutableStateOf<FollowedVehicle?>(null) }
 
     // Stable mutable refs lisibles depuis les callbacks non-composables (click handler)
     val vehiclesRef    = remember { mutableStateOf<List<Vehicle>>(emptyList()) }
     val mergedStopsRef = remember { mutableStateOf<List<MergedStop>>(emptyList()) }
     vehiclesRef.value  = filteredVehicles
-    // StopMergingEngine.merge est mémoïsé — recalculé uniquement si stops.value change
-    val mergedStops = remember(stops.value) { StopMergingEngine.merge(stops.value) }
     LaunchedEffect(mergedStops) { mergedStopsRef.value = mergedStops }
     // Arrêts prêts pour la recherche de « Lignes et horaires » : un par lieu, avec toutes ses lignes.
     val searchStops by produceState(emptyList<LinesHub.SearchStop>(), mergedStops) {
-        value = withContext(Dispatchers.Default) {
-            LinesHub.searchableStops(mergedStops.map { LinesHub.SearchStop(it.id, it.nom, it.commune, it.allLines) })
-        }
+        value = withContext(Dispatchers.Default) { LinesHub.searchableStops(mergedStops) }
     }
+
+    val density = LocalDensity.current.density
 
     // Caches pour la boucle tick 100 ms — zéro allocation Gson par tick
     val vehiclePropsCache = remember { HashMap<String, String>() }
@@ -386,17 +416,19 @@ fun LiveMapScreen(
     // Bottom sheet flags
     var showFilterSheet by remember { mutableStateOf(false) }
     var showErrorsSheet by remember { mutableStateOf(false) }
+    // Tout est revenu : cette feuille n'a plus rien à dire
+    LaunchedEffect(errors.isEmpty()) { if (errors.isEmpty()) showErrorsSheet = false }
     var timetableStart by remember { mutableStateOf<TimetableStart?>(null) }
 
     // Mode démo : ouvrir automatiquement la fiche du cas demandé (parité iOS).
     if (DemoShowcase.isActive) {
         LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(6_000)
+            delay(6_000)
+            DemoShowcase.touchedVehicle(DemoShowcase.current)?.let { v ->
+                vm.focusOnStop(StopLineFocus.forVehicle(v))
+                if (DemoShowcase.current?.startsWith("fiche") == true) selectedVehicle.value = v
+            }
             when (DemoShowcase.current) {
-                "fiche", "fiche-vieille" -> DemoShowcase.vehicleForSheet()?.let { v ->
-                    vm.focusOnStop(StopLineFocus.forVehicle(v))
-                    selectedVehicle.value = v
-                }
                 "arret"                  -> selectedStop.value = DemoShowcase.mergedStop()
                 "bus-arret"              -> DemoShowcase.stopLineFocus().let { focus ->
                     vm.focusOnStop(focus)
@@ -414,29 +446,24 @@ fun LiveMapScreen(
                     val stop = DemoShowcase.mergedStop()
                     val passage = DemoShowcase.passages(stop.stops[0].id)[0]
                     selectedStop.value = stop
-                    timetableStart = TimetableStart.ForStop(passage.ligne, passage.direction, stop.stops.map { it.id }.toSet(), stop.nom)
+                    timetableStart = TimetableStart.ForStop(passage.ligne, null, passage.direction, stop.stops.map { it.id }, stop.nom)
                 }
                 "erreur401"              -> showErrorsSheet = true
+                "filtres"                -> showFilterSheet = true
                 else                     -> Unit
             }
         }
     }
 
-
-    val locateUser = rememberLocateUser(mapLibreMap)
-
-    // Position autorisée : point bleu, puis ouverture sur l'utilisateur une seule fois (parité iOS, pas en
-    // mode démo). Relu au retour de la demande d'autorisation de l'écran d'accueil.
-    var centeredOnUser by remember { mutableStateOf(DemoShowcase.isActive) }
+    val camera = rememberMapCamera()
+    // Position autorisée : le point bleu. À l'accueil, la carte est déjà là quand on l'autorise : elle s'ouvre alors là où l'on est.
+    var awaitsUser by remember { mutableStateOf(camera.value == null && !hasLocationPermission(context)) }
     val showUserLocation: () -> Unit = {
         val map = mapLibreMap
-        val style = map?.style
-        if (map != null && style != null && hasLocationPermission(context)) {
-            if (!map.locationComponent.isLocationComponentActivated) enableLocationComponent(context, map, style)
-            if (!centeredOnUser) {
-                centeredOnUser = true
-                recenterOnUser(context, map, unlessMoved = true)
-            }
+        if (map != null && hasLocationPermission(context)) {
+            if (awaitsUser) openOnUser(context, map, scope)
+            awaitsUser = false
+            showUserDot(context, map)
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -472,63 +499,56 @@ fun LiveMapScreen(
     Box(modifier = Modifier.fillMaxSize()) {
 
         // Map
-        AndroidView(
-            factory = { _ ->
-                mapView.also { mv ->
-                    mv.getMapAsync { map ->
-                        mapLibreMap = map
-                        map.uiSettings.isLogoEnabled              = false
-                        map.uiSettings.isAttributionEnabled       = false
-                        map.uiSettings.isCompassEnabled           = false
-                        map.uiSettings.isRotateGesturesEnabled    = false
-                        map.cameraPosition = if (DemoShowcase.isActive) {
-                            // Mode démo : cadrer la scène simulée au zoom des étiquettes d'âge
-                            CameraPosition.Builder()
-                                .target(LatLng(DemoShowcase.CENTER_LAT, DemoShowcase.CENTER_LON))
-                                .zoom(16.2)
-                                .build()
-                        } else {
-                            CameraPosition.Builder()
-                                .target(LatLng(45.764043, 4.835659))
-                                .zoom(12.5)
-                                .build()
-                        }
-                        map.addOnMapClickListener { latLng ->
-                            val screen = map.projection.toScreenLocation(latLng)
-                            val pt = PointF(screen.x, screen.y)
-                            // Le marqueur touché est celui du dessus : un véhicule, puis un arrêt, puis une ligne coupée.
-                            val vf = map.queryRenderedFeatures(pt, VEHICLES_LAYER)
-                            if (vf.isNotEmpty()) {
-                                val id = vf[0].getStringProperty("id")
-                                // Toucher un véhicule filtre la carte sur sa ligne ; la fiche s'ouvre depuis le bandeau.
-                                vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
-                                return@addOnMapClickListener true
-                            }
-                            val sf = map.queryRenderedFeatures(pt, STOPS_LAYER, STOPS_BADGE_LAYER)
-                            if (sf.isNotEmpty()) {
-                                val sid = sf[0].getStringProperty("id")
-                                selectedStop.value = mergedStopsRef.value.find { it.id == sid }
-                                return@addOnMapClickListener true
-                            }
-                            // Ligne en pointillés (coupée en ce moment), touchée à un doigt près : sa page.
-                            val reach = CUT_TAP_REACH_DP * mv.resources.displayMetrics.density
-                            map.queryRenderedFeatures(RectF(pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach), CUT_ROUTES_LAYER)
-                                .firstOrNull()?.getStringProperty("line")
-                                ?.let { line ->
-                                    linesRoot = LinesPage.Line(line)
-                                    return@addOnMapClickListener true
-                                }
-                            false
-                        }
-                        map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
-                            mapStyle = style
-                            showUserLocation()
-                        }
-                    }
+        ManagedMapView(mapView) { map ->
+            mapLibreMap = map
+            map.uiSettings.isRotateGesturesEnabled = false
+            openMap(context, map, camera, scope, cityZoom = 12.5)
+            // Mode démo : cadrer la scène simulée au zoom des étiquettes d'âge
+            if (DemoShowcase.isActive) {
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(DemoShowcase.CENTER_LAT, DemoShowcase.CENTER_LON), 16.2))
+            }
+            map.addOnCameraIdleListener { mapCamera = readMapCamera(map) }
+            map.addOnCameraMoveListener { mapWakes.trySend(Unit) }
+            map.addOnMapClickListener { latLng ->
+                val screen = map.projection.toScreenLocation(latLng)
+                val pt = PointF(screen.x, screen.y)
+                // Le marqueur touché est celui du dessus : un véhicule, puis un arrêt, puis une ligne coupée.
+                // L'image de celui qu'on suit déborde de lui : c'est alors le plus proche du doigt.
+                val touched = map.queryRenderedFeatures(pt, VEHICLES_LAYER, FOLLOWED_LAYER).minByOrNull { vehicle ->
+                    val place = vehicle.geometry() as Point
+                    val at = map.projection.toScreenLocation(LatLng(place.latitude(), place.longitude()))
+                    hypot(at.x - pt.x, at.y - pt.y)
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+                if (touched != null) {
+                    val id = touched.getStringProperty("id")
+                    // Toucher un véhicule filtre la carte sur sa ligne ; la fiche s'ouvre depuis le bandeau. Celui
+                    // qu'on suit déjà réagit.
+                    if (id == followedVehicle.value?.withoutMarker) followedVehicle.value?.touch()
+                    else vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
+                    return@addOnMapClickListener true
+                }
+                val sf = map.queryRenderedFeatures(pt, STOPS_LAYER, STOPS_BADGE_LAYER)
+                if (sf.isNotEmpty()) {
+                    val sid = sf[0].getStringProperty("id")
+                    selectedStop.value = mergedStopsRef.value.find { it.id == sid }
+                    return@addOnMapClickListener true
+                }
+                // Ligne en pointillés (coupée en ce moment), touchée à un doigt près : sa page.
+                val reach = CUT_TAP_REACH_DP * mapView.resources.displayMetrics.density
+                map.queryRenderedFeatures(RectF(pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach), CUT_ROUTES_LAYER)
+                    .firstOrNull()?.getStringProperty("line")
+                    ?.let { line ->
+                        linesRoot = LinesPage.Line(line)
+                        return@addOnMapClickListener true
+                    }
+                false
+            }
+            map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
+                mapStyle = style
+                mapCamera = readMapCamera(map)
+                showUserLocation()
+            }
+        }
 
         // Switch base style when satellite toggled (re-applies layers via mapStyle observer)
         LaunchedEffect(isSatellite, isDark) {
@@ -591,10 +611,7 @@ fun LiveMapScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Messages contextuels : flux vide alors que tout fonctionne, ou données figées.
-            var statusNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-            LaunchedEffect(Unit) {
-                while (true) { kotlinx.coroutines.delay(5_000); statusNowMs = System.currentTimeMillis() }
-            }
+            val statusNowMs by rememberNow(5_000)
             if (vehiclesError == null && !isLoading && lastUpdateMs != null && vehicles.isEmpty()) {
                 StatusCapsule("TCL ne transmet aucune position en ce moment")
             }
@@ -602,7 +619,7 @@ fun LiveMapScreen(
             if (isLive && frozenSec > 60) {
                 StatusCapsule("Dernières données reçues il y a ${Vehicle.formattedAge(frozenSec)}")
             }
-            if (vehiclesError != null || alertsError != null) {
+            if (errors.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -615,12 +632,11 @@ fun LiveMapScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(14.dp))
-                        val n = (if (vehiclesError != null) 1 else 0) + (if (alertsError != null) 1 else 0)
-                        Text("$n source${if (n > 1) "s" else ""} en erreur", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(DataOutage.badge(errors), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                     }
                 }
             }
-            LinesCapsule(alerts = alerts, file = networkCuts, nowEpoch = cutsNow, onClick = { linesRoot = LinesPage.Hub })
+            LinesCapsule(news = trafficNews, file = networkCuts, nowEpoch = cutsNow, onClick = { linesRoot = LinesPage.Hub })
         }
 
         // ── Bottom-right: filtres et position ─────────────────────────────
@@ -633,10 +649,7 @@ fun LiveMapScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
-            MapCircleFab(
-                icon = Icons.Filled.MyLocation, contentDesc = "Ma position",
-                onClick = locateUser
-            )
+            LocateButton { mapLibreMap }
         }
     }
 
@@ -689,13 +702,13 @@ fun LiveMapScreen(
         // Construction des GeoJSON en string directe — évite d'allouer des milliers d'objets Point MapLibre
         val allGeoJsons = withContext(Dispatchers.Default) {
             val none = RoutesGeoJson(EMPTY_FEATURE_COLLECTION, emptyList())
-            fun routes(shown: Boolean, lines: List<Pair<String, List<List<Double>>>>) =
+            fun routes(shown: Boolean, lines: List<NetworkLine>) =
                 if (shown) buildRoutesGeoJson(lines, capturedFilters, capturedCuts) else none
             listOf(
-                routes(capturedBusTraces, capturedBus.filter { !it.name.startsWith("C") }.map { it.name to it.coordinates }),
-                routes(capturedBusTraces, capturedBus.filter { it.name.startsWith("C") }.map { it.name to it.coordinates }),
-                routes(capturedTramTraces, capturedTransit.filter { it.familyTransport.contains("tram", ignoreCase = true) }.map { it.name to it.coordinates }),
-                routes(capturedMetroTraces, capturedTransit.filter { !it.familyTransport.contains("tram", ignoreCase = true) }.map { it.name to it.coordinates })
+                routes(capturedBusTraces, capturedBus.filter { !it.name.startsWith("C") }),
+                routes(capturedBusTraces, capturedBus.filter { it.name.startsWith("C") }),
+                routes(capturedTramTraces, capturedTransit.filter { it.isTram }),
+                routes(capturedMetroTraces, capturedTransit.filter { !it.isTram })
             )
         }
 
@@ -719,8 +732,8 @@ fun LiveMapScreen(
         // Register circle body + dot + arrow icons (once per unique line)
         if (style.getImage("no_arrow") == null)
             style.addImage("no_arrow", Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
-        if (style.getImage(VEHICLE_DOT_DIRECTION_ICON) == null)
-            style.addImage(VEHICLE_DOT_DIRECTION_ICON, vehicleDotDirectionBitmap())
+        for (line in current.map { it.lineName }.distinctBy(::vehicleDotHeadingKey))
+            if (style.getImage(vehicleDotHeadingKey(line)) == null) style.addImage(vehicleDotHeadingKey(line), vehicleDotHeadingBitmap(line))
 
         // Collecte les lignes manquantes sur Main (style.getImage doit rester sur Main),
         // puis construit les bitmaps Canvas sur Default pour ne pas bloquer le UI thread.
@@ -748,15 +761,11 @@ fun LiveMapScreen(
             vehicleArrowCache[v.id] = vehicleArrowKey(v.lineName)
         }
 
-        val nowSec   = System.currentTimeMillis() / 1000.0
-        val features = current.filter { it.isShownOnMap((nowSec * 1000).toLong()) }
-            .map { v -> buildVehicleFeature(v, vm.animatedVehicleFor(v.id), nowSec, vm.stopFocus.value?.vehicleId) }
-
         if (style.getSource(VEHICLES_SRC) == null) {
             glInitMutex.withLock {
                 if (!style.isFullyLoaded) return@LaunchedEffect
                 if (style.getSource(VEHICLES_SRC) == null) {
-                    style.addSource(GeoJsonSource(VEHICLES_SRC, FeatureCollection.fromFeatures(features)))
+                    style.addSource(GeoJsonSource(VEHICLES_SRC, EMPTY_FEATURE_COLLECTION))
                     // Layer 0 : halo à la couleur de la ligne autour du véhicule sélectionné
                     style.addLayer(CircleLayer(VEHICLES_HALO_LAYER, VEHICLES_SRC).withProperties(
                         PropertyFactory.circleRadius(22f),
@@ -803,7 +812,7 @@ fun LiveMapScreen(
                                 Expression.switchCase(
                                     Expression.eq(Expression.get("arrow_icon"), Expression.literal("no_arrow")),
                                     Expression.literal("no_arrow"),
-                                    Expression.literal(VEHICLE_DOT_DIRECTION_ICON)
+                                    Expression.get("dot_heading")
                                 ),
                                 Expression.literal(MapStyle.ZOOM_VEHICLE_BODY), Expression.literal("no_arrow")
                             )
@@ -817,64 +826,125 @@ fun LiveMapScreen(
                 }
             }
             vehiclesLayerReady.value = true
-        } else {
-            style.getSourceAs<GeoJsonSource>(VEHICLES_SRC)
-                ?.setGeoJson(buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb))
         }
     }
 
-    // Interpolation continue — 100 ms si transition active, 500 ms si stable (économie CPU).
+    // Au niveau des rues, les véhicules de l'écran suivent celles de leur ligne d'une position à la suivante ; celui qu'on suit, toujours.
+    val streets = remember(busLines.value, transitLines.value) { ConcurrentHashMap<String, StreetRoutes>() }
+    val followedId = stopFocus?.vehicleId
+    LaunchedEffect(streets, vehicles, mapCamera, followedId) {
+        val visible = mapCamera?.takeIf { it.showsStreets }?.visible
+        fun ridesStreets(v: Vehicle) = v.id == followedId || visible != null && v.coordinate in visible
+        vm.followStreets { v -> if (ridesStreets(v)) streets[v.lineName] else null }
+        val lines = vehicles.filter(::ridesStreets).map { it.lineName }.toSet() - streets.keys
+        withContext(Dispatchers.Default) {
+            for (line in lines) streets[line] = StreetRoutes(line, transitLines.value + busLines.value)
+        }
+    }
+
+    // Les véhicules avancent pas à pas (`MapStyle.vehicleStep`) ; dans les rues, seuls ceux de l'écran comptent et ils avancent de
+    // plusieurs points par dixième de seconde : la carte les déplace trois fois plus souvent. Celui qu'on suit a sa propre source,
+    // relue à chaque image où il bouge, où la carte bouge.
     // Fixes : (1) race condition → attend que VEHICLES_SRC existe ;
     //         (2) StringBuilder + cache statique → zéro Gson dans le hot path ;
     //         (3) setGeoJson(String) → supprime la double sérialisation MapLibre.
+    val isStill by rememberUpdatedState(rememberReducedMotion())
     LaunchedEffect(mapStyle) {
         val style = mapStyle ?: return@LaunchedEffect
+        val map = mapLibreMap ?: return@LaunchedEffect
         // Attend que l'init GL vehicles soit terminée — suspend proprement, zéro polling.
         snapshotFlow { vehiclesLayerReady.value }.first { it }
         if (!style.isFullyLoaded) return@LaunchedEffect
         val source = style.getSourceAs<GeoJsonSource>(VEHICLES_SRC) ?: return@LaunchedEffect
-        while (true) {
-            // Un changement de style invalide `source` : sortir plutôt que crasher
-            if (!style.isFullyLoaded) return@LaunchedEffect
-            val nowSec  = System.currentTimeMillis() / 1000.0
-            val current = vehiclesRef.value
-            if (current.isEmpty()) { kotlinx.coroutines.delay(100); continue }
-            // Sans transition active : un rebuild par seconde suffit, uniquement
-            // pour faire vivre les étiquettes d'âge ("12 s" → "13 s").
-            if (!vm.hasAnyActiveTransition(nowSec)) {
-                source.setGeoJson(
-                    buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb)
-                )
-                kotlinx.coroutines.delay(1_000)
-                continue
+        val light = if (isDark && !isSatellite) StageLight.NIGHT else StageLight.DAY
+        val followed = FollowedVehicle(style, map, light, density, isStill = { isStill }) { mapWakes.trySend(Unit) }
+        followedVehicle.value = followed
+        try {
+            // Rien ne tourne quand l'application n'est plus à l'écran
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                followed.setRunning(true)
+                try {
+                    var nextStep = 0.0
+                    var shown: Pair<String?, String?>? = null
+                    var drawn: String? = null
+                    var seenFrom: MapCamera? = null
+                    var movedAt = 0.0
+                    var namesFade: Boolean? = null
+                    // Un changement de style invalide `source` : sortir plutôt que crasher
+                    while (style.isFullyLoaded) {
+                        val now = System.currentTimeMillis() / 1000.0
+                        val focusedId = vm.stopFocus.value?.vehicleId
+                        val vehicle = vehiclesRef.value.firstOrNull { it.id == focusedId && it.isShownOnMap((now * 1000).toLong()) }
+                        val isChanging = followed.show(vehicle, vehicle?.let { vm.placeOf(it, now) }, now)
+
+                        val camera = readMapCamera(map)
+                        if (camera != seenFrom) {
+                            seenFrom = camera
+                            movedAt = now
+                        }
+                        // À chaque pas d'un véhicule, MapLibre replace les noms de la carte et les fond pendant un tiers de seconde : même
+                        // immobile, elle se redessinait sans arrêt. Ils ne se fondent que quand elle bouge.
+                        val isMapMoving = now - movedAt < NAMES_SETTLE
+                        if (namesFade != isMapMoving) {
+                            namesFade = isMapMoving
+                            style.transition = TransitionOptions(300, 0, isMapMoving)
+                        }
+                        val wanted = focusedId to followed.withoutMarker
+                        if (now >= nextStep || wanted != shown) {
+                            shown = wanted
+                            val current = vehiclesRef.value.filter { it.id != followed.withoutMarker && (!camera.showsStreets || it.coordinate in camera.visible) }
+                            val geojson = buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, now, tickSb)
+                            if (geojson != drawn) source.setGeoJson(geojson)
+                            drawn = geojson
+                            val isMoving = current.any { vm.isMoving(it, now) }
+                            nextStep = now + when {
+                                isMoving && camera.showsStreets -> FRAME
+                                isMoving -> MapStyle.vehicleStep(camera.zoom)
+                                // Relire suffit pour les véhicules qui arrivent ou partent
+                                camera.showsStreets -> 0.25
+                                else -> 1.0
+                            }
+                        }
+                        delay(FRAME.seconds)
+                        if (!isChanging && vehicle?.let { vm.isMoving(it, now) } != true) withTimeoutOrNull((nextStep - now - FRAME).seconds) { mapWakes.receive() }
+                    }
+                } finally {
+                    followed.setRunning(false)
+                }
             }
-            source.setGeoJson(
-                buildVehicleGeoJson(current, vehiclePropsCache, vehicleArrowCache, vm, nowSec, tickSb)
-            )
-            kotlinx.coroutines.delay(100)
+        } finally {
+            followedVehicle.value = null
+            followed.close()
         }
+    }
+
+    // Les badges des arrêts se dessinent un à un, quand la carte les demande : préparés d'avance, ceux de tout le réseau prenaient 70 Mo à
+    // chaque ouverture, pour les quelques dizaines qu'on voit. Elle oublie d'elle-même ceux qui ne servent plus.
+    val stopBadges = remember { mutableStateOf(emptyMap<String, StopEntry>()) }
+    DisposableEffect(mapView) {
+        val drawBadge = MapView.OnStyleImageMissingListener { key ->
+            stopBadges.value[key]?.let { mapLibreMap?.style?.addImage(key, stopBadgeBitmap(it.visibleLines, it.tier, it.primaryLine)) }
+        }
+        mapView.addOnStyleImageMissingListener(drawBadge)
+        onDispose { mapView.removeOnStyleImageMissingListener(drawBadge) }
     }
 
     // Stops — chargés une seule fois par (mapStyle, données stops).
     // La visibilité zoom est gérée nativement par withMinZoom sur les layers :
     //   zoom ≥ 14 → cercles compacts (parité iOS latitudeDelta ≈ 0.018)
     //   zoom ≥ 16 → badges de ligne  (parité iOS latitudeDelta ≈ 0.005)
-    // Les icônes sont pré-construites en un seul bloc sur Default — le cache GPU
-    // ne croît plus après le premier chargement (fini le freeze par accumulation).
     LaunchedEffect(mapStyle, mergedStops, paletteVersion) {
         val style = mapStyle ?: return@LaunchedEffect
         if (mergedStops.isEmpty()) return@LaunchedEffect
 
         // Étape 1 (Default) : toutes les métadonnées + GeoJSON complet en un seul passage
-        val (geojson, allEntries) = withContext(Dispatchers.Default) {
+        val (geojson, badges) = withContext(Dispatchers.Default) {
             val entries = mergedStops.map { stop ->
-                val lines = stop.allLines.filter { !it.startsWith("JD", ignoreCase = true) }
+                val lines = stop.allLines
                 val tier  = StopTier.from(lines)
                 val pl    = StopTier.primaryLine(lines)
                 val fill  = stopFillHex(tier, pl)
-                val key   = if (lines.isNotEmpty())
-                    "stop${paletteVersion}_${tier.name}_${pl ?: ""}_" + lines.take(4).joinToString("_")
-                else "stop${paletteVersion}_dot_${tier.name}_${pl ?: ""}"
+                val key   = "stop${paletteVersion}_${tier.name}_${pl ?: ""}_" + lines.take(4).joinToString("_")
                 StopEntry(stop.id, stop.coordinate.longitude, stop.coordinate.latitude,
                           fill, tier.compactR, tier.compactSW, key, lines, tier, pl)
             }
@@ -890,26 +960,12 @@ fun LiveMapScreen(
                     }
                 )
             }).toJson()
-            json to entries
+            json to entries.associateBy { it.iconKey }
         }
 
-        // Étape 2 (Main) : enregistrement des bitmaps manquants — style.getImage exige Main
+        // Étape 2 (Main) : source + layers MapLibre
         if (!style.isFullyLoaded) return@LaunchedEffect
-        val missing = allEntries.distinctBy { it.iconKey }
-            .filter { style.getImage(it.iconKey) == null }
-        if (missing.isNotEmpty()) {
-            val built = withContext(Dispatchers.Default) {
-                missing.associate { e ->
-                    e.iconKey to if (e.visibleLines.isNotEmpty())
-                        stopBadgeBitmap(e.visibleLines, e.tier, e.primaryLine)
-                    else stopCompactBitmap(e.tier, e.primaryLine)
-                }
-            }
-            if (!style.isFullyLoaded) return@LaunchedEffect
-            built.forEach { (key, bmp) -> style.addImage(key, bmp) }
-        }
-
-        // Étape 3 (Main) : source + layers MapLibre
+        stopBadges.value = badges
         if (style.getSource(STOPS_SRC) == null) {
             glInitMutex.withLock {
                 if (!style.isFullyLoaded) return@LaunchedEffect
@@ -972,16 +1028,33 @@ fun LiveMapScreen(
 
     // ── Bottom sheets ───────────────────────────────────────────────────
 
+    // Une notification touchée : ce qui était resté ouvert se ferme, la page de sa ligne s'ouvre. Une fois seulement : revenir sur l'onglet
+    // la rouvrait à chaque fois.
+    LaunchedEffect(openLine) {
+        if (openLine == null) return@LaunchedEffect
+        selectedVehicle.value = null
+        selectedStop.value = null
+        timetableStart = null
+        showFilterSheet = false
+        showErrorsSheet = false
+        linesRoot = LinesPage.Line(openLine)
+        onLineOpened()
+    }
+
     selectedVehicle.value?.let { selected ->
         // La fiche suit les nouvelles positions tant que le véhicule est sur la carte.
         val v = filteredVehicles.find { it.id == selected.id } ?: selected
         LaunchedEffect(v) { selectedVehicle.value = v }
-        ModalBottomSheet(onDismissRequest = { selectedVehicle.value = null }, sheetState = rememberModalBottomSheetState(), contentWindowInsets = { WindowInsets.systemBars }) {
-            VehicleDetailSheet(v)
+        // La poignée est posée sur la fiche : le véhicule a toute la hauteur pour sauter.
+        BottomSheet(onDismiss = { selectedVehicle.value = null }, dragHandle = null) {
+            Box {
+                VehicleDetailSheet(v)
+                BottomSheetDefaults.DragHandle(Modifier.align(Alignment.TopCenter))
+            }
         }
     }
     selectedStop.value?.let { stop ->
-        ModalBottomSheet(onDismissRequest = { selectedStop.value = null }, sheetState = rememberModalBottomSheetState(), contentWindowInsets = { WindowInsets.systemBars }) {
+        BottomSheet(onDismiss = { selectedStop.value = null }) {
             MergedStopDetailSheet(
                 stop = stop,
                 vehicles = vehicles,
@@ -1001,33 +1074,31 @@ fun LiveMapScreen(
         }
     }
     linesRoot?.let { root ->
-        LinesSheet(
-            root = root,
-            viewModel = alertsVm,
-            stops = searchStops,
-            nowEpoch = cutsNow,
-            onStop = { key ->
-                // L'arrêt trouvé par la recherche : la feuille se ferme, la carte s'en approche et sa fiche s'ouvre.
-                mergedStops.firstOrNull { it.id == key }?.let { stop ->
+        // Une autre page demandée par une notification est une autre feuille : elle s'ouvre par le haut
+        key(root) {
+            LinesSheet(
+                root = root,
+                viewModel = alertsVm,
+                stops = searchStops,
+                nowEpoch = cutsNow,
+                onStop = { stop ->
+                    // L'arrêt trouvé par la recherche : la feuille se ferme et sa fiche s'ouvre. La carte, qu'on ne voit pas, y est déjà : y
+                    // glisser la ferait dessiner tout le chemin.
                     linesRoot = null
-                    mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
+                    mapLibreMap?.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stop.latitude, stop.longitude), MapStyle.ZOOM_STOP_BADGES))
                     selectedStop.value = stop
-                }
-            },
-            onTimetable = { timetableStart = it },
-            onShowCut = showCut,
-            onDismiss = { linesRoot = null }
-        )
+                },
+                onTimetable = { timetableStart = it },
+                onShowCut = showCut,
+                onDismiss = { linesRoot = null }
+            )
+        }
     }
     timetableStart?.let { start ->
         TimetableDialog(start = start, vehicles = vehicles, onDismiss = { timetableStart = null })
     }
     if (showFilterSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showFilterSheet = false },
-            sheetState = rememberModalBottomSheetState(),
-            contentWindowInsets = { WindowInsets.systemBars }
-        ) {
+        BottomSheet(onDismiss = { showFilterSheet = false }) {
             FilterSheet(
                 stopFocus = stopFocus,
                 onClearStopFocus = { vm.clearStopFocus() },
@@ -1059,7 +1130,7 @@ fun LiveMapScreen(
         }
     }
     if (showErrorsSheet) {
-        ModalBottomSheet(onDismissRequest = { showErrorsSheet = false }, sheetState = rememberModalBottomSheetState(), contentWindowInsets = { WindowInsets.systemBars }) {
+        BottomSheet(onDismiss = { showErrorsSheet = false }) {
             DataSourceErrorsSheet(
                 vehiclesError = vehiclesError, alertsError = alertsError,
                 onRetryVehicles = { vm.refresh() }, onRetryAlerts = { alertsVm.refresh() },
@@ -1091,14 +1162,14 @@ private fun VehicleDetailSheet(v: Vehicle) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ── Header card ──
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shadowElevation = 3.dp,
+        val model = VehicleModel.of(v)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 16.dp)
+                .openCard(RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainerLow, elevation = 3.dp)
         ) {
+            LiveVehicleView(model, v.lineName, v.destination, Modifier.padding(bottom = 10.dp))
             Row(
                 modifier = Modifier.padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1139,20 +1210,19 @@ private fun VehicleDetailSheet(v: Vehicle) {
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = v.vehicleType.displayName.uppercase(),
+                        text = model.displayName.uppercase(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.5.sp
                     )
-                    val cleanDest = v.destination.trim()
-                    if (cleanDest.isNotEmpty() && !cleanDest.contains(":") && cleanDest.length < 60) {
+                    v.destination?.let { destination ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(Icons.Filled.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
-                            Text(cleanDest, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(destination, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                     // Pastille retard : orange seulement pour un écart (le vert est réservé au direct).
@@ -1171,13 +1241,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                     // Fraîcheur de la position : âge de la dernière transmission TCL,
                     // mis à jour chaque seconde tant que la fiche est ouverte.
                     if (v.recordedAtEpoch != null) {
-                        var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
-                        LaunchedEffect(Unit) {
-                            while (true) {
-                                nowMs = System.currentTimeMillis()
-                                kotlinx.coroutines.delay(1_000)
-                            }
-                        }
+                        val nowMs by rememberNow(1_000)
                         val age = v.positionAgeSeconds(nowMs) ?: 0L
                         val freshness = v.positionFreshness(nowMs)
                         Row(
@@ -1210,8 +1274,10 @@ private fun VehicleDetailSheet(v: Vehicle) {
             }
         }
 
-        // ── Dernier arrêt atteint : le seul que TCL donne, sans heure (son horaire prévu ne dit pas quand le véhicule y est passé) ──
-        v.lastStop?.let { stop ->
+        // ── Le seul arrêt que TCL donne, sans heure : son horaire prévu ne dit pas quand le véhicule y est passé ──
+        val stop = v.knownStop
+        val stopName = stop?.stopName
+        if (stop != null && stopName != null) {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -1222,7 +1288,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
                     Text(
-                        text = VehicleTexts.LAST_STOP.uppercase(),
+                        text = stop.title.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1245,7 +1311,7 @@ private fun VehicleDetailSheet(v: Vehicle) {
                             )
                         }
                         Text(
-                            text = stop.stopName ?: stop.stopRef,
+                            text = stopName,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1454,210 +1520,175 @@ private fun MergedStopDetailSheet(
     /** Coupures du réseau : les horaires prévus pendant une coupure sont retirés et la carte du sens le dit. */
     networkCuts: NetworkCutsFile?
 ) {
-    val context = LocalContext.current
-    // Terminus par ligne et sens, pour déduire le sens d'une destination affichée.
-    val termini by produceState(initialValue = emptyMap<String, String>()) { value = runCatching { LineTermini.all() }.getOrDefault(emptyMap()) }
-    // Ordre des arrêts de chaque sens affiché, chargé une fois par fiche ouverte (« où est mon bus ») ; clé `PassageGroup.key`.
-    val timetables = remember(stop.id) { mutableStateMapOf<String, LineTimetable>() }
-    val timetableLookups = remember(stop.id) { mutableSetOf<String>() }
-    var passagesKey by remember(stop.id) { mutableStateOf(0) }
-    var passagesHadError by remember(stop.id) { mutableStateOf(false) }
-    val passages = produceState<List<Passage>?>(initialValue = null, stop.id, passagesKey) {
-        passagesHadError = false
-        var anyError = false
-        // Un quai à la fois dès qu'il répond : l'attente perçue est celle du plus rapide, pas du plus lent.
-        val loaded = mutableMapOf<Int, List<Passage>>()
-        coroutineScope {
-            stop.stops.forEach { member ->
+    // Tout ce qui répond à la fiche, et ce qu'il faut en montrer (module partagé). Les réponses arrivent souvent au même instant : la
+    // fiche se refait une fois pour toutes celles d'une même image.
+    val answers = remember(stop.id) { StopSheetAnswers(stop.nom, stop.stops.associate { it.id to it.desserte }) }
+    var received by remember(answers) { mutableIntStateOf(0) }
+    val sheet = remember(answers, received) { answers.sheet() }
+    LaunchedEffect(answers, vehicles) {
+        answers.vehiclesMoved(vehicles)
+        received++
+    }
+    // Toutes les 30 s tant que la fiche est ouverte, et tout de suite à la demande. Chaque quai s'affiche dès qu'il répond : l'attente
+    // perçue est celle du plus rapide, pas du plus lent. Les bouts de ligne sont gardés d'une fois sur l'autre : les redemander ne coûte
+    // rien, et ils reviennent avec le réseau.
+    var refreshes by remember(answers) { mutableIntStateOf(0) }
+    WhileShown(answers, refreshes) {
+        while (true) {
+            answers.startRefresh()
+            coroutineScope {
                 launch {
-                    val list = try {
-                        TransitStopService.shared.fetchPassagesForStop(member.id)
+                    answers.terminiAnswered(LineTermini.all())
+                    received++
+                }
+                for (quay in stop.stops) launch {
+                    val passages = try {
+                        TransitStopService.shared.fetchPassagesForStop(quay.id)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        anyError = true
-                        emptyList()
+                        null
                     }
-                    loaded[member.id] = list
-                    val merged = loaded.values.flatten().sortedBy { it.heurepassage }
-                    if (merged.isNotEmpty() || loaded.size == stop.stops.size) value = merged
+                    answers.quayAnswered(quay.id, passages)
+                    received++
+                }
+            }
+            delay(PhoneNetwork.pauseMs(30_000))
+        }
+    }
+    // Une lecture va au bout même si un quai répond entre-temps : seule la fermeture de la fiche l'interrompt.
+    val readings = rememberCoroutineScope()
+    val stopIds = remember(stop.id) { stop.stops.map { it.id } }
+    LaunchedEffect(answers, received) {
+        for (group in answers.timetablesToAsk()) readings.launch {
+            try {
+                val timetable = TimetableService.shared.findForStop(group.line, group.directionCode, group.terminus, stopIds, stop.nom)
+                answers.timetableAnswered(group.key, timetable)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                answers.timetableFailed(group.key)
+            }
+            received++
+        }
+    }
+    // L'état de chaque passage se recalcule chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
+    val nowMs by rememberNow(1_000)
+    val minute by remember { derivedStateOf { nowMs / 60_000 } }
+    val stopCuts = remember(networkCuts, minute) {
+        NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, minute * 60)
+    }
+
+    // Seules les cartes à l'écran existent et suivent l'heure : un grand pôle en compte une trentaine.
+    LazyColumn(
+        modifier = Modifier.heightIn(max = 620.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // En-tête d'une ligne : le prochain passage doit rester visible sans défiler.
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stop.nom, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (stop.commune.isNotEmpty()) Text(stop.commune, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        if (stop.pmr) Icon(Icons.Filled.Accessible, "Accessible PMR", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                    }
+                }
+                IconButton(onClick = { refreshes++ }) {
+                    Icon(Icons.Filled.Refresh, "Rafraîchir les passages", tint = Tokens.accent, modifier = Modifier.size(20.dp))
                 }
             }
         }
-        passagesHadError = anyError
-        if (value == null) value = emptyList()
-    }
-    // Rafraîchit les passages toutes les 30 s tant que la fiche est ouverte.
-    LaunchedEffect(stop.id) {
-        while (true) {
-            kotlinx.coroutines.delay(30_000)
-            passagesKey++
-        }
-    }
-    // Un groupe par ligne et par sens réel (module partagé) : le sens vient du quai du passage, le
-    // terminus du sens ; une rame qui s'arrête avant reste dans son sens. Les sens desservis sans
-    // passage annoncé sont présents aussi, vides, pour montrer la fiche horaire.
-    val allGroups = remember(passages.value, termini) {
-        val list = passages.value ?: return@remember emptyList<PassageGroup>()
-        StopPassages.group(list, stop.stops.associate { it.id to it.desserte }, termini)
-    }
-    LaunchedEffect(allGroups, termini) {
-        for (group in allGroups) {
-            if (!timetableLookups.add(group.key)) continue
-            launch {
-                runCatching {
-                    TimetableService.shared.findForStop(group.line, group.terminus, stop.stops.map { it.id }.toSet(), stop.nom, termini)
-                }.getOrNull()?.let { timetables[group.key] = it }
+        sheet.notice?.let { notice ->
+            item {
+                StopSheetNotice(notice, onRetry = {
+                    answers.retry()
+                    received++
+                    refreshes++
+                })
             }
         }
-    }
-    val timetableSnapshot: Map<String, LineTimetable> = timetables.toMap()
-    val stopIds = remember(stop.id) { stop.stops.map { it.id } }
-    // Position de l'arrêt dans la fiche de chaque sens.
-    val stopIndexes = remember(timetableSnapshot) {
-        timetableSnapshot.mapValues { (_, timetable) -> timetable.stopIndexes(stopIds.toSet(), stop.nom) }
-    }
-    // Un sens qui ne fait qu'arriver ici (terminus) n'est pas affiché : personne n'y monte.
-    val groupedPassages = remember(allGroups, timetableSnapshot) {
-        allGroups.filter { group ->
-            val timetable = timetableSnapshot[group.key]
-            group.passages.isNotEmpty() || timetable == null || !StopBoard.isArrivalOnly(timetable, stopIds, stop.nom)
-        }
-    }
-    val approaches = remember(vehicles, timetableSnapshot) {
-        val nowMs = System.currentTimeMillis()
-        timetableSnapshot.mapValues { (_, timetable) -> StopApproach.approaching(vehicles, timetable, stopIds, stop.nom, nowMs) }
-    }
-    // L'état de chaque passage se recalcule chaque seconde : aucun délai ne reste figé entre deux rafraîchissements.
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); nowMs = System.currentTimeMillis() } }
-    val stopCuts = remember(networkCuts, nowMs / 60_000) {
-        NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, nowMs / 1000)
-    }
-    val boards = remember(groupedPassages, approaches, timetableSnapshot, nowMs, stopCuts) {
-        groupedPassages.map { group ->
-            StopBoard.board(
-                group, approaches[group.key].orEmpty(), timetableSnapshot[group.key], stopIndexes[group.key].orEmpty(), nowMs,
-                cutWindows = NetworkCuts.windowsAt(stopCuts, group.line, group.directionCode)
+        items(sheet.rows, key = { it.group.key }) { row ->
+            val group = row.group
+            LineBoardCard(
+                board = remember(row, stopCuts, nowMs) { row.board(stopCuts, nowMs) },
+                nowMs = nowMs,
+                noPassage = row.noPassage,
+                onLocate = { status -> status.approach?.let { a -> vehicles.firstOrNull { it.id == a.vehicle.id }?.let(onLocateVehicle) } },
+                onShowOnMap = {
+                    onFocus(
+                        StopLineFocus(
+                            line = group.line,
+                            direction = group.directionCode,
+                            destination = group.terminus,
+                            stopName = stop.nom,
+                            latitude = stop.latitude,
+                            longitude = stop.longitude
+                        )
+                    )
+                },
+                onShowTimetable = { onTimetable(TimetableStart.ForStop(group.line, group.directionCode, group.terminus, stopIds, stop.nom)) },
+                cut = NetworkCuts.noticeFor(stopCuts, group.line, group.directionCode)
             )
         }
     }
+}
 
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        .heightIn(max = 620.dp)
-        .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-
-        // En-tête d'une ligne : le prochain passage doit rester visible sans défiler.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stop.nom, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (stop.commune.isNotEmpty()) Text(stop.commune, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    if (stop.pmr) Icon(Icons.Filled.Accessible, "Accessible PMR", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
-                }
-            }
-            IconButton(onClick = { passagesKey++ }) {
-                Icon(Icons.Filled.Refresh, "Rafraîchir les passages", tint = Tokens.accent, modifier = Modifier.size(20.dp))
-            }
+/** Ce qui tient lieu de passages au milieu de la fiche : l'attente, ou la raison pour laquelle il n'y a rien à montrer. */
+@Composable
+private fun StopSheetNotice(notice: StopNotice, onRetry: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        when (notice) {
+            StopNotice.LOADING -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+            StopNotice.FAILED -> Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
+            StopNotice.ARRIVAL_ONLY -> Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, tint = color, modifier = Modifier.size(36.dp))
+            StopNotice.NONE_ANNOUNCED -> Icon(Icons.Filled.AccessTime, null, tint = color, modifier = Modifier.size(36.dp))
         }
-        when {
-            passages.value == null -> {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                        Text("Chargement des passages…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            passagesHadError && groupedPassages.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            Icons.Filled.Warning, null,
-                            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp)
-                        )
-                        Text("Impossible de charger les passages", fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { passagesKey++ }) { Text("Réessayer") }
-                    }
-                }
-            }
-            groupedPassages.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            Icons.Filled.AccessTime, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp)
-                        )
-                        Text("Aucune ligne connue", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            "Nous ne savons pas encore quelles lignes passent ici. Réessayez dans un instant.",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    }
-                }
-            }
-            else -> boards.forEach { board ->
-                val group = board.group
-                LineBoardCard(
-                    board = board,
-                    nowMs = nowMs,
-                    timetableKnown = timetables[group.key] != null,
-                    onLocate = { status -> status.approach?.let { a -> vehicles.firstOrNull { it.id == a.vehicle.id }?.let(onLocateVehicle) } },
-                    onShowOnMap = {
-                        onFocus(
-                            StopLineFocus(
-                                line = group.line,
-                                direction = group.directionCode,
-                                destination = group.terminus,
-                                stopName = stop.nom,
-                                latitude = stop.latitude,
-                                longitude = stop.longitude
-                            )
-                        )
-                    },
-                    onShowTimetable = {
-                        onTimetable(TimetableStart.ForStop(group.line, group.terminus, stopIds.toSet(), stop.nom))
-                    },
-                    cut = NetworkCuts.noticeFor(stopCuts, group.line, group.directionCode)
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
+        Text(notice.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = color)
+        notice.detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = color, textAlign = TextAlign.Center) }
+        if (notice == StopNotice.FAILED) TextButton(onClick = onRetry) { Text("Réessayer") }
     }
 }
 
 /**
- * Remplace le bandeau trafic quand un véhicule a été touché : la ligne et sa destination, puis une
- * phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
+ * Remplace le bandeau trafic quand un véhicule a été touché : son dessin, la ligne et sa destination, puis
+ * une phrase (l'arrêt que TCL donne, ponctualité) ; l'âge de la position ne
  * s'affiche que lorsqu'elle date. « Voir plus » pour la fiche, une croix pour retirer le filtre
  * (parité iOS VehicleFocusCard).
  */
 @Composable
 private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: () -> Unit, onClose: () -> Unit) {
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); nowMs = System.currentTimeMillis() } }
+    val nowMs by rememberNow(1_000)
     val lineColor = colorFromHex(LineColors.backgroundHex(focus.line))
     val lineText = colorFromHex(LineColors.textHex(focus.line))
-    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, lineColor.copy(alpha = 0.35f)),
-        modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        modifier = Modifier
+            .openCard(
+                RoundedCornerShape(18.dp), MaterialTheme.colorScheme.surfaceContainerHigh, elevation = 4.dp,
+                border = BorderStroke(1.dp, lineColor.copy(alpha = 0.35f))
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            focus.vehicleModel?.let { VehicleIllustration(it, VehicleDrawing.Place.BANNER) }
+            LineBadge(focus.line, size = 22.dp)
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LineBadge(focus.line, size = 30.dp)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(focus.bannerTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text("→ ${vehicle?.destination ?: focus.destination}", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(focus.bannerTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    (vehicle?.destination ?: focus.destination).takeIf { it.isNotEmpty() }?.let {
+                        Text("→ $it", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (vehicle != null) {
                     Button(
@@ -1671,7 +1702,7 @@ private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: 
                 }
             }
             if (vehicle != null) {
-                VehicleStatusLines(vehicle.lastStopLine, vehicle, nowMs)
+                VehicleStatusLines(vehicle.knownStop?.line, vehicle, nowMs)
             } else {
                 Text("Véhicule plus suivi pour l'instant", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -1683,7 +1714,7 @@ private fun VehicleFocusBanner(focus: StopLineFocus, vehicle: Vehicle?, onMore: 
 @Composable
 private fun FiltersHideAllBanner(onClear: () -> Unit) {
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Tokens.warning.copy(alpha = 0.35f)), modifier = Modifier.fillMaxWidth()) {
+        border = BorderStroke(1.dp, Tokens.warning.copy(alpha = 0.35f)), modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1850,21 +1881,16 @@ private fun FilterSheet(
                     FilterSectionTitle("Véhicules affichés")
                     FilterCard {
                         presentTypes.forEachIndexed { index, type ->
-                            if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                            if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+                            val model = VehicleModel.of(type)
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable { onToggleType(type) }
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.size(30.dp)
-                                        .background(Tokens.vehicleType(type).copy(alpha = 0.18f), RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(vehicleTypeIcon(type), null, tint = Tokens.vehicleType(type), modifier = Modifier.size(16.dp))
-                                }
-                                Text(type.displayName, modifier = Modifier.weight(1f), fontSize = 15.sp)
+                                VehicleIllustration(model, VehicleDrawing.Place.FILTER)
+                                Text(model.displayName, modifier = Modifier.weight(1f), fontSize = 15.sp)
                                 Text("${countByType[type] ?: 0}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 Switch(checked = type in selectedTypes, onCheckedChange = { onToggleType(type) })
                             }
@@ -1997,77 +2023,70 @@ private fun LineFilterRow(
 private fun vehicleIconKey(line: String, type: VehicleType) = "v${LinePalette.version.value}_${type.iconKey}_${line.replace(ICON_KEY_REGEX, "_")}"
 private fun vehicleDotKey(line: String)   = "vd${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
 private fun vehicleArrowKey(line: String) = "va${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
+/** La flèche posée sur un point : une image par couleur, la même pour presque toutes les lignes. */
+private fun vehicleDotHeadingKey(line: String) = "vh${LineColors.dotHeadingHex(line)}"
 
-private const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
+internal const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
-/** GeoJSON des tracés d'un mode : [solid] pour sa couche, [dotted] les morceaux en pointillés (`syncCutRoutes`). */
+/** Ce qu'une ligne y ajoute, et chacun des points de ses tracés : `[4.835659,45.764043],`. */
+private const val GEOJSON_LINE_LENGTH = 128
+private const val GEOJSON_POINT_LENGTH = 21
+
+/** GeoJSON des tracés d'un mode : [solid] pour sa couche, [dotted] ce qui est en pointillés (`syncCutRoutes`). */
 private class RoutesGeoJson(val solid: String, val dotted: List<String>)
 
 /**
- * GeoJSON des tracés [routes] (ligne, suite de [lon, lat]) sans allouer d'objets Point, les lignes absentes
- * des [filters] non vides écartées. Les tracés d'une ligne coupée en ce moment ([cuts], par ligne en
- * majuscules) sont découpés par `NetworkCuts.linePieces` : leurs morceaux pleins restent avec les autres
- * tracés, leurs morceaux en pointillés partent à part, avec leur ligne, leur couleur et leur épaisseur.
+ * GeoJSON des tracés de ces [lines] sans allouer d'objets Point, les lignes absentes des [filters] non vides écartées. Une
+ * ligne coupée en ce moment ([cuts], par ligne en majuscules) se dessine comme le dit `NetworkCuts.drawnLine` : ses traits
+ * pleins restent avec les autres tracés, ses pointillés partent à part, avec leur ligne, leur couleur et leur épaisseur.
  */
-private fun buildRoutesGeoJson(
-    routes: List<Pair<String, List<List<Double>>>>,
-    filters: Set<String>,
-    cuts: Map<String, List<NetworkCuts.MapCut>>
-): RoutesGeoJson {
-    val solid = StringBuilder("{\"type\":\"FeatureCollection\",\"features\":[")
+private fun buildRoutesGeoJson(lines: List<NetworkLine>, filters: Set<String>, cuts: Map<String, List<NetworkCuts.MapCut>>): RoutesGeoJson {
+    val shown = lines.filter { filters.isEmpty() || it.name in filters }
+    // Sa taille d'avance : en grandissant, ce texte de plusieurs Mo se recopierait à chaque fois
+    val solid = StringBuilder(shown.sumOf { line -> GEOJSON_LINE_LENGTH + line.paths.sumOf { it.size } * GEOJSON_POINT_LENGTH })
+    solid.append("{\"type\":\"FeatureCollection\",\"features\":[")
     val dotted = mutableListOf<String>()
-    var first = true
-    fun StringBuilder.lineFeature(count: Int, lon: (Int) -> Double, lat: (Int) -> Double, properties: String) {
-        append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
-        for (i in 0 until count) {
-            if (i > 0) append(',')
-            append('[').append(lon(i)).append(',').append(lat(i)).append(']')
+    for (line in shown) {
+        val drawn = NetworkCuts.drawnLine(line, cuts[line.name.uppercase()].orEmpty())
+        val color = "\"color\":\"${toMapColor(LineColors.routeStrokeHex(line.name))}\""
+        if (drawn.solid.isNotEmpty()) {
+            if (!solid.endsWith("[")) solid.append(',')
+            solid.appendLine(drawn.solid, color)
         }
-        append("]},\"properties\":{").append(properties).append("}}")
-    }
-    fun addSolid(count: Int, lon: (Int) -> Double, lat: (Int) -> Double, color: String) {
-        if (!first) solid.append(',')
-        first = false
-        solid.lineFeature(count, lon, lat, "\"color\":\"$color\"")
-    }
-    val cutRoutes = mutableListOf<Pair<String, List<List<Double>>>>()
-    for ((name, coordinates) in routes) {
-        if (filters.isNotEmpty() && name !in filters) continue
-        val coords = coordinates.filter { it.size >= 2 }
-        if (coords.size < 2) continue
-        if (cuts.containsKey(name.uppercase())) { cutRoutes += name to coords; continue }
-        addSolid(coords.size, { coords[it][0] }, { coords[it][1] }, toMapColor(LineColors.routeStrokeHex(name)))
-    }
-    // Les tracés d'une ligne coupée se découpent ensemble : là où l'aller et le retour se superposent, un seul
-    // garde ses pointillés.
-    for ((key, lineRoutes) in cutRoutes.groupBy { it.first.uppercase() }) {
-        val name = lineRoutes.first().first
-        val color = toMapColor(LineColors.routeStrokeHex(name))
-        val properties = "\"line\":\"${name.jsonEscape()}\",\"color\":\"$color\",\"width\":${MapStyle.routeWidth(name)}"
-        val points = lineRoutes.map { (_, coords) -> coords.mapNotNull { com.alertetcl.shared.geo.LatLng.fromGeoJSON(it) } }
-        for (piece in NetworkCuts.linePieces(points, cuts.getValue(key)).flatten()) {
-            val p = piece.points
-            if (p.size < 2) continue
-            if (piece.cut) dotted += StringBuilder().apply { lineFeature(p.size, { p[it].longitude }, { p[it].latitude }, properties) }.toString()
-            else addSolid(p.size, { p[it].longitude }, { p[it].latitude }, color)
+        if (drawn.dotted.isNotEmpty()) dotted += buildString {
+            appendLine(drawn.dotted, "\"line\":\"${line.name.jsonEscape()}\",$color,\"width\":${MapStyle.routeWidth(line.name)}")
         }
     }
     solid.append("]}")
     return RoutesGeoJson(solid.toString(), dotted)
 }
 
+/** Ajoute à ce GeoJSON une ligne et tous ses tracés. */
+private fun StringBuilder.appendLine(paths: List<LinePath>, properties: String) {
+    append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"MultiLineString\",\"coordinates\":[")
+    paths.forEachIndexed { rank, path ->
+        append(if (rank == 0) "[" else ",[")
+        for (i in 0 until path.size) {
+            if (i > 0) append(',')
+            append('[').append(path.longitude(i)).append(',').append(path.latitude(i)).append(']')
+        }
+        append(']')
+    }
+    append("]},\"properties\":{").append(properties).append("}}")
+}
+
 /** Échappe les caractères JSON spéciaux dans une string. */
-private fun String.jsonEscape(): String =
+internal fun String.jsonEscape(): String =
     if (none { it == '"' || it == '\\' || it < ' ' }) this
     else replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
 
 /** Fragment JSON des propriétés statiques d'un véhicule (jamais modifié entre 2 polls 15s). */
 private fun buildVehicleStaticProps(v: Vehicle): String = buildString {
     append("\"id\":\"");           append(v.id.jsonEscape());           append('"')
-    append(",\"line\":\"");        append(v.lineName.jsonEscape());      append('"')
-    append(",\"destination\":\""); append(v.destination.jsonEscape());   append('"')
     append(",\"icon\":\"");        append(vehicleIconKey(v.lineName, v.vehicleType));   append('"')
     append(",\"dot_icon\":\"");    append(vehicleDotKey(v.lineName));    append('"')
+    append(",\"dot_heading\":\""); append(vehicleDotHeadingKey(v.lineName)); append('"')
+    append(",\"line_col\":\"");    append(LineColors.routeStrokeHex(v.lineName)); append('"')
 }
 
 /**
@@ -2091,9 +2110,7 @@ private fun buildVehicleGeoJson(
         if (!v.isShownOnMap(nowMs)) continue
         if (!first) sb.append(',')
         first = false
-        val animated = vm.animatedVehicleFor(v.id)
-        val coord   = animated?.currentInterpolatedCoordinate(nowSec) ?: v.coordinate
-        val bearing = animated?.currentInterpolatedBearing(nowSec)    ?: v.bearing
+        val (coord, bearing) = vm.placeOf(v, nowSec)
         sb.append("{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
         sb.append(coord.longitude)
         sb.append(',')
@@ -2104,40 +2121,22 @@ private fun buildVehicleGeoJson(
         sb.append(if (bearing != 0.0) (arrowCache[v.id] ?: "no_arrow") else "no_arrow")
         sb.append("\",\"bearing\":")
         sb.append(bearing.toFloat())
-        appendDynamicProps(sb, v, vm.stopFocus.value?.vehicleId)
-        sb.append("}")
-        sb.append("}")
+        sb.append(",\"sel\":").append(if (v.id == vm.stopFocus.value?.vehicleId) 1 else 0)
+        sb.append("}}")
     }
     sb.append("]}")    
     return sb.toString()
 }
 
-private fun buildVehicleFeature(v: Vehicle, animated: AnimatedVehicle?, nowSec: Double, focusedId: String?): Feature {
-    val coord   = animated?.currentInterpolatedCoordinate(nowSec) ?: v.coordinate
-    val bearing = animated?.currentInterpolatedBearing(nowSec) ?: v.bearing
-    val props   = JsonObject().apply {
-        addProperty("id",          v.id)
-        addProperty("line",        v.lineName)
-        addProperty("destination", v.destination)
-        addProperty("icon",        vehicleIconKey(v.lineName, v.vehicleType))
-        addProperty("dot_icon",    vehicleDotKey(v.lineName))
-        addProperty("arrow_icon",  if (bearing != 0.0) vehicleArrowKey(v.lineName) else "no_arrow")
-        addProperty("bearing",     bearing.toFloat())
-        addProperty("sel",         if (v.id == focusedId) 1 else 0)
-        addProperty("line_col",    LineColors.backgroundHex(v.lineName))
-    }
-    return Feature.fromGeometry(Point.fromLngLat(coord.longitude, coord.latitude), props)
-}
+/** Où la carte montre [v] à l'instant [now], et vers où il est tourné. */
+private fun LiveVehiclesViewModel.placeOf(v: Vehicle, now: Double): StreetRide.Place =
+    animatedVehicleFor(v.id)?.placeAt(now) ?: StreetRide.Place(v.coordinate, v.bearing)
 
-/** Propriétés dynamiques ajoutées au GeoJSON du hot path : sélection et couleur de ligne. */
-private fun appendDynamicProps(sb: StringBuilder, v: Vehicle, focusedId: String?) {
-    sb.append(",\"sel\":").append(if (v.id == focusedId) 1 else 0)
-    sb.append(",\"line_col\":\"").append(LineColors.backgroundHex(v.lineName)).append('"')
-}
+private fun LiveVehiclesViewModel.isMoving(v: Vehicle, now: Double): Boolean = animatedVehicleFor(v.id)?.isMoving(now) == true
 
 // ── Bitmap helpers ───────────────────────────────────────────────────────
 
-private fun parseAndroidColor(hex: String): Int {
+internal fun parseAndroidColor(hex: String): Int {
     val s = hex.removePrefix("#")
     return try { AndroidColor.parseColor(if (s.length == 6 || s.length == 8) "#$s" else "#888888") }
     catch (_: Exception) { AndroidColor.GRAY }
@@ -2147,7 +2146,7 @@ private fun parseAndroidColor(hex: String): Int {
 private const val VEHICLE_DISC_DP = 40
 /** Espace entre le disque et l'étiquette du numéro (la flèche de cap orbite jusqu'à 27 dp du centre). */
 private const val VEHICLE_LABEL_GAP_DP = 8
-private const val VEHICLE_LABEL_HEIGHT_DP = 14
+internal const val VEHICLE_LABEL_HEIGHT_DP = 14
 
 /**
  * Pictogrammes des types de véhicule (icônes Material, en blanc) rendus une fois en bitmap dans la
@@ -2181,11 +2180,7 @@ private fun vehicleMarkerBitmap(line: String, glyph: Bitmap): Bitmap {
     val tx = parseAndroidColor(LineColors.textHex(line))
     val disc = VEHICLE_DISC_DP * density
     val half = disc / 2 + (VEHICLE_LABEL_GAP_DP + VEHICLE_LABEL_HEIGHT_DP) * density
-    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = tx; textSize = 10f * density; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
-    }
-    val labelWidth = labelPaint.measureText(line) + 10f * density
-    val width = maxOf(disc, labelWidth).toInt().coerceAtLeast(1)
+    val width = maxOf(disc, vehicleLabelWidth(line, density)).toInt().coerceAtLeast(1)
     val height = (half * 2).toInt().coerceAtLeast(1)
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
@@ -2198,22 +2193,31 @@ private fun vehicleMarkerBitmap(line: String, glyph: Bitmap): Bitmap {
     canvas.drawBitmap(glyph, cx - glyph.width / 2f, cy - glyph.height / 2f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         colorFilter = android.graphics.PorterDuffColorFilter(tx, android.graphics.PorterDuff.Mode.SRC_IN)
     })
-    // Capsule du numéro de ligne, sous le disque.
-    val labelTop = cy + disc / 2 + VEHICLE_LABEL_GAP_DP * density
-    val labelRect = RectF(cx - labelWidth / 2, labelTop, cx + labelWidth / 2, labelTop + VEHICLE_LABEL_HEIGHT_DP * density)
-    canvas.drawRoundRect(labelRect, labelRect.height() / 2, labelRect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg; style = Paint.Style.FILL })
-    canvas.drawRoundRect(labelRect, labelRect.height() / 2, labelRect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(38, 0, 0, 0); style = Paint.Style.STROKE; strokeWidth = density
-    })
-    val baseline = labelRect.centerY() - (labelPaint.descent() + labelPaint.ascent()) / 2
-    canvas.drawText(line, cx, baseline, labelPaint)
+    drawVehicleLabel(canvas, line, cx, cy + disc / 2 + VEHICLE_LABEL_GAP_DP * density, density)
     return bmp
 }
 
-/** Triangle directionnel (pointe vers le haut = nord), coloré avec la couleur de ligne. */
+private fun vehicleLabelPaint(line: String, density: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = parseAndroidColor(LineColors.textHex(line)); textSize = 10f * density; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
+}
+
+internal fun vehicleLabelWidth(line: String, density: Float): Float = vehicleLabelPaint(line, density).measureText(line) + 10f * density
+
+/** Le numéro de [line] dans une capsule à sa couleur, centrée en [cx] sous [top]. */
+internal fun drawVehicleLabel(canvas: Canvas, line: String, cx: Float, top: Float, density: Float) {
+    val width = vehicleLabelWidth(line, density)
+    val rect = RectF(cx - width / 2, top, cx + width / 2, top + VEHICLE_LABEL_HEIGHT_DP * density)
+    canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.backgroundHex(line)) })
+    canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(38, 0, 0, 0); style = Paint.Style.STROKE; strokeWidth = density
+    })
+    val paint = vehicleLabelPaint(line, density)
+    canvas.drawText(line, cx, rect.centerY() - (paint.descent() + paint.ascent()) / 2, paint)
+}
+
+/** Triangle directionnel (pointe vers le haut = nord). */
 private fun bearingArrowBitmap(line: String): Bitmap {
     val density = android.content.res.Resources.getSystem().displayMetrics.density
-    val bg = parseAndroidColor(LineColors.backgroundHex(line))
     // Bitmap 14×27dp : flèche triangulaire dans les 10dp supérieurs, 17dp transparents en bas.
     // iconAnchor("bottom") place le bas du bitmap au centre du véhicule.
     // iconRotate(bearing) orbit la flèche autour de ce point → pointe toujours vers l'extérieur.
@@ -2228,13 +2232,13 @@ private fun bearingArrowBitmap(line: String): Bitmap {
     path.lineTo(w.toFloat(), hArrow.toFloat())
     path.lineTo(0f, hArrow.toFloat())
     path.close()
-    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg; style = Paint.Style.FILL })
+    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.headingHex(line)); style = Paint.Style.FILL })
     return bmp
 }
 
 /**
- * Point dezoom — disque plat 14dp, couleur de ligne, sans texte ni bordure.
- * Miroir exact du mode simplifié iOS (14 pt) ; le sens de marche s'y pose en blanc (VEHICLES_DOT_DIRECTION_LAYER).
+ * Point dezoom — disque plat 14dp, couleur de ligne, sans texte, une bordure fine le détachant d'un fond clair.
+ * Miroir exact du mode simplifié iOS (14 pt) ; le sens de marche s'y pose (VEHICLES_DOT_DIRECTION_LAYER).
  */
 private fun vehicleDotBitmap(line: String): Bitmap {
     val density = android.content.res.Resources.getSystem().displayMetrics.density
@@ -2242,17 +2246,19 @@ private fun vehicleDotBitmap(line: String): Bitmap {
     val size = (14 * density).toInt().coerceAtLeast(1)
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val cx = size / 2f
-    Canvas(bmp).drawCircle(cx, cx, cx, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = bg; style = Paint.Style.FILL
+    val canvas = Canvas(bmp)
+    canvas.drawCircle(cx, cx, cx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg; style = Paint.Style.FILL })
+    canvas.drawCircle(cx, cx, cx - density / 4, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(46, 0, 0, 0); style = Paint.Style.STROKE; strokeWidth = density / 2
     })
     return bmp
 }
 
 /**
- * Pointe de flèche blanche 8dp (pointe vers le haut = nord), centrée sur le point dezoom et tournée selon le cap.
- * Miroir de `MarkerImageCache.vehicleDotDirection` sur iOS.
+ * Pointe de flèche 8dp (pointe vers le haut = nord), centrée sur le point dezoom et tournée selon le cap.
+ * Miroir de `MarkerImageCache.vehicleDotHeading` sur iOS.
  */
-private fun vehicleDotDirectionBitmap(): Bitmap {
+private fun vehicleDotHeadingBitmap(line: String): Bitmap {
     val density = android.content.res.Resources.getSystem().displayMetrics.density
     val size = (8 * density).toInt().coerceAtLeast(1).toFloat()
     val bmp = Bitmap.createBitmap(size.toInt(), size.toInt(), Bitmap.Config.ARGB_8888)
@@ -2262,11 +2268,11 @@ private fun vehicleDotDirectionBitmap(): Bitmap {
     path.lineTo(size / 2f, size * 0.7f)
     path.lineTo(0f, size)
     path.close()
-    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE; style = Paint.Style.FILL })
+    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.dotHeadingHex(line)); style = Paint.Style.FILL })
     return bmp
 }
 
-/** Données de rendu précalculées pour un arrêt — partagées entre les deux étapes du LaunchedEffect. */
+/** Ce qu'il faut pour montrer un arrêt : son point, et son badge quand la carte le demande. */
 private data class StopEntry(
     val id: String, val lon: Double, val lat: Double,
     val fillHex: String, val circleR: Float, val strokeW: Float,
@@ -2306,29 +2312,6 @@ private enum class StopTier(
         }
         fun primaryLine(lines: List<String>): String? = TransportMode.primaryStopLine(lines)
     }
-}
-
-/**
- * Disque arrêt tier-aware : anneau blanc extérieur + noyau coloré selon la hiérarchie.
- * Utilisé comme fallback en mode badges (arrêts sans ligne visible).
- */
-private fun stopCompactBitmap(tier: StopTier, primaryLine: String?): Bitmap {
-    val density   = 3f
-    val outerDp   = tier.badgeDp.toFloat()
-    val outerPx   = (outerDp * density).toInt().coerceAtLeast(1)
-    val strokePx  = tier.badgeSW * density
-    val bmp       = Bitmap.createBitmap(outerPx, outerPx, Bitmap.Config.ARGB_8888)
-    val canvas    = Canvas(bmp)
-    val cx = outerPx / 2f; val cy = outerPx / 2f; val rOuter = outerPx / 2f - density * 0.3f
-    // Anneau blanc extérieur
-    canvas.drawCircle(cx, cy, rOuter, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE; style = Paint.Style.FILL
-    })
-    // Noyau coloré
-    canvas.drawCircle(cx, cy, rOuter - strokePx, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = parseAndroidColor(stopFillHex(tier, primaryLine)); style = Paint.Style.FILL
-    })
-    return bmp
 }
 
 /** Couleur du noyau d'un arrêt : celle de la ligne principale pour le métro et le tramway, sinon celle du tier. */

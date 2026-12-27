@@ -1,16 +1,22 @@
 package com.alertetcl.shared.viewmodels
 
+import com.alertetcl.shared.geo.StreetRoutes
 import com.alertetcl.shared.models.AnimatedVehicle
 import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.network.LivePolling
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.SiriLiteService
+import com.alertetcl.shared.services.VehicleBatch
 import com.alertetcl.shared.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,8 +60,11 @@ class LiveVehiclesViewModel(
 
     /** Index des véhicules animés par id (pour interpolation côté UI). */
     private val animatedVehicles = mutableMapOf<String, AnimatedVehicle>()
+    private var streets: (Vehicle) -> StreetRoutes? = { null }
 
     private var pollingJob: Job? = null
+    /** Les toutes premières positions, demandées avant que l'écran se dessine : au lancement, il occupe l'interface un bon moment (parité iOS). */
+    private var firstBatch: Deferred<VehicleBatch>? = scope.async(Dispatchers.Default) { service.fetchVehicles() }
     private var consecutiveErrors = 0
     /** Délai annoncé par le relais lors du dernier fetch réussi (rythme : [LivePolling]). */
     private var refreshInMs: Long? = null
@@ -63,6 +72,9 @@ class LiveVehiclesViewModel(
     fun focusOnStop(focus: StopLineFocus) { _stopFocus.value = focus }
 
     fun clearStopFocus() { _stopFocus.value = null }
+
+    /** [streets] dit quelles rues un véhicule suit d'une position à la suivante, si la carte les montre ; sinon il glisse tout droit. */
+    fun followStreets(streets: (Vehicle) -> StreetRoutes?) { this.streets = streets }
 
     fun toggleType(type: VehicleType) {
         val cur = _selectedTypes.value.toMutableSet()
@@ -74,11 +86,12 @@ class LiveVehiclesViewModel(
         if (pollingJob?.isActive == true) return
         _isLive.value = true
         pollingJob = scope.launch {
+            delay(LivePolling.resumeDelayMs(refreshInMs, _lastUpdateEpochMs.value?.let { Clock.System.now().toEpochMilliseconds() - it }))
             while (isActive) {
                 val fetchStart = Clock.System.now().toEpochMilliseconds()
                 fetchOnce()
                 val fetchDuration = Clock.System.now().toEpochMilliseconds() - fetchStart
-                delay(LivePolling.nextDelayMs(refreshInMs, fetchDuration, consecutiveErrors))
+                delay(PhoneNetwork.pauseMs(LivePolling.nextDelayMs(refreshInMs, fetchDuration, consecutiveErrors)))
             }
         }
     }
@@ -98,12 +111,14 @@ class LiveVehiclesViewModel(
     private suspend fun fetchOnce() {
         _isLoading.value = true
         try {
-            val batch = service.fetchVehicles()
+            val batch = positions()
             updateAnimated(batch.vehicles)
             refreshInMs = batch.refreshInMs
             _errorMessage.value = null
             _lastUpdateEpochMs.value = Clock.System.now().toEpochMilliseconds()
             consecutiveErrors = 0
+        } catch (e: CancellationException) {
+            throw e // Carte quittée pendant la demande : ce n'est pas une panne
         } catch (e: Throwable) {
             AppLogger.error("LiveVehiclesViewModel error", e)
             _errorMessage.value = e.message
@@ -113,6 +128,12 @@ class LiveVehiclesViewModel(
         }
     }
 
+    private suspend fun positions(): VehicleBatch {
+        val first = firstBatch ?: return service.fetchVehicles()
+        firstBatch = null
+        return first.await()
+    }
+
     private fun updateAnimated(newList: List<Vehicle>) {
         val nowSec = Clock.System.now().toEpochMilliseconds() / 1000.0
         val newIds = newList.map { it.id }.toHashSet()
@@ -120,12 +141,12 @@ class LiveVehiclesViewModel(
         // Mettre à jour ou créer les AnimatedVehicle pour les données fraîches.
         for (v in newList) {
             val existing = animatedVehicles[v.id]
-            if (existing == null) animatedVehicles[v.id] = AnimatedVehicle(v)
-            else existing.updateWith(v)
+            if (existing == null) animatedVehicles[v.id] = AnimatedVehicle(v, nowSec)
+            else existing.updateWith(v, streets(v), nowSec)
         }
 
         // Supprimer uniquement les véhicules dont la grace period est expirée.
-        // Les absents récents (< gracePeriodSeconds) sont conservés pour éviter
+        // Les absents récents sont conservés pour éviter
         // le clignotement au terminus (changement de trip ID).
         animatedVehicles.entries.removeAll { (id, animated) ->
             id !in newIds && animated.isStale(nowSec)
@@ -141,10 +162,6 @@ class LiveVehiclesViewModel(
     }
 
     fun animatedVehicleFor(id: String): AnimatedVehicle? = animatedVehicles[id]
-
-    /** True si au moins un véhicule a une transition d'animation encore active. */
-    fun hasAnyActiveTransition(nowSec: Double): Boolean =
-        animatedVehicles.values.any { it.hasActiveTransition(nowSec) }
 
     fun dispose() {
         stopPolling()

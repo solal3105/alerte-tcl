@@ -13,8 +13,8 @@ actor TravauxService {
     
     private init() {}
     
-    func fetchTravaux(forceRefresh: Bool = false) async throws -> [Travaux] {
-        if !forceRefresh, let cached = cache {
+    func fetchTravaux() async throws -> [Travaux] {
+        if let cached = cache {
             let age = Date().timeIntervalSince(cached.timestamp)
             if age < cacheValidity {
                 AppLogger.debug("✨ TravauxService: Cache hit (âge: \(Int(age))s)")
@@ -35,7 +35,7 @@ actor TravauxService {
         request.setValue("AlerteTCL/1.0", forHTTPHeaderField: "User-Agent")
         request.setValue("gzip, deflate", forHTTPHeaderField: "Accept-Encoding")
         
-        let (data, response) = try await NetworkConfiguration.session.data(for: request)
+        let (data, response) = try await NetworkConfiguration.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else { throw ServiceError.invalidResponse }
         guard httpResponse.statusCode == 200 else {
             AppLogger.debug("❌ TravauxService: HTTP \(httpResponse.statusCode)")

@@ -8,11 +8,11 @@ import Shared
 // pour être identiques sur iOS et Android. Les vues n'emploient jamais une couleur système nommée.
 
 extension Color {
-    /// Couleur d'un jeton, qui suit le mode clair ou sombre du téléphone.
+    /// Couleur d'un jeton, qui suit le mode clair ou sombre du téléphone. Le jeton se lit une fois, ici : le système, lui, redemande la
+    /// couleur à chaque dessin.
     init(token: ThemedColor) {
-        self.init(uiColor: UIColor { traits in
-            UIColor(Color(hex: traits.userInterfaceStyle == .dark ? token.dark : token.light))
-        })
+        let light = UIColor(Color(hex: token.light)), dark = UIColor(Color(hex: token.dark))
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
 
     /// Jeton facultatif : neutre quand la valeur n'est pas renseignée.
@@ -30,9 +30,6 @@ extension Color {
     static let appNeutralBorder = Color(token: AppColors.shared.neutralBorder)
     /// Fond des barres posées sur une carte : le dégradé du haut et le dépoli du verre.
     static let appMapChrome = Color(token: AppColors.shared.mapChrome)
-    static let appIntroMapLand = Color(token: AppColors.shared.introMapLand)
-    static let appIntroMapStreet = Color(token: AppColors.shared.introMapStreet)
-    static let appIntroMapWater = Color(token: AppColors.shared.introMapWater)
     static let stopMarker = Color(hex: AppColors.shared.stopMarker)
     /// Coupures du réseau : un arrêt où plus aucune ligne ne passe, barré de gris.
     static let appCutTrace = Color(token: AppColors.shared.cutTrace)
@@ -76,13 +73,13 @@ extension VehicleType {
         }
     }
 
-    /// Couleur d'iconographie du type de véhicule (filtres, regroupements sur la carte).
-    var clusterColor: Color { Color(hex: AppColors.shared.vehicleType(type: shared)) }
+    /// Le véhicule qui représente ce type dans les filtres.
+    var model: VehicleModel { VehicleModel.companion.of(type: shared) }
+}
 
-    init?(shared: Shared.VehicleType) {
-        guard let match = VehicleType.allCases.first(where: { $0.shared == shared }) else { return nil }
-        self = match
-    }
+extension Vehicle {
+    /// Le véhicule lyonnais que dessine sa fiche, d'après son numéro de parc.
+    var model: VehicleModel { VehicleModel.companion.of(vehicle: shared) }
 }
 
 extension Vehicle.PositionFreshness {
@@ -169,7 +166,9 @@ extension TravauxAvancement {
 
 extension Travaux {
     /// Avancement du chantier : du rouge (0 %) au vert (100 %), par paliers de 10 %.
-    var progressColor: Color { Color(hex: AppColors.shared.travauxProgress(percent: completionPercentage)) }
+    var progressToken: String { AppColors.shared.travauxProgress(percent: completionPercentage) }
+
+    var progressColor: Color { Color(hex: progressToken) }
 }
 
 extension ParkingType {
@@ -198,24 +197,21 @@ extension VelovChanceLevel {
     var trackColor: Color { Color(token: AppColors.shared.velovChanceTrack(level: self)) }
 }
 
-extension CityTile {
-    /// Pictogramme de la tuile : celui de son type de stationnement, un marteau pour les chantiers.
-    var icon: String { parkingType.flatMap(ParkingType.init(shared:))?.icon ?? "hammer.fill" }
+extension AvailabilityColor {
+    var color: Color { Color(token: AppColors.shared.parkingAvailability(color: self)) }
 }
 
 extension Parking {
     /// Disponibilité : gris sans temps réel ou parking fermé, puis vert, orange, rouge selon le remplissage.
-    var availabilityColor: Color {
-        let state: Shared.AvailabilityColor
-        if !hasRealtimeData || (!isParcRelais && etat != .ouvert) {
-            state = .gray
-        } else if tauxOccupation < 0.5 {
-            state = .green
-        } else if tauxOccupation < 0.8 {
-            state = .orange
-        } else {
-            state = .red
-        }
-        return Color(token: AppColors.shared.parkingAvailability(color: state))
+    var availability: AvailabilityColor {
+        guard hasRealtimeData, isParcRelais || etat == .ouvert else { return .gray }
+        return .filled(tauxOccupation)
     }
+
+    var availabilityColor: Color { availability.color }
+}
+
+extension AvailabilityColor {
+    /// Selon la part des places prises.
+    static func filled(_ share: Double) -> AvailabilityColor { share < 0.5 ? .green : share < 0.8 ? .orange : .red }
 }

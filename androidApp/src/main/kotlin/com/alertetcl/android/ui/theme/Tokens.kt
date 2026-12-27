@@ -13,7 +13,6 @@ import com.alertetcl.shared.models.AvailabilityColor
 import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.TravauxImportance
-import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.models.VelovChanceLevel
 
 /** Variante de la couleur adaptée au thème courant. */
@@ -37,9 +36,6 @@ object Tokens {
     val neutralBorder: Color @Composable @ReadOnlyComposable get() = AppColors.neutralBorder.compose()
     /** Haut des cartes « Autour de moi », d'où part le dégradé sous le titre et les filtres. */
     val mapChrome: Color @Composable @ReadOnlyComposable get() = AppColors.mapChrome.compose()
-    val introMapLand: Color @Composable @ReadOnlyComposable get() = AppColors.introMapLand.compose()
-    val introMapStreet: Color @Composable @ReadOnlyComposable get() = AppColors.introMapStreet.compose()
-    val introMapWater: Color @Composable @ReadOnlyComposable get() = AppColors.introMapWater.compose()
     /** Coupures du réseau : pointillé d'un tronçon coupé. */
     val cutTrace: Color @Composable @ReadOnlyComposable get() = AppColors.cutTrace.compose()
     /** Texte sur fond clair (badge de sévérité ou de mode à fond vif). */
@@ -50,8 +46,6 @@ object Tokens {
 
     /** Couleur d'un mode dans les filtres ; les lignes elles-mêmes utilisent la palette officielle. */
     fun mode(mode: TransportMode): Color = colorFromHex(AppColors.mode(mode))
-
-    fun vehicleType(type: VehicleType): Color = colorFromHex(AppColors.vehicleType(type))
 
     @Composable @ReadOnlyComposable
     fun parkingAvailability(color: AvailabilityColor): Color = AppColors.parkingAvailability(color).compose()

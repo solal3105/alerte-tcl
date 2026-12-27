@@ -72,14 +72,6 @@ enum WorksService {
         }
     }
 
-    private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Europe/Paris")
-        return f
-    }()
-
     /// Chantiers en cours à moins de `radiusMeters` du centre, du plus proche au plus lointain.
     static func nearby(center: CLLocationCoordinate2D, radiusMeters: Double, now: Date = Date()) async throws -> [Work] {
         let dLat = radiusMeters / 111_320
@@ -91,7 +83,7 @@ enum WorksService {
         let origin = CLLocation(latitude: center.latitude, longitude: center.longitude)
 
         return response.features.compactMap { feature -> Work? in
-            let end = feature.properties.dateFin.flatMap(dayFormatter.date)
+            let end = feature.properties.dateFin.flatMap(FeedDate.day)
             if let end, end.addingTimeInterval(86_400) < now { return nil }
             let rings = feature.geometry.rings.filter { !$0.isEmpty }
             let points = rings.flatMap { $0 }
@@ -102,7 +94,7 @@ enum WorksService {
             )
             let distance = origin.distance(from: CLLocation(latitude: centroid.latitude, longitude: centroid.longitude))
             guard distance <= radiusMeters else { return nil }
-            let start = feature.properties.dateDebut.flatMap(dayFormatter.date)
+            let start = feature.properties.dateDebut.flatMap(FeedDate.day)
             let progress = progress(start: start, end: end, state: feature.properties.etat, now: now)
             let importance = feature.properties.codeImportance ?? 0
             let item = WidgetWork(

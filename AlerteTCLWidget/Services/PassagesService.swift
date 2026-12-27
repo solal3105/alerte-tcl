@@ -1,7 +1,7 @@
 import Foundation
 
-/// Rapprochement des noms de destination : la règle de `DirectionMatching` (module partagé, que
-/// l'extension ne lie pas). Accents, ponctuation et abréviations ne séparent pas deux sens.
+/// Rapprochement des noms d'arrêt et de destination : les règles de `DirectionMatching` (module partagé, que
+/// l'extension ne lie pas). Accents, ponctuation et abréviations ne séparent pas deux noms.
 enum WidgetDirectionMatching {
     private static let aliases = ["st": "saint", "ste": "sainte"]
     private static let prefixLength = 8
@@ -23,18 +23,38 @@ enum WidgetDirectionMatching {
         return result.map { aliases[$0] ?? $0 }
     }
 
-    private static func abbreviates(_ x: String, _ y: String) -> Bool {
-        x == y || (min(x.count, y.count) >= 2 && (x.hasPrefix(y) || y.hasPrefix(x)))
+    /// Un mot en abrège un autre s'il en est le début, d'au moins `letters` lettres (« hop » / « hopital »).
+    private static func abbreviates(_ x: String, _ y: String, letters: Int) -> Bool {
+        x == y || (min(x.count, y.count) >= letters && (x.hasPrefix(y) || y.hasPrefix(x)))
     }
 
+    /// Mot à mot, l'un abrège l'autre. Une initiale suffit si le dernier mot est le même : « G.Berger » / « Gaston Berger ».
+    private static func sameWords(_ a: [String], _ b: [String]) -> Bool {
+        let letters = a.last == b.last ? 1 : 2
+        return a.count == b.count && zip(a, b).allSatisfy { abbreviates($0, $1, letters: letters) }
+    }
+
+    /// Les mots de `short` sont tous dans `long`, dans le même ordre et à partir du même début.
+    private static func skipsWords(_ short: [String], _ long: [String]) -> Bool {
+        var rest = long[...]
+        return short.first == long.first && short.allSatisfy { word in
+            guard let found = rest.firstIndex(of: word) else { return false }
+            rest = rest[(found + 1)...]
+            return true
+        }
+    }
+
+    /// Les deux noms se lisent pareil : pour reconnaître un arrêt.
+    static func sameName(_ a: String, _ b: String) -> Bool { sameWords(tokens(a), tokens(b)) }
+
+    /// Les deux noms désignent le même bout de ligne : trop large pour un arrêt, tous ceux d'une commune commencent par son nom.
     static func namesMatch(_ a: String, _ b: String) -> Bool {
-        let ta = tokens(a), tb = tokens(b)
-        if ta.isEmpty || tb.isEmpty { return false }
-        if ta == tb { return true }
-        if ta.count == tb.count, zip(ta, tb).allSatisfy({ abbreviates($0, $1) }) { return true }
-        let na = ta.joined(), nb = tb.joined()
-        if na.count < prefixLength || nb.count < prefixLength { return false }
-        return na.hasPrefix(String(nb.prefix(prefixLength))) || nb.hasPrefix(String(na.prefix(prefixLength)))
+        let words = [tokens(a), tokens(b)].sorted { $0.count < $1.count }
+        let short = words[0], long = words[1]
+        if short.isEmpty { return false }
+        if sameWords(short, long) || skipsWords(short, long) { return true }
+        let starts = words.map { $0.joined().prefix(prefixLength) }
+        return starts[0] == starts[1] && starts[0].count == prefixLength
     }
 }
 
@@ -80,12 +100,13 @@ enum PassagesService {
         let lineKey = WidgetLinePalette.key(for: stop.line)
         let cacheKey = "passages.\(stop.stopId).\(lineKey).\(WidgetDirectionMatching.tokens(stop.direction).joined())"
         do {
-            let response = try await WidgetNetwork.json(Response.self, from: "\(ProxyEndpoint.baseURL)/passages?id=\(stop.stopId)")
+            let announced = try await WidgetNetwork.json(Response.self, from: "\(ProxyEndpoint.baseURL)/passages?id=\(stop.stopId)").values
+                .filter { WidgetLinePalette.key(for: $0.ligne) == lineKey }
+            let destinations = await TimetableService.sameWay(Set(announced.map(\.direction)), from: stop)
             var seen = Set<Date>()
-            let departures = response.values
+            let departures = announced
                 .compactMap { value -> WidgetDeparture? in
-                    guard WidgetLinePalette.key(for: value.ligne) == lineKey,
-                          WidgetDirectionMatching.namesMatch(value.direction, stop.direction),
+                    guard destinations.contains(value.direction),
                           let time = apiFormatter.date(from: value.heurepassage),
                           time >= now.addingTimeInterval(-pastTolerance),
                           time <= now.addingTimeInterval(horizon),

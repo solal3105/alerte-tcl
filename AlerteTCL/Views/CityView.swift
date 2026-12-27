@@ -55,7 +55,8 @@ struct CityView: View {
 private struct CityChooserView: View {
     let onChoose: (CityTile) -> Void
 
-    @ObservedObject private var locationService = LocationService.shared
+    /// La tuile dont le film passe : un seul bouge à la fois.
+    @State private var playing: CityTile = .parkingCar
 
     private let tiles: [CityTile] = CityTile.companion.all
     private var parkingTiles: [CityTile] { tiles.filter { $0.parkingType != nil } }
@@ -63,7 +64,7 @@ private struct CityChooserView: View {
 
     var body: some View {
         ZStack {
-            MapBackdrop(center: locationService.currentLocation?.coordinate)
+            MapBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Autour de moi")
@@ -72,10 +73,11 @@ private struct CityChooserView: View {
                     // Les tuiles de stationnement deux par deux ; une tuile seule sur sa rangée s'étire.
                     ForEach(Array(stride(from: 0, to: parkingTiles.count, by: 2)), id: \.self) { index in
                         if index + 1 < parkingTiles.count {
-                            HStack(alignment: .top, spacing: 14) {
+                            HStack(spacing: 14) {
                                 tileCard(parkingTiles[index], wide: false)
                                 tileCard(parkingTiles[index + 1], wide: false)
                             }
+                            .fixedSize(horizontal: false, vertical: true)
                         } else {
                             tileCard(parkingTiles[index], wide: true)
                         }
@@ -91,26 +93,39 @@ private struct CityChooserView: View {
     }
 
     private func tileCard(_ tile: CityTile, wide: Bool) -> some View {
-        CityTileCard(tile: tile, wide: wide) { onChoose(tile) }
+        CityTileCard(tile: tile, wide: wide, isPlaying: tile == playing, onEnd: { playing = tile.next }) { onChoose(tile) }
     }
 }
 
-/// Carte sans interaction, centrée sur la position si elle est connue, sinon sur la place Bellecour.
+/// La ville en fond, autour de notre position si elle est connue : une image, qui se refait quand on revient ici d'un autre quartier.
+/// Une vraie carte garderait sa mémoire tant que l'application est ouverte.
 private struct MapBackdrop: View {
-    let center: CLLocationCoordinate2D?
-
-    private var region: MKCoordinateRegion {
-        MKCoordinateRegion(
-            center: center ?? CLLocationCoordinate2D(latitude: 45.7578, longitude: 4.8320),
-            span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
-        )
+    /// Ce qu'on demande au système : une autre image n'est prise que si cela change, jamais parce qu'on marche.
+    private struct Shot: Equatable {
+        let size: CGSize
+        let isDark: Bool
+        let isAroundUs: Bool
     }
+
+    /// Suivie d'ici plutôt que de l'accueil : une nouvelle position ne redessine pas les tuiles.
+    @ObservedObject private var locationService = LocationService.shared
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @State private var taken: (shot: Shot, center: LatLng, picture: UIImage)?
 
     var body: some View {
         ZStack {
-            Map(initialPosition: .region(region), interactionModes: [])
-                .mapStyle(.standard(pointsOfInterest: .excludingAll))
-                .mapControlVisibility(.hidden)
+            GeometryReader { screen in
+                let shot = Shot(size: screen.size, isDark: colorScheme == .dark, isAroundUs: locationService.currentLocation != nil)
+                ZStack {
+                    if let picture = taken?.picture {
+                        Image(uiImage: picture)
+                            .id(ObjectIdentifier(picture))
+                            .transition(.opacity)
+                    }
+                }
+                .task(id: shot) { await take(shot) }
+            }
             // Voile qui s'épaissit vers le bas pour garder les textes lisibles.
             Rectangle()
                 .fill(.background)
@@ -120,12 +135,31 @@ private struct MapBackdrop: View {
                 ], startPoint: .top, endPoint: .bottom))
         }
         .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    private func take(_ shot: Shot) async {
+        let here = locationService.currentLocation?.coordinate.latLng
+        if let taken, taken.shot == shot, MapOpening.companion.stillShows(center: taken.center, here: here) { return }
+        let center = MapOpening.companion.pictureCenter(here: here)
+        let width = 1500.0
+        let region = MKCoordinateRegion(
+            center: center.clCoordinate,
+            latitudinalMeters: width * shot.size.height / max(shot.size.width, 1), longitudinalMeters: width
+        )
+        guard let snapshot = await CitySnapshot.take(
+            region: region, size: shot.size, scale: displayScale, dark: shot.isDark, showsBuildings: true
+        ) else { return }
+        withAnimation(.easeOut(duration: 0.3)) { taken = (shot, center, snapshot.image) }
     }
 }
 
+/// Une tuile : la mascotte en situation (`Film`), et ce qu'on trouve derrière.
 private struct CityTileCard: View {
     let tile: CityTile
     let wide: Bool
+    let isPlaying: Bool
+    let onEnd: () -> Void
     let onTap: () -> Void
 
     var body: some View {
@@ -133,16 +167,16 @@ private struct CityTileCard: View {
             Group {
                 if wide {
                     HStack(spacing: 14) {
-                        TileIcon(tile: tile)
+                        film
                         texts
                         Spacer(minLength: 0)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        TileIcon(tile: tile)
+                        film.frame(maxWidth: .infinity)
                         texts
                     }
-                    .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
             .padding(18)
@@ -151,6 +185,10 @@ private struct CityTileCard: View {
         }
         .buttonStyle(.plain)
         .glassSurface(RoundedRectangle(cornerRadius: 28))
+    }
+
+    private var film: some View {
+        FilmView(film: tile.film, isPlaying: isPlaying, onEnd: onEnd)
     }
 
     private var texts: some View {
@@ -164,18 +202,5 @@ private struct CityTileCard: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
         }
-    }
-}
-
-/// Pictogramme à l'accent sur un disque bleuté : une seule couleur pour tout l'accueil.
-private struct TileIcon: View {
-    let tile: CityTile
-
-    var body: some View {
-        Image(systemName: tile.icon)
-            .font(.system(size: 24, weight: .semibold))
-            .foregroundStyle(Color.appAccent)
-            .frame(width: 52, height: 52)
-            .background(Color.appAccent.opacity(0.12), in: Circle())
     }
 }

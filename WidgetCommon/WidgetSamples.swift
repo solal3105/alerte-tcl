@@ -6,7 +6,7 @@ import Foundation
 enum WidgetSamples {
     private static var now: Date { Date() }
 
-    static let stop = WidgetStop(stopId: 290, stopName: "Bellecour", line: "C20", direction: "Francheville Taffignon")
+    static let stop = WidgetStop(stopId: 290, stopName: "Bellecour", line: "C20", direction: "Fort du Bruissin")
 
     static var departures: DeparturesEntry {
         DeparturesEntry(
@@ -24,7 +24,7 @@ enum WidgetSamples {
         let stops = [
             stop,
             WidgetStop(stopId: 1022, stopName: "Charpennes", line: "B", direction: "Saint-Genis-Laval Hôpital Lyon Sud"),
-            WidgetStop(stopId: 2334, stopName: "Gratte-Ciel", line: "C3", direction: "Gare Saint-Paul"),
+            WidgetStop(stopId: 2982, stopName: "Thiers - Lafayette", line: "TB11", direction: "Gare Saint-Paul"),
             WidgetStop(stopId: 4110, stopName: "Part-Dieu Vivier Merle", line: "T1", direction: "Debourg"),
             WidgetStop(stopId: 512, stopName: "Hôtel de Ville Louis Pradel", line: "C13", direction: "Montessuy"),
             WidgetStop(stopId: 3011, stopName: "Croix-Rousse", line: "C", direction: "Cuire"),
@@ -88,16 +88,16 @@ enum WidgetSamples {
     static var traffic: TrafficEntry {
         TrafficEntry(
             date: now, status: .ready,
-            subscribed: ["B", "C3", "C20", "T1"],
+            subscribed: ["B", "TB11", "C20", "T1"],
             disrupted: [
                 WidgetTrafficLine(line: "B", severity: .major, title: "Trafic interrompu entre Charpennes et Part-Dieu"),
-                WidgetTrafficLine(line: "C3", severity: .disruption, title: "Déviation cours Lafayette, arrêts non desservis"),
+                WidgetTrafficLine(line: "TB11", severity: .disruption, title: "Déviation cours Lafayette, arrêts non desservis"),
             ],
             networkMajor: 1, fetchedAt: now, stale: false
         )
     }
 
     static var trafficCalm: TrafficEntry {
-        TrafficEntry(date: now, status: .ready, subscribed: ["B", "C3", "C20", "T1"], disrupted: [], networkMajor: 0, fetchedAt: now, stale: false)
+        TrafficEntry(date: now, status: .ready, subscribed: ["B", "TB11", "C20", "T1"], disrupted: [], networkMajor: 0, fetchedAt: now, stale: false)
     }
 }

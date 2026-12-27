@@ -27,10 +27,4 @@ class VehicleTextsTest {
         assertEquals("3 min d'avance", VehicleTexts.punctuality(-160))
         assertTrue(VehicleTexts.isOffSchedule(-160))
     }
-
-    @Test
-    fun whereTheVehicleIsIsSaidInOneSentence() {
-        // TCL donne le dernier arrêt atteint, jamais le prochain, et sans heure : la position date.
-        assertEquals("Dernier arrêt atteint : Génovéfains", VehicleTexts.lastStop("Génovéfains"))
-    }
 }

@@ -365,8 +365,8 @@ struct WidgetPreview: View {
         let mapSize = family == .systemMedium ? CGSize(width: 150, height: size.height) : CGSize(width: size.width, height: 190)
         let scale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
         let sample = WidgetSamples.works
-        let light = await WorksMapSnapshot.render(center: WorksMapSnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: mapSize, scale: scale, dark: false, showUser: true)
-        let dark = await WorksMapSnapshot.render(center: WorksMapSnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: mapSize, scale: scale, dark: true, showUser: true)
+        let light = await WorksMapSnapshot.render(center: CitySnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: mapSize, scale: scale, dark: false, showUser: true)
+        let dark = await WorksMapSnapshot.render(center: CitySnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: mapSize, scale: scale, dark: true, showUser: true)
         works = WorksEntry(
             date: sample.date, status: .ready, works: sample.works, radiusMeters: sample.radiusMeters,
             hasLocation: true, mapLight: light, mapDark: dark, fetchedAt: sample.fetchedAt

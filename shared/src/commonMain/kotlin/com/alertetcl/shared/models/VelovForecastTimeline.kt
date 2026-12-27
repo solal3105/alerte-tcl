@@ -1,8 +1,8 @@
 package com.alertetcl.shared.models
 
+import com.alertetcl.shared.util.LYON_TIME
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toLocalDateTime
 
@@ -70,7 +70,6 @@ internal class VelovForecastTimeline(private val originEpochMs: Long) {
         /** L'échéance 0 : l'état réel des stations, pas une prévision. */
         const val NOW = "Maintenant"
 
-        private val LYON = TimeZone.of("Europe/Paris")
         private val WEEKDAYS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
         private const val MINUTE_MS = 60_000L
         private const val HOUR_MS = 3_600_000L
@@ -80,7 +79,7 @@ internal class VelovForecastTimeline(private val originEpochMs: Long) {
         /** La place laissée à « Maintenant » au début d'un axe, un peu plus d'un quart de la largeur. */
         private const val AXIS_GAP = 0.27
 
-        private fun local(epochMs: Long): LocalDateTime = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(LYON)
+        private fun local(epochMs: Long): LocalDateTime = Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(LYON_TIME)
 
         /** Place d'une échéance sur l'axe des heures, de 0 (départ) à 1 (dernière échéance). */
         fun position(step: Int): Double = step.toDouble() / VelovForecast.STEP_COUNT

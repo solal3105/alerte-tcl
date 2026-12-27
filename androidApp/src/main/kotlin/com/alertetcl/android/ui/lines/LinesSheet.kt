@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,18 +37,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,15 +60,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alertetcl.android.ui.components.BottomSheet
+import com.alertetcl.android.ui.components.NothingFound
+import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.components.StackedPage
+import com.alertetcl.android.ui.components.VehicleIllustration
+import com.alertetcl.android.ui.film.FilmView
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.Film
+import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.LinesHub
+import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
-import com.alertetcl.shared.models.TCLAlert
 import com.alertetcl.shared.models.TimetableIndex
+import com.alertetcl.shared.models.TrafficNews
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.viewmodels.AlertsViewModel
 import kotlinx.coroutines.launch
@@ -101,15 +108,15 @@ fun LinesSheet(
     viewModel: AlertsViewModel,
     stops: List<LinesHub.SearchStop>,
     nowEpoch: Long,
-    onStop: (String) -> Unit,
+    onStop: (MergedStop) -> Unit,
     onTimetable: (TimetableStart) -> Unit,
     onShowCut: (NetworkCut) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val stack = remember(root) { mutableStateListOf(root) }
+    val stack = remember { mutableStateListOf(root) }
     val sheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
-    val alerts by viewModel.alerts.collectAsState()
+    val news by viewModel.news.collectAsState()
     val file by viewModel.networkCuts.collectAsState()
     val subscriptions = rememberSubscriptions()
     val followed = rememberFollowedLines(subscriptions)
@@ -120,7 +127,7 @@ fun LinesSheet(
     val back: () -> Unit = { stack.removeAt(stack.lastIndex) }
     val page = stack.last()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, contentWindowInsets = { WindowInsets.systemBars }) {
+    BottomSheet(onDismiss = onDismiss, state = sheetState) {
         BackHandler(enabled = stack.size > 1, onBack = back)
         SheetHeader(
             title = when (page) {
@@ -134,28 +141,30 @@ fun LinesSheet(
                 { IconButton(onClick = back, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour") } }
             } else null
         )
-        key(stack.size) {
-            when (page) {
-                LinesPage.Hub -> LinesHubPage(
-                    alerts = alerts, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,
-                    onOpen = open, onSearch = expand, onStop = onStop, onUnfollow = following::unfollow
-                )
-                is LinesPage.Line -> LinePage(
-                    line = page.line, alerts = alerts, file = file, subscriptions = subscriptions, following = following,
-                    nowEpoch = nowEpoch, onTimetable = onTimetable, onShowCut = onShowCut
-                )
-                LinesPage.Upcoming -> UpcomingCutsPage(file, followed, nowEpoch, onOpen = open)
+        // La même hauteur pour toutes les pages : ouverte en grand, la feuille retomberait à mi-hauteur sur une page plus courte
+        Box(Modifier.fillMaxSize()) {
+            StackedPage(stack.size) {
+                when (page) {
+                    LinesPage.Hub -> LinesHubPage(
+                        news = news, file = file, followed = followed, stops = stops, nowEpoch = nowEpoch,
+                        onOpen = open, onSearch = expand, onStop = onStop, onUnfollow = following::unfollow
+                    )
+                    is LinesPage.Line -> LinePage(
+                        line = page.line, news = news, file = file, subscriptions = subscriptions, following = following,
+                        nowEpoch = nowEpoch, onTimetable = onTimetable, onShowCut = onShowCut
+                    )
+                    LinesPage.Upcoming -> UpcomingCutsPage(file, followed, nowEpoch, onOpen = open)
+                }
             }
         }
     }
 }
 
-/** L'index des fiches horaires : celui déjà lu tout de suite, puis le plus récent. */
+/** L'index des fiches horaires : le dernier connu tout de suite, puis le plus récent. */
 @Composable
 internal fun rememberTimetableIndex(): TimetableIndex? {
-    val index by produceState(TimetableService.shared.currentIndex) {
-        runCatching { TimetableService.shared.fetchIndex() }.getOrNull()?.let { value = it }
-    }
+    LaunchedEffect(Unit) { runCatching { TimetableService.shared.fetchIndex() } }
+    val index by TimetableService.shared.index.collectAsState()
     return index
 }
 
@@ -164,21 +173,21 @@ internal fun rememberTimetableIndex(): TimetableIndex? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LinesHubPage(
-    alerts: List<TCLAlert>,
+    news: TrafficNews,
     file: NetworkCutsFile?,
     followed: List<String>,
     stops: List<LinesHub.SearchStop>,
     nowEpoch: Long,
     onOpen: (LinesPage) -> Unit,
     onSearch: () -> Unit,
-    onStop: (String) -> Unit,
+    onStop: (MergedStop) -> Unit,
     onUnfollow: (String) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val index = rememberTimetableIndex()
-    val signs = remember(file, alerts, nowEpoch) { LinesHub.signs(file, alerts, nowEpoch) }
+    val signs = remember(file, news, nowEpoch) { LinesHub.signs(file, news, nowEpoch) }
     val sections = remember(index) { index?.let { LinesHub.sections(it) }.orEmpty() }
-    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -193,7 +202,7 @@ private fun LinesHubPage(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).onFocusChanged { if (it.isFocused) onSearch() }
         )
         if (query.isBlank()) {
-            MyLines(alerts, file, followed, nowEpoch, onOpen, onUnfollow)
+            MyLines(news, file, followed, nowEpoch, onOpen, onUnfollow)
             UpcomingRow(file, followed, nowEpoch, onOpen)
             if (index == null) {
                 Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
@@ -202,10 +211,14 @@ private fun LinesHubPage(
             } else {
                 LinesSectionTitle("Toutes les lignes", Modifier.padding(top = 14.dp))
                 sections.forEach { section ->
-                    Text(
-                        section.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        VehicleIllustration(section.vehicle, VehicleDrawing.Place.LINE_FAMILY)
+                        Text(section.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -229,7 +242,7 @@ private fun LinesHubPage(
 /** « Mes lignes » : les lignes suivies avec ce qui s'y passe, et « Modifier » pour en retirer. */
 @Composable
 private fun MyLines(
-    alerts: List<TCLAlert>,
+    news: TrafficNews,
     file: NetworkCutsFile?,
     followed: List<String>,
     nowEpoch: Long,
@@ -246,14 +259,17 @@ private fun MyLines(
     }
     if (followed.isEmpty()) {
         LinesCard {
-            Text(
-                "Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)
-            )
+            // La mascotte montre à quoi sert la cloche
+            PictureAndText(Modifier.padding(16.dp), picture = { FilmView(Film.BELL) }) {
+                Text(
+                    "Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.",
+                    fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         return
     }
-    val states = remember(file, alerts, followed, nowEpoch) { LinesHub.myLines(file, alerts, followed, nowEpoch) }
+    val states = remember(file, news, followed, nowEpoch) { LinesHub.myLines(file, news, followed, nowEpoch) }
     if (editing) {
         LinesGroup(states) { state ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,7 +282,7 @@ private fun MyLines(
         return
     }
     val summary = remember(states) { LinesHub.myLinesSummary(states) }
-    val calm = summary.calmText?.let { listOf(MyLinesRow.Calm(it, summary.calm)) }.orEmpty()
+    val calm = summary.calmText?.let { listOf(MyLinesRow.Calm(it, summary.calm, summary.isKnown)) }.orEmpty()
     LinesGroup(summary.touched.map { MyLinesRow.Touched(it) } + calm) { row ->
         when (row) {
             // Le badge dit déjà quelle ligne : seule sa phrase s'écrit.
@@ -274,7 +290,7 @@ private fun MyLines(
                 onClick = { onOpen(LinesPage.Line(row.state.line)) },
                 leading = { LineSquareBadge(row.state.line, size = 36.dp, sign = row.state.sign) }
             ) { Text(row.state.text, fontSize = 14.sp) }
-            is MyLinesRow.Calm -> CalmLinesRow(row.text, row.lines, onOpen)
+            is MyLinesRow.Calm -> CalmLinesRow(row, onOpen)
         }
     }
 }
@@ -283,18 +299,21 @@ private fun MyLines(
 private sealed class MyLinesRow {
     /** Une ligne qui a quelque chose à dire : coupée, perturbée, ou coupée plus tard dans la journée. */
     class Touched(val state: LinesHub.LineState) : MyLinesRow()
-    /** Toutes celles qui circulent normalement. */
-    class Calm(val text: String, val lines: List<String>) : MyLinesRow()
+    /** Toutes celles qui circulent normalement, ou dont l'application ne sait rien. */
+    class Calm(val text: String, val lines: List<String>, val isKnown: Boolean) : MyLinesRow()
 }
 
-/** Les lignes suivies qui circulent normalement, sur une seule rangée : la phrase, puis leurs badges, chacun ouvrant la page de sa ligne. */
+/** Les lignes suivies qui n'ont rien à dire, sur une seule rangée : la phrase, puis leurs badges, chacun ouvrant la page de sa ligne. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CalmLinesRow(text: String, lines: List<String>, onOpen: (LinesPage) -> Unit) {
-    LinesRow(onClick = null, leading = { LinesRowIcon(Icons.Filled.Check, tint = Tokens.success) }) {
-        Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun CalmLinesRow(row: MyLinesRow.Calm, onOpen: (LinesPage) -> Unit) {
+    LinesRow(
+        onClick = null,
+        leading = { if (row.isKnown) LinesRowIcon(Icons.Filled.Check, tint = Tokens.success) else LinesRowIcon(Icons.Filled.QuestionMark) }
+    ) {
+        Text(row.text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(modifier = Modifier.padding(top = 2.dp)) {
-            lines.forEach { line ->
+            row.lines.forEach { line ->
                 Box(
                     modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { onOpen(LinesPage.Line(line)) }.padding(3.dp),
                     contentAlignment = Alignment.Center
@@ -325,26 +344,21 @@ private fun LinesSearchResults(
     results: LinesHub.SearchResults,
     query: String,
     signs: Map<String, NetworkCuts.Sign>,
-    onStop: (String) -> Unit,
+    onStop: (MergedStop) -> Unit,
     onOpen: (LinesPage) -> Unit
 ) {
-    if (results.isEmpty) {
-        Text(
-            "Aucune ligne ni aucun arrêt ne correspond à « ${query.trim()} ».",
-            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp)
-        )
-    }
+    if (results.isEmpty) NothingFound(LinesHub.nothingFound(query))
     if (results.stops.isNotEmpty()) {
         LinesSectionTitle("Arrêts")
-        LinesGroup(results.stops) { stop ->
-            LinesRow(onClick = { onStop(stop.key) }, leading = { LinesRowIcon(Icons.Filled.Place, CircleShape) }) {
-                Text(stop.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        LinesGroup(results.stops) { found ->
+            LinesRow(onClick = { onStop(found.place) }, leading = { LinesRowIcon(Icons.Filled.Place, CircleShape) }) {
+                Text(found.place.nom, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    stop.lines.forEach { line -> LineSquareBadge(line, size = 22.dp, sign = signs[line.uppercase()]) }
+                    found.place.allLines.forEach { line -> LineSquareBadge(line, size = 22.dp, sign = signs[line.uppercase()]) }
                 }
             }
         }

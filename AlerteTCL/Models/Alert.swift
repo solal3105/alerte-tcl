@@ -12,21 +12,13 @@ struct TCLAlert: Codable, Identifiable, Hashable {
     let ligneCli: String
     let titre: String
     let message: String
-    let lastUpdateFme: String?
-    let typeSeverite: String?
     let niveauSeverite: Int?
-    let typeObjet: String?
-    let listeObjet: String?
     
     enum CodingKeys: String, CodingKey {
         case type, cause, debut, fin, mode, titre, message
         case ligneCom = "ligne_com"
         case ligneCli = "ligne_cli"
-        case lastUpdateFme = "last_update_fme"
-        case typeSeverite = "typeseverite"
         case niveauSeverite = "niveauseverite"
-        case typeObjet = "typeobjet"
-        case listeObjet = "listeobjet"
     }
     
     init(from decoder: Decoder) throws {
@@ -38,11 +30,7 @@ struct TCLAlert: Codable, Identifiable, Hashable {
         self.ligneCli = try container.decodeIfPresent(String.self, forKey: .ligneCli) ?? ""
         self.titre = try container.decodeIfPresent(String.self, forKey: .titre) ?? ""
         self.message = try container.decodeIfPresent(String.self, forKey: .message) ?? ""
-        self.lastUpdateFme = try container.decodeIfPresent(String.self, forKey: .lastUpdateFme)
-        self.typeSeverite = try container.decodeIfPresent(String.self, forKey: .typeSeverite)
         self.niveauSeverite = try container.decodeIfPresent(Int.self, forKey: .niveauSeverite)
-        self.typeObjet = try container.decodeIfPresent(String.self, forKey: .typeObjet)
-        self.listeObjet = try container.decodeIfPresent(String.self, forKey: .listeObjet)
         
         let modeString = try container.decodeIfPresent(String.self, forKey: .mode) ?? "Bus"
         let ligneCom = try container.decodeIfPresent(String.self, forKey: .ligneCom) ?? ""
@@ -61,17 +49,8 @@ struct TCLAlert: Codable, Identifiable, Hashable {
             self.mode = TransportMode(rawValue: modeString) ?? .bus
         }
         
-        if let debutString = try container.decodeIfPresent(String.self, forKey: .debut) {
-            self.debut = Self.parseDate(debutString)
-        } else {
-            self.debut = nil
-        }
-        
-        if let finString = try container.decodeIfPresent(String.self, forKey: .fin) {
-            self.fin = Self.parseDate(finString)
-        } else {
-            self.fin = nil
-        }
+        self.debut = try container.decodeIfPresent(String.self, forKey: .debut).flatMap(FeedDate.moment)
+        self.fin = try container.decodeIfPresent(String.self, forKey: .fin).flatMap(FeedDate.moment)
         
         // L'identité d'une alerte vient de son contenu : le numéro du flux n'est que son rang.
         self.id = AlertIdentity.shared.of(
@@ -94,31 +73,7 @@ struct TCLAlert: Codable, Identifiable, Hashable {
         self.ligneCli = ligneCli
         self.titre = titre
         self.message = message
-        self.lastUpdateFme = nil
-        self.typeSeverite = nil
         self.niveauSeverite = nil
-        self.typeObjet = nil
-        self.listeObjet = nil
-    }
-    
-    static func parseDate(_ string: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        
-        let formats = [
-            "yyyy-MM-dd'T'HH:mm:ssZ",
-            "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd"
-        ]
-        
-        for format in formats {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: string) {
-                return date
-            }
-        }
-        return nil
     }
     
     var severity: AlertSeverity {

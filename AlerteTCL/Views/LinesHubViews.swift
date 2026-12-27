@@ -143,15 +143,15 @@ struct LinesCapsule: View {
 
 /// Premier écran de « Lignes et horaires ». [onStop] ouvre sur la carte l'arrêt trouvé par la recherche.
 struct LinesHubView: View {
-    let stops: [LinesHub.SearchStop]
-    let onStop: (String) -> Void
+    /// Ses arrêts peuvent arriver pendant que la feuille est ouverte.
+    @ObservedObject var stopsViewModel: TransitStopViewModel
+    let onStop: (LinesHub.SearchStop) -> Void
     /// Hauteur de la feuille : la recherche la déploie, pour garder la place des résultats au-dessus du clavier.
     @Binding var detent: PresentationDetent
     @EnvironmentObject private var viewModel: AlertViewModel
     @State private var query = ""
     @State private var searching = false
     @State private var editing = false
-    @State private var index: TimetableIndex? = TimetableService.companion.shared.currentIndex
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970)
@@ -165,7 +165,7 @@ struct LinesHubView: View {
                     allLines(signs: signs)
                 } else {
                     LinesSearchResults(
-                        results: LinesHub.shared.search(query: query, lines: index?.lines ?? [], stops: stops),
+                        results: LinesHub.shared.search(query: query, lines: viewModel.timetableIndex?.lines ?? [], stops: stopsViewModel.searchStops),
                         query: query,
                         signs: signs,
                         onStop: onStop
@@ -184,9 +184,7 @@ struct LinesHubView: View {
         .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always), prompt: "Ligne, arrêt ou terminus")
         .autocorrectionDisabled()
         .onChange(of: searching) { _, active in if active { detent = .large } }
-        .task {
-            if let loaded = try? await TimetableService.companion.shared.fetchIndex() { index = loaded }
-        }
+        .task { _ = try? await TimetableService.companion.shared.fetchIndex() }
     }
 
     // MARK: Mes lignes
@@ -201,13 +199,18 @@ struct LinesHubView: View {
             }
         }
         if followed.isEmpty {
-            Text("Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .linesGroup()
+            // La mascotte montre à quoi sert la cloche
+            PictureAndText {
+                FilmView(film: .bell)
+            } text: {
+                Text("Suivez une ligne avec la cloche de sa page : elle s'affichera ici avec ce qui s'y passe, et une notification vous préviendra quand elle sera perturbée.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .linesGroup()
         } else if editing {
             LinesGroup(viewModel.myLines(nowEpoch: now)) { state in
                 HStack(spacing: 12) {
@@ -227,7 +230,7 @@ struct LinesHubView: View {
             }
         } else {
             let summary = LinesHub.shared.myLinesSummary(myLines: viewModel.myLines(nowEpoch: now))
-            let calm = summary.calmText.map { [MyLinesRow.calm(text: $0, lines: summary.calm)] } ?? []
+            let calm = summary.calmText.map { [MyLinesRow.calm(text: $0, lines: summary.calm, isKnown: summary.isKnown)] } ?? []
             LinesGroup(summary.touched.map(MyLinesRow.touched) + calm) { row in
                 switch row {
                 case .touched(let state):
@@ -242,8 +245,8 @@ struct LinesHubView: View {
                         .padding(.leading, 16)
                     }
                     .buttonStyle(.plain)
-                case .calm(let text, let lines):
-                    CalmLinesRow(text: text, lines: lines)
+                case .calm(let text, let lines, let isKnown):
+                    CalmLinesRow(text: text, lines: lines, isKnown: isKnown)
                 }
             }
         }
@@ -281,16 +284,18 @@ struct LinesHubView: View {
 
     @ViewBuilder
     private func allLines(signs: [String: NetworkCuts.Sign]) -> some View {
-        if let index {
+        if let index = viewModel.timetableIndex {
             LinesSectionTitle(text: "Toutes les lignes") { EmptyView() }
                 .padding(.top, 14)
             ForEach(viewModel.lineSections(index: index), id: \.title) { section in
-                Text(section.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 10)
+                HStack(spacing: 10) {
+                    VehicleIllustration(model: section.vehicle, place: .lineFamily)
+                    Text(section.title)
+                        .font(.headline)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 10)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 6)], spacing: 14) {
                     ForEach(section.lines, id: \.self) { line in
                         NavigationLink(value: LinesRoute.line(line)) {
@@ -313,21 +318,22 @@ struct LinesHubView: View {
 private enum MyLinesRow {
     /// Une ligne qui a quelque chose à dire : coupée, perturbée, ou coupée plus tard dans la journée.
     case touched(LinesHub.LineState)
-    /// Toutes celles qui circulent normalement.
-    case calm(text: String, lines: [String])
+    /// Toutes celles qui circulent normalement, ou dont l'application ne sait rien.
+    case calm(text: String, lines: [String], isKnown: Bool)
 }
 
-/// Les lignes suivies qui circulent normalement, sur une seule rangée : la phrase, puis leurs badges,
+/// Les lignes suivies qui n'ont rien à dire, sur une seule rangée : la phrase, puis leurs badges,
 /// chacun ouvrant la page de sa ligne.
 private struct CalmLinesRow: View {
     let text: String
     let lines: [String]
+    let isKnown: Bool
 
     var body: some View {
         LinesRow {
-            Image(systemName: "checkmark")
+            Image(systemName: isKnown ? "checkmark" : "questionmark")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.appSuccess)
+                .foregroundStyle(isKnown ? Color.appSuccess : Color.secondary)
                 .frame(width: 36, height: 36)
                 .background(Color.appNeutralFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         } text: {
@@ -358,19 +364,16 @@ private struct LinesSearchResults: View {
     let results: LinesHub.SearchResults
     let query: String
     let signs: [String: NetworkCuts.Sign]
-    let onStop: (String) -> Void
+    let onStop: (LinesHub.SearchStop) -> Void
 
     var body: some View {
         if results.isEmpty {
-            Text("Aucune ligne ni aucun arrêt ne correspond à « \(query.trimmingCharacters(in: .whitespaces)) ».")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(20)
+            NothingFound(text: LinesHub.shared.nothingFound(query: query))
         }
         if !results.stops.isEmpty {
             LinesSectionTitle(text: "Arrêts") { EmptyView() }
             LinesGroup(results.stops) { stop in
-                Button { onStop(stop.key) } label: {
+                Button { onStop(stop) } label: {
                     LinesRow(chevron: true) {
                         Image(systemName: "mappin")
                             .font(.system(size: 17, weight: .semibold))
@@ -378,10 +381,10 @@ private struct LinesSearchResults: View {
                             .frame(width: 36, height: 36)
                             .background(Color.appNeutralFill, in: Circle())
                     } text: {
-                        Text(stop.name)
+                        Text(stop.place.nom)
                             .font(.body.weight(.semibold))
                         FlowLayout(spacing: 5) {
-                            ForEach(stop.lines, id: \.self) { line in
+                            ForEach(stop.place.allLines, id: \.self) { line in
                                 LineSquareBadge(line: line, size: 22, sign: signs[line.uppercased()])
                                     .padding(.trailing, 2)
                             }
@@ -648,10 +651,10 @@ struct LinesGroup<Item, Row: View>: View {
 extension View {
     /// Ce que toute feuille de lignes reçoit de la carte : les alertes, les véhicules (pour les fiches
     /// horaires) et « Voir sur la carte » d'une coupure annoncée.
-    func linesSheet(alertViewModel: AlertViewModel, vehicles: [Vehicle], showCut: @escaping (NetworkCut) -> Void) -> some View {
+    func linesSheet(alertViewModel: AlertViewModel, viewModel: LiveVehiclesViewModel, showCut: @escaping (NetworkCut) -> Void) -> some View {
         environmentObject(alertViewModel)
             .environment(\.showNetworkCut, showCut)
-            .environment(\.liveVehicles, vehicles)
+            .liveVehicles(from: viewModel)
             .presentationDragIndicator(.visible)
     }
 

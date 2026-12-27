@@ -25,7 +25,7 @@ data class VelovForecastMarker(val station: VelovStation, val label: String, val
  * [prepare] lance en arrière-plan le calcul des 96 échéances, en partant de celles qui entourent la
  * dernière demandée ; [at] répond aussitôt pour une échéance prête, et fait passer avant les autres
  * celle qu'il attend. Tout est oublié et recommencé dès que le relevé des stations, l'heure de départ
- * ou le filtre change : n'est gardé qu'un jeu de 96 listes au plus.
+ * ou le filtre change : n'est gardé qu'un jeu de 96 échéances au plus, en nombres ([ReadyStep]).
  *
  * Une station fermée ou que le modèle ne connaît pas n'a pas de marqueur : l'application ne montre pas
  * une estimation qu'elle n'a pas, et un marqueur gris sans nombre dirait « fermée », ce qu'elle ne sait
@@ -42,11 +42,18 @@ internal class VelovForecastMarkers(
 ) {
     private data class Request(val stations: List<VelovStation>, val originEpochMs: Long, val filter: VelovFilter)
 
+    /**
+     * Une échéance prête, une case par station de [forecastable]. Les marqueurs eux-mêmes ne sont faits qu'à la demande :
+     * ceux des 96 échéances font près de cent mille objets, que le ménage de la mémoire parcourt sur iPhone pendant que
+     * l'interface attend.
+     */
+    private class ReadyStep(val low: IntArray, val high: IntArray, val availability: Array<AvailabilityColor>)
+
     private var request: Request? = null
 
     /** Les stations qui ont une prévision, parmi celles de [request]. */
     private var forecastable: List<VelovStation> = emptyList()
-    private val bySteps = HashMap<Int, List<VelovForecastMarker>>()
+    private val bySteps = HashMap<Int, ReadyStep>()
 
     /** Les échéances attendues par [at] et pas encore calculées. */
     private val awaited = HashMap<Int, CompletableDeferred<List<VelovForecastMarker>>>()
@@ -83,7 +90,7 @@ internal class VelovForecastMarkers(
             select(Request(stations, originEpochMs, filter))
             aim = step
             fill()
-            bySteps[step]?.let { CompletableDeferred(it) } ?: awaited.getOrPut(step) { CompletableDeferred() }
+            bySteps[step]?.let { CompletableDeferred(markers(it)) } ?: awaited.getOrPut(step) { CompletableDeferred() }
         }
         return answer.await().takeIf { ticket === latest }
     }
@@ -107,20 +114,26 @@ internal class VelovForecastMarkers(
         filling = scope.launch(serial) {
             while (true) {
                 val step = nextStep(aim, bySteps.keys) ?: break
-                val markers = compute(step)
-                bySteps[step] = markers
-                awaited.remove(step)?.complete(markers)
+                val ready = compute(step)
+                bySteps[step] = ready
+                awaited.remove(step)?.complete(markers(ready))
                 yield()
             }
         }
     }
 
-    private fun compute(step: Int): List<VelovForecastMarker> {
-        val request = request ?: return emptyList()
-        val outlooks = model.outlooks(forecastable, request.originEpochMs, step, request.filter)
-        return forecastable.mapIndexed { rank, station ->
-            VelovForecastMarker(station, VelovTexts.shortRange(outlooks[rank].range), VelovChance.of(outlooks[rank].probability).level.availability)
-        }
+    private fun compute(step: Int): ReadyStep {
+        val outlooks = request?.let { model.outlooks(forecastable, it.originEpochMs, step, it.filter) }.orEmpty()
+        val ranges = outlooks.map { it.range }
+        return ReadyStep(
+            low = IntArray(ranges.size) { ranges[it].first },
+            high = IntArray(ranges.size) { ranges[it].last },
+            availability = Array(outlooks.size) { VelovChance.of(outlooks[it].probability).level.availability }
+        )
+    }
+
+    private fun markers(ready: ReadyStep): List<VelovForecastMarker> = forecastable.mapIndexed { rank, station ->
+        VelovForecastMarker(station, VelovTexts.shortRange(ready.low[rank]..ready.high[rank]), ready.availability[rank])
     }
 
     companion object {
