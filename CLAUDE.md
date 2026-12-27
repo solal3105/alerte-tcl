@@ -284,11 +284,13 @@ Les arceaux (7 500, 5 Mo chez Grand Lyon) et les places de deux-roues se demande
 partagé, testé), là où la carte s'est arrêtée et seulement s'ils manquent. Ne pas charger une zone par défaut à l'ouverture : la
 carte restait vide une dizaine de secondes, le temps de recevoir la ville entière.
 
-Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position, et la carte se redessine quand ce
-qu'elle observe change : ce qui n'intéresse qu'une feuille (les passages d'un arrêt) vit dans cette feuille. Ce
-qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
-suivies, alertes converties pour le module partagé) est gardé par `AlertViewModel` et ne se recalcule
-que si les données changent, ou à la minute ; les couleurs des lignes sont lues une fois par ligne
+Sur iOS, une feuille posée sur la carte Transport ne se redessine pas à chaque position reçue. L'écran de la carte (`LiveMapView`) tient
+donc ses modèles sans les suivre (`LiveMapModels`) ; seuls les suivent la carte, ce qui est posé dessus (`LiveMapOverlay`) et, dans une
+feuille, la vue qui montre des véhicules (`liveVehicles(from:)`). Quand l'écran les suivait, « Lignes et horaires » refaisait sa
+recherche et toutes ses rangées à chaque vague : un sixième de seconde sans une image, sur un iPhone simulé (27 décembre 2026). Ce qui
+n'intéresse qu'une feuille (les passages d'un arrêt) vit dans cette feuille. Ce que montrent les feuilles de lignes (« Mes lignes »,
+signes de la grille, coupures annoncées, familles de lignes, lignes suivies, alertes converties pour le module partagé) est gardé par
+`AlertViewModel` et ne se recalcule que si les données changent, ou à la minute ; les couleurs des lignes sont lues une fois par ligne
 (`LineColorHelper`, vidé à chaque nouvelle palette). Sur iOS, ce que trouve le texte tapé dans « Où
 allez-vous ? » vit dans `VelovTripSearchResults`, observé par la seule feuille de recherche : la carte
 Vélo'v et ses stations ne se redessinent pas à chaque lettre.

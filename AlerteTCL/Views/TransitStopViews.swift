@@ -309,8 +309,8 @@ private struct MiniLine: View {
 
 struct MergedStopDetailSheet: View {
     let mergedStop: MergedStop
-    /// Positions des véhicules, pour dire où est le bus de chaque passage (mises à jour toutes les 15 s).
-    @ObservedObject var liveVM: LiveVehiclesViewModel
+    /// Positions des véhicules, pour dire où est le bus de chaque passage : `model` les reçoit, la fiche ne se redessine pas pour elles.
+    let liveVM: LiveVehiclesViewModel
     /// Coupures du réseau : les horaires prévus pendant une coupure sont retirés et la carte du sens le dit.
     let networkCuts: NetworkCutsFile?
     /// Appelé quand l'utilisateur veut voir sur la carte les bus d'une ligne dans un sens
@@ -383,7 +383,7 @@ struct MergedStopDetailSheet: View {
                 await NetworkConfiguration.pause(milliseconds: 30_000)
             }
         }
-        .onChange(of: liveVM.vehicles, initial: true) { _, vehicles in model.vehiclesMoved(vehicles) }
+        .task { for await vehicles in liveVM.$vehicles.values { model.vehiclesMoved(vehicles) } }
         #if DEBUG
         .onReceive(model.$sheet) { sheet in
             // Modes démo « horaires-arret » / « horaires-course » : ouvrir la fiche horaire de la première ligne.

@@ -143,7 +143,8 @@ struct LinesCapsule: View {
 
 /// Premier écran de « Lignes et horaires ». [onStop] ouvre sur la carte l'arrêt trouvé par la recherche.
 struct LinesHubView: View {
-    let stops: [LinesHub.SearchStop]
+    /// Ses arrêts peuvent arriver pendant que la feuille est ouverte.
+    @ObservedObject var stopsViewModel: TransitStopViewModel
     let onStop: (LinesHub.SearchStop) -> Void
     /// Hauteur de la feuille : la recherche la déploie, pour garder la place des résultats au-dessus du clavier.
     @Binding var detent: PresentationDetent
@@ -164,7 +165,7 @@ struct LinesHubView: View {
                     allLines(signs: signs)
                 } else {
                     LinesSearchResults(
-                        results: LinesHub.shared.search(query: query, lines: viewModel.timetableIndex?.lines ?? [], stops: stops),
+                        results: LinesHub.shared.search(query: query, lines: viewModel.timetableIndex?.lines ?? [], stops: stopsViewModel.searchStops),
                         query: query,
                         signs: signs,
                         onStop: onStop
@@ -650,10 +651,10 @@ struct LinesGroup<Item, Row: View>: View {
 extension View {
     /// Ce que toute feuille de lignes reçoit de la carte : les alertes, les véhicules (pour les fiches
     /// horaires) et « Voir sur la carte » d'une coupure annoncée.
-    func linesSheet(alertViewModel: AlertViewModel, vehicles: [Vehicle], showCut: @escaping (NetworkCut) -> Void) -> some View {
+    func linesSheet(alertViewModel: AlertViewModel, viewModel: LiveVehiclesViewModel, showCut: @escaping (NetworkCut) -> Void) -> some View {
         environmentObject(alertViewModel)
             .environment(\.showNetworkCut, showCut)
-            .environment(\.liveVehicles, vehicles)
+            .liveVehicles(from: viewModel)
             .presentationDragIndicator(.visible)
     }
 

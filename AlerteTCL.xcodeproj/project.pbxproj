@@ -93,6 +93,7 @@
 		AAA00026 /* SIRILiteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA00027 /* SIRILiteService.swift */; };
 		AAA00028 /* LiveVehiclesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA00029 /* LiveVehiclesViewModel.swift */; };
 		AAA0002A /* LiveMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA0002B /* LiveMapView.swift */; };
+		D3D151D78BBA55C471CC8431 /* LiveMapOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D051D78BBA55C471CC8431 /* LiveMapOverlay.swift */; };
 		AAA0002C /* AnimatedVehicle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA0002D /* AnimatedVehicle.swift */; };
 		AAA0002E /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA0002F /* LocationService.swift */; };
 		AD087F1B2F9E0CC6002CBA68 /* ParcRelaisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD087F1A2F9E0CC6002CBA68 /* ParcRelaisService.swift */; };
@@ -234,6 +235,7 @@
 		AAA00027 /* SIRILiteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SIRILiteService.swift; sourceTree = "<group>"; };
 		AAA00029 /* LiveVehiclesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVehiclesViewModel.swift; sourceTree = "<group>"; };
 		AAA0002B /* LiveMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMapView.swift; sourceTree = "<group>"; };
+		D3D051D78BBA55C471CC8431 /* LiveMapOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMapOverlay.swift; sourceTree = "<group>"; };
 		AAA0002D /* AnimatedVehicle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedVehicle.swift; sourceTree = "<group>"; };
 		AAA0002F /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationService.swift; sourceTree = "<group>"; };
 		AD087F1A2F9E0CC6002CBA68 /* ParcRelaisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcRelaisService.swift; sourceTree = "<group>"; };
@@ -400,6 +402,7 @@
 				C07C0000000000000000A007 /* VelovMapView.swift */,
 				C07C0000000000000000A009 /* VelovTripViews.swift */,
 				AAA0002B /* LiveMapView.swift */,
+				D3D051D78BBA55C471CC8431 /* LiveMapOverlay.swift */,
 				A1000033 /* MapAnnotations.swift */,
 				A1000035 /* LiveMapRepresentable.swift */,
 				AAA00037 /* Components */,
@@ -688,6 +691,7 @@
 				A1000044 /* TransitStopViewModel.swift in Sources */,
 				4FD305052F1E60C600EAFA92 /* DataSourceErrorsSheet.swift in Sources */,
 				AAA0002A /* LiveMapView.swift in Sources */,
+				D3D151D78BBA55C471CC8431 /* LiveMapOverlay.swift in Sources */,
 				AAA0002C /* AnimatedVehicle.swift in Sources */,
 				AAA0002E /* LocationService.swift in Sources */,
 				AAA20001 /* InitialRetry.swift in Sources */,

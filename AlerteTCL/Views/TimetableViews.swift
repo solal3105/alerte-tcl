@@ -49,10 +49,21 @@ private struct LiveVehiclesKey: EnvironmentKey {
 extension EnvironmentValues {
     /// Véhicules en circulation, posés par la carte sur ses feuilles : une fiche horaire relie ainsi le
     /// passage suivi à son bus, qu'elle soit ouverte depuis un arrêt ou depuis la recherche.
-    var liveVehicles: [Vehicle] {
+    fileprivate var liveVehicles: [Vehicle] {
         get { self[LiveVehiclesKey.self] }
         set { self[LiveVehiclesKey.self] = newValue }
     }
+}
+
+/// Donne à une feuille les véhicules de la carte : elle ne se redessine pas quand ils bougent, seules les vues qui les lisent le font.
+private struct LiveVehiclesModifier: ViewModifier {
+    @ObservedObject var viewModel: LiveVehiclesViewModel
+
+    func body(content: Content) -> some View { content.environment(\.liveVehicles, viewModel.vehicles) }
+}
+
+extension View {
+    func liveVehicles(from viewModel: LiveVehiclesViewModel) -> some View { modifier(LiveVehiclesModifier(viewModel: viewModel)) }
 }
 
 // MARK: - Mise en forme commune

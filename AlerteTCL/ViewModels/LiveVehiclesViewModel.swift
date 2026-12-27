@@ -487,6 +487,12 @@ final class LiveVehiclesViewModel: ObservableObject {
         return stopFocusVehicles.map(\.coordinate) + [CLLocationCoordinate2D(latitude: focus.latitude, longitude: focus.longitude)]
     }
 
+    /// La carte ne montre pas tout, ou montre plus que d'habitude.
+    var hasActiveFilters: Bool {
+        stopFocus != nil || selectedVehicleType != nil || selectedLine != nil || !selectedLines.isEmpty ||
+            showBusTraces || !showTramTraces || !showMetroTraces
+    }
+
     func clearFilters() {
         stopFocus = nil
         selectedVehicleType = nil

@@ -2,6 +2,14 @@ import SwiftUI
 import MapKit
 import Shared
 
+/// Les modèles de la carte, tenus par son écran sans qu'il en suive les changements : seules les vues qui les montrent se redessinent à
+/// chaque position reçue, jamais les feuilles ouvertes.
+@MainActor
+private final class LiveMapModels: ObservableObject {
+    let vehicles = LiveVehiclesViewModel()
+    let stops = TransitStopViewModel()
+}
+
 struct LiveMapView: View {
     /// Lien vers un arrêt (widget) : sa fiche s'ouvre dès que les arrêts sont chargés.
     @Binding var stopLink: Int?
@@ -9,8 +17,7 @@ struct LiveMapView: View {
     @Binding var linesLink: LinesLink?
     /// L'accueil est encore posé sur la carte.
     let isCovered: Bool
-    @StateObject private var viewModel = LiveVehiclesViewModel()
-    @StateObject private var stopsViewModel = TransitStopViewModel()
+    @StateObject private var models = LiveMapModels()
     @EnvironmentObject var alertViewModel: AlertViewModel
     @Environment(\.scenePhase) private var scenePhase
     
@@ -40,6 +47,9 @@ struct LiveMapView: View {
     /// Pages ouvertes depuis la page de cette ligne (ses arrêts).
     @State private var cutPath: [LinesRoute] = []
     
+    private var viewModel: LiveVehiclesViewModel { models.vehicles }
+    private var stopsViewModel: TransitStopViewModel { models.stops }
+
     /// En mode démo la fiche arrêt s'ouvre en pleine hauteur pour montrer les passages.
     private var stopSheetDetents: Set<PresentationDetent> {
         #if DEBUG
@@ -71,7 +81,11 @@ struct LiveMapView: View {
 
             MapBottomFade()
 
-            overlayControls
+            LiveMapOverlay(
+                viewModel: viewModel, cutPreview: $cutPreview, cutsNow: cutsNow, isStopOpen: selectedMergedStop != nil,
+                onVehicle: { selectedVehicle = $0 }, onFilters: { showFilters = true }, onErrors: { showDataSourceErrors = true },
+                onLines: { openLines(.hub) }, onLocate: { move = .to($0) }
+            )
         }
         .sheet(item: $selectedVehicle) { vehicle in
             VehicleDetailSheet(vehicle: vehicle, liveViewModel: viewModel)
@@ -83,7 +97,7 @@ struct LiveMapView: View {
                 mergedStop: mergedStop, liveVM: viewModel, networkCuts: alertViewModel.networkCuts, onFocus: focusOnStop,
                 onLocateVehicle: { vehicle in focusOnApproach(vehicle: vehicle, stop: mergedStop) }
             )
-            .environment(\.liveVehicles, viewModel.vehicles)
+            .liveVehicles(from: viewModel)
             .presentationDetents(stopSheetDetents)
             .presentationDragIndicator(.visible)
         }
@@ -94,15 +108,15 @@ struct LiveMapView: View {
         }
         .sheet(isPresented: $showLines, onDismiss: openFoundStop) {
             LinesStack(path: $linesPath) {
-                LinesHubView(stops: stopsViewModel.searchStops, onStop: openStopFromSearch, detent: $linesDetent)
+                LinesHubView(stopsViewModel: stopsViewModel, onStop: openStopFromSearch, detent: $linesDetent)
             }
-            .linesSheet(alertViewModel: alertViewModel, vehicles: viewModel.vehicles, showCut: showCutPreview)
+            .linesSheet(alertViewModel: alertViewModel, viewModel: viewModel, showCut: showCutPreview)
             .presentationDetents([.medium, .large], selection: $linesDetent)
         }
         .onChange(of: linesPath) { _, path in if !path.isEmpty { linesDetent = .large } }
         .sheet(item: $cutLine) { selection in
             LinesStack(path: $cutPath) { LinePage(line: selection.line) }
-                .linesSheet(alertViewModel: alertViewModel, vehicles: viewModel.vehicles, showCut: showCutPreview)
+                .linesSheet(alertViewModel: alertViewModel, viewModel: viewModel, showCut: showCutPreview)
                 .presentationDetents([.medium, .large])
         }
         .task {
@@ -299,164 +313,7 @@ struct LiveMapView: View {
         let duration = Date().timeIntervalSince(start)
         AppLogger.debug("📡 [\(name)] Terminé en \(String(format: "%.1f", duration))s")
     }
-    
-    private var overlayControls: some View {
-        VStack {
-            // Filtres enregistrés qui ne laissent plus rien (ligne renumérotée, type sans véhicule) : le dire.
-            if viewModel.filtersHideAllVehicles {
-                FiltersHideAllBanner(onClear: { withAnimation { viewModel.clearFilters() } })
-                    .padding(.top, 8)
-                    .padding(.horizontal, 16)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            // Aperçu d'une coupure annoncée : la carte ne montre pas maintenant, le bandeau le dit.
-            if let preview = cutPreview {
-                CutPreviewBanner(
-                    cut: preview,
-                    title: NetworkCuts.shared.previewTitle(cut: preview, nowEpoch: cutsNow) ?? NetworkCuts.shared.subject(cut: preview),
-                    onClose: { withAnimation { cutPreview = nil } }
-                )
-                .padding(.top, 8)
-                .padding(.horizontal, 16)
-                .transition(.move(edge: .top).combined(with: .opacity))
-            } else if selectedMergedStop == nil, let focus = viewModel.stopFocus, let vehicleId = focus.vehicleId {
-                VehicleFocusCard(
-                    focus: focus,
-                    vehicle: viewModel.vehicles.first { $0.id == vehicleId },
-                    onMore: { vehicle in selectedVehicle = vehicle },
-                    onClose: { withAnimation { viewModel.clearStopFocus() } }
-                )
-                .padding(.top, 8)
-                .padding(.horizontal, 16)
-            } else if selectedMergedStop == nil, let focus = viewModel.stopFocus {
-                StopFocusBanner(
-                    focus: focus,
-                    vehicleCount: viewModel.stopFocusVehicles.count,
-                    onClear: { withAnimation { viewModel.clearStopFocus() } }
-                )
-                .padding(.top, 8)
-                .padding(.horizontal, 16)
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            
-            Spacer()
-                .allowsHitTesting(false)
-            
-            HStack(alignment: .bottom) {
-                // Messages d'état en bas à gauche (flux vide, données figées, sources en erreur)
-                statusCapsules
-                
-                Spacer()
-                    .allowsHitTesting(false)
-                
-                // Boutons en bas à droite, tous dans les deux mêmes couleurs
-                VStack(spacing: 10) {
-                    MapGlassButton(name: "Filtres", systemImage: "line.3.horizontal.decrease", active: hasActiveFilters) {
-                        showFilters = true
-                    }
-                    
-                    LocateButton { move = .to($0) }
-                }
-                .padding(.trailing, 24)
-                .padding(.bottom, 24)
-            }
-        }
-    }
-    
-    private var statusCapsules: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Flux vide alors que tout fonctionne : TCL ne transmet rien.
-            if viewModel.lastUpdate != nil, viewModel.error == nil, viewModel.vehicles.isEmpty {
-                statusCapsule(
-                    icon: "antenna.radiowaves.left.and.right.slash",
-                    text: "TCL ne transmet aucune position en ce moment"
-                )
-            }
-
-            // Données figées : le stream tourne mais plus aucune mise à jour n'aboutit.
-            if viewModel.isLive, let lastUpdate = viewModel.lastUpdate {
-                TimelineView(.periodic(from: .now, by: 5)) { _ in
-                    let frozen = Date().timeIntervalSince(lastUpdate)
-                    if frozen > 60 {
-                        statusCapsule(
-                            icon: "clock.arrow.circlepath",
-                            text: "Dernières données reçues il y a \(Vehicle.formattedAge(frozen))"
-                        )
-                    }
-                }
-            }
-
-            // Warning indicator si erreurs de données
-            if !errors.isEmpty {
-                Button {
-                    showDataSourceErrors = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.appWarning)
-                        
-                        Text(DataOutage.companion.badge(errors: errors))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.thinMaterial)
-                    .clipShape(Capsule())
-                    .shadow(color: .appWarning.opacity(0.2), radius: 4, x: 0, y: 2)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(Color.appWarning.opacity(0.4), lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            LinesCapsule(nowEpoch: cutsNow) { openLines(.hub) }
-        }
-        .padding(.leading, 24)
-        .padding(.bottom, 24)
-    }
-    
-    /// Capsule d'information sobre, en bas à gauche de la carte.
-    private func statusCapsule(icon: String, text: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.appWarning)
-            Text(text)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.primary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(.thinMaterial)
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 2)
-    }
-
-    /// Ce qui empêche les positions ou les alertes d'arriver.
-    private var errors: [String] {
-        [viewModel.error, alertViewModel.error].compactMap { $0 }
-    }
-    
-    private var hasActiveFilters: Bool {
-        viewModel.stopFocus != nil ||
-        viewModel.selectedVehicleType != nil ||
-        viewModel.selectedLine != nil ||
-        !viewModel.selectedLines.isEmpty ||
-        viewModel.showBusTraces ||
-        !viewModel.showTramTraces ||
-        !viewModel.showMetroTraces
-    }
 }
-
-// Legacy SwiftUI `VehicleMarker` supprimé — rendu désormais via
-// `MarkerImageCache` + `MKAnnotationView` (cf. LiveMapRepresentable).
-
-
 
 // URL est Identifiable via absoluteString pour .sheet(item:)
 extension URL: @retroactive Identifiable {
@@ -501,9 +358,8 @@ private struct PhotoFullscreenSheet: View {
 
 struct VehicleDetailSheet: View {
     let vehicle: Vehicle
-    /// Optionnel : quand fourni, la fiche suit les nouvelles positions du véhicule
-    /// pendant qu'elle est ouverte (fraîcheur, retard) au lieu de figer l'instantané du tap.
-    var liveViewModel: LiveVehiclesViewModel? = nil
+    /// La fiche suit les nouvelles positions du véhicule pendant qu'elle est ouverte (fraîcheur, retard).
+    @ObservedObject var liveViewModel: LiveVehiclesViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var vehicleModel: String?
     @State private var vehiclePhotos: [URL] = []
@@ -511,7 +367,7 @@ struct VehicleDetailSheet: View {
 
     /// Version la plus récente du véhicule connue de l'app.
     private var current: Vehicle {
-        liveViewModel?.vehicles.first { $0.id == vehicle.id } ?? vehicle
+        liveViewModel.vehicles.first { $0.id == vehicle.id } ?? vehicle
     }
 
     /// Couleur officielle de la ligne du véhicule : toute la fiche s'y accorde.
@@ -954,7 +810,7 @@ struct FilterSheet: View {
             .navigationTitle("Filtres")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if hasActiveFilters {
+                if viewModel.hasActiveFilters {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Tout réafficher") {
                             viewModel.clearFilters()
@@ -971,16 +827,6 @@ struct FilterSheet: View {
                 }
             }
         }
-    }
-    
-    private var hasActiveFilters: Bool {
-        viewModel.stopFocus != nil ||
-        viewModel.selectedVehicleType != nil ||
-        viewModel.selectedLine != nil ||
-        !viewModel.selectedLines.isEmpty ||
-        viewModel.showBusTraces ||
-        !viewModel.showTramTraces ||
-        !viewModel.showMetroTraces
     }
     
     /// Libellé d'une ligne de filtre : pictogramme sur carré teinté, comme les types de véhicule.
@@ -1027,198 +873,7 @@ struct FilterSheet: View {
             }
         }
     }
-    
 }
-
-// MARK: - Bandeau du véhicule touché
-
-/// Remplace le bandeau trafic quand un véhicule a été touché : son dessin, la ligne et sa destination, puis
-/// une phrase (dernier arrêt atteint, ponctualité) ; l'âge de la position ne
-/// s'affiche que lorsqu'elle date. « Voir plus » pour la fiche, une croix pour retirer le filtre.
-private struct VehicleFocusCard: View {
-    let focus: StopLineFocus
-    let vehicle: Vehicle?
-    let onMore: (Vehicle) -> Void
-    let onClose: () -> Void
-
-    private var lineColor: Color { LineColorHelper.backgroundColor(for: focus.line) }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(spacing: 3) {
-                if let model = focus.vehicleModel {
-                    VehicleIllustration(model: model, place: .banner)
-                }
-                LineBadge(line: focus.line, size: 12)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(focus.bannerTitle)
-                            .font(.system(size: 15, weight: .bold))
-                        Text("→ \(vehicle?.destination ?? focus.destination)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    if let vehicle {
-                        Button("Voir plus") { onMore(vehicle) }
-                            .font(.system(size: 12, weight: .semibold))
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.capsule)
-                            .controlSize(.small)
-                            .tint(lineColor)
-                            .foregroundStyle(LineColorHelper.textColor(for: focus.line))
-                    }
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .background(Color(.tertiarySystemFill), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Fermer")
-                }
-
-                if let vehicle {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let nowMs = Int64(context.date.timeIntervalSince1970 * 1000)
-                        let shared = vehicle.shared
-                        VehicleStatusLines(
-                            lead: shared.lastStopLine,
-                            vehicle: shared,
-                            nowMs: nowMs
-                        )
-                    }
-                } else {
-                    Text("Véhicule plus suivi pour l'instant")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        // Un fond, pas un découpage : les perches d'un trolleybus dépassent du bandeau.
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(lineColor.opacity(0.35), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
-    }
-}
-
-// MARK: - Bandeau « bus de cet arrêt »
-
-/// Les filtres masquent tous les véhicules : une phrase et « Tout afficher ».
-private struct FiltersHideAllBanner: View {
-    let onClear: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal.decrease.circle.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(Color.appWarning)
-            Text(MapFilterTexts.shared.HIDING_EVERYTHING)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(2)
-            Spacer(minLength: 4)
-            Button("Tout afficher", action: onClear)
-                .font(.system(size: 12, weight: .semibold))
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-        }
-        .mapBanner(edge: Color.appWarning.opacity(0.35))
-    }
-}
-
-private struct StopFocusBanner: View {
-    let focus: StopLineFocus
-    let vehicleCount: Int
-    let onClear: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            LineBadge(line: focus.line, size: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(focus.bannerTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                Text(focus.bannerSubtitle(vehicleCount: Int32(vehicleCount)))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Button("Tout afficher", action: onClear)
-                .font(.system(size: 12, weight: .semibold))
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-        }
-        .mapBanner()
-    }
-}
-
-/// Bandeau de l'aperçu d'une coupure annoncée : quand elle aura lieu, et le retour à la carte en direct.
-private struct CutPreviewBanner: View {
-    let cut: NetworkCut
-    let title: String
-    let onClose: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            LineBadge(line: cut.ligne, size: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(2)
-                Text("Coupure annoncée par TCL, sans les véhicules")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Button("Revenir au direct", action: onClose)
-                .font(.system(size: 12, weight: .semibold))
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-        }
-        .mapBanner()
-    }
-}
-
-private extension View {
-    /// Habillage des bandeaux posés en haut de la carte.
-    func mapBanner(edge: Color = Color.appAccent.opacity(0.25)) -> some View {
-        self
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(edge, lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
-    }
-}
-
-// MARK: - Traffic Banner View
-
-
-// MARK: - Traffic State (kept for reference, no longer used)
-
-// La carte live est désormais rendue par `LiveMapRepresentable`
-// (UIKit MKMapView + MKAnnotationView / UIImage).
-// Les anciens types `LiveMapContent`, `AnimatedVehiclesLayer`, `VehicleMarker`
-// ont été supprimés : voir `LiveMapRepresentable.swift` + `MapAnnotations.swift`
-// + `MarkerImageCache.swift`.
 
 #Preview {
     LiveMapView(stopLink: .constant(nil), linesLink: .constant(nil), isCovered: false)
