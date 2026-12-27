@@ -376,7 +376,8 @@ est caché, une image coûtait six fois plus, et la fiche ne tenait que 40 image
 Il ne tourne en direct que pour un seul véhicule à la fois, à deux endroits : sa fiche (`LiveVehicle`, vue `LiveVehicleView`) et
 la carte quand on le suit (`LiveMiniature`, voir « Véhicule suivi sur la carte »), chacun sur une file à lui (`VehicleStage`). Les
 deux sont des `Performer` : il tient leurs gestes et ne rend une image que si elle diffère de la dernière peinte. Passé son salut,
-un véhicule se repose et ne fait plus que cligner des yeux.
+un véhicule se repose et ne fait plus que cligner des yeux. Sur Android, `Pace` (module partagé, testé) mesure ce que prend une image de
+la fiche : un téléphone trop lent la peint avec moins de points, et celui qui ne suivrait pas même ainsi garde le dessin.
 Partout ailleurs, il peint une image une seule fois (`StillVehicle`, `StillPainter` sur chaque plateforme), que l'interface
 déplace ensuite : les véhicules de l'accueil. Ne pas ajouter de 3D en direct :
 sur l'iPhone de Solal, elle saccadait l'accueil et la page d'info (26 décembre 2026). Ce qui doit bouger est un film.
