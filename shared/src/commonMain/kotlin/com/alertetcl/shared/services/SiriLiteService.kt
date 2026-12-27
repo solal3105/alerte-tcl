@@ -67,11 +67,9 @@ class SiriLiteService {
             throw ApiError.HttpError(response.status.value)
         }
 
-        val body: SIRIResponse = safeDecode { response.body() }
-
         val lineMapping = LineMappingService.shared.loadMapping()
         return VehicleBatch(
-            parseVehicles(body, lineMapping),
+            safeDecode { parseVehicles(response.body(), lineMapping) },
             LivePolling.refreshInMs(response.headers[LivePolling.REFRESH_IN_HEADER])
         )
     }

@@ -35,8 +35,10 @@ class PlaceSearchService {
             }
         }
         if (response.status != HttpStatusCode.OK) throw ApiError.HttpError(response.status.value)
-        val features = safeDecode { json.parseToJsonElement(response.bodyAsText()) as? JsonObject }?.get("features") as? JsonArray
-        return features?.let { VelovPlace.fromGeocoder(it) }.orEmpty()
+        return safeDecode {
+            val features = (json.parseToJsonElement(response.bodyAsText()) as? JsonObject)?.get("features") as? JsonArray
+            features?.let { VelovPlace.fromGeocoder(it) }.orEmpty()
+        }
     }
 
     companion object {

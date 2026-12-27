@@ -234,6 +234,10 @@ Sur Android, une carte où rien ne bouge ne doit rien redessiner : elle s'est lo
 sont renvoyés que s'ils ont avancé, ses noms ne se fondent que quand elle bouge (MapLibre les replace à chaque envoi), et le point
 bleu ne suit que les changements de cap qui se voient (`SteadyCompass`).
 
+Toute réponse du réseau se lit et se convertit dans `safeRequest` et `safeDecode` (module partagé, testé), hors du fil de l'interface. Les
+vues modèles partagées tournent sur ce fil, et Ktor y lisait la réponse par petits morceaux, un entre deux images : sur Android, les
+chantiers mettaient jusqu'à quarante secondes à se lire quand la carte avait beaucoup à dessiner, et la demande expirait avant.
+
 Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais des `Map` de SwiftUI : celles-ci montent une vue
 entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
 l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères

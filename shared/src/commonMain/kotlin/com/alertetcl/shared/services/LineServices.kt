@@ -76,21 +76,21 @@ class BusLineService {
             }
         }
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: BusTerminiResponse = safeDecode { resp.body() }
-
-        val termini = body.features
-            .mapNotNull { feature ->
-                val ligne = feature.properties.ligne ?: return@mapNotNull null
-                val sens  = feature.properties.sens?.trim()?.lowercase() ?: return@mapNotNull null
-                val dest  = feature.properties.nomDestination ?: return@mapNotNull null
-                val dir   = when (sens) {
-                    "aller"  -> "A"
-                    "retour" -> "R"
-                    else     -> return@mapNotNull null
+        val termini = safeDecode {
+            resp.body<BusTerminiResponse>().features
+                .mapNotNull { feature ->
+                    val ligne = feature.properties.ligne ?: return@mapNotNull null
+                    val sens  = feature.properties.sens?.trim()?.lowercase() ?: return@mapNotNull null
+                    val dest  = feature.properties.nomDestination ?: return@mapNotNull null
+                    val dir   = when (sens) {
+                        "aller"  -> "A"
+                        "retour" -> "R"
+                        else     -> return@mapNotNull null
+                    }
+                    "${ligne}|${dir}" to dest
                 }
-                "${ligne}|${dir}" to dest
-            }
-            .toMap()
+                .toMap()
+        }
 
         mutex.withLock { terminusCache = termini to Clock.System.now().epochSeconds }
         AppLogger.debug("BusLineService termini: ${termini.size} entries")

@@ -1,6 +1,8 @@
 package com.alertetcl.shared.services
 
 import com.alertetcl.shared.network.HttpClientProvider
+import com.alertetcl.shared.network.safeDecode
+import com.alertetcl.shared.network.safeRequest
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -27,11 +29,13 @@ class BusTrackerService {
     suspend fun fetchVehicleModel(fleetNumber: String): String? {
         mutex.withLock { cache[fleetNumber] }?.let { return it }
         return try {
-            val resp = client.get("$baseURL?networkId=$networkId&number=$fleetNumber") {
-                timeout { requestTimeoutMillis = 8_000L }
+            val resp = safeRequest {
+                client.get("$baseURL?networkId=$networkId&number=$fleetNumber") {
+                    timeout { requestTimeoutMillis = 8_000L }
+                }
             }
             if (resp.status != HttpStatusCode.OK) return null
-            val vehicles: List<BusTrackerVehicleDto> = resp.body()
+            val vehicles = safeDecode { resp.body<List<BusTrackerVehicleDto>>() }
             val designation = vehicles.firstOrNull { it.number == fleetNumber }?.designation ?: return null
             mutex.withLock { cache[fleetNumber] = designation }
             designation

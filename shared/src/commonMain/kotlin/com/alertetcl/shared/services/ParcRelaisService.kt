@@ -17,8 +17,6 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
@@ -75,36 +73,37 @@ class ParcRelaisService {
         return merged
     }
 
-    private suspend fun fetchStatic(): List<Parking> = coroutineScope {
+    private suspend fun fetchStatic(): List<Parking> {
         val resp = safeRequest {
             client.get(staticUrl) {
                 timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
             }
         }
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: ParcRelaisStaticResponse = safeDecode { resp.body() }
-        body.features.mapNotNull { f ->
-            val firstPoint = f.geometry.coordinates.firstOrNull() ?: return@mapNotNull null
-            if (firstPoint.size < 2) return@mapNotNull null
-            val coord = LatLng(firstPoint[1], firstPoint[0])
-            Parking(
-                id = "parc-relais-${f.properties.id}",
-                gid = 0,
-                nom = f.properties.nom,
-                gestionnaire = "TCL",
-                adresse = "",
-                latitude = coord.latitude,
-                longitude = coord.longitude,
-                capaciteTotale = f.properties.capacite ?: 0,
-                placesDisponibles = 0,
-                etat = ParkingState.OUVERT,
-                parkingType = ParkingType.CAR,
-                isParcRelais = true,
-                horaires = f.properties.horaires,
-                surveille = f.properties.pSurv,
-                hasRealtimeData = false,
-                nbPmr = f.properties.placeHandi
-            )
+        return safeDecode {
+            resp.body<ParcRelaisStaticResponse>().features.mapNotNull { f ->
+                val firstPoint = f.geometry.coordinates.firstOrNull() ?: return@mapNotNull null
+                if (firstPoint.size < 2) return@mapNotNull null
+                val coord = LatLng(firstPoint[1], firstPoint[0])
+                Parking(
+                    id = "parc-relais-${f.properties.id}",
+                    gid = 0,
+                    nom = f.properties.nom,
+                    gestionnaire = "TCL",
+                    adresse = "",
+                    latitude = coord.latitude,
+                    longitude = coord.longitude,
+                    capaciteTotale = f.properties.capacite ?: 0,
+                    placesDisponibles = 0,
+                    etat = ParkingState.OUVERT,
+                    parkingType = ParkingType.CAR,
+                    isParcRelais = true,
+                    horaires = f.properties.horaires,
+                    surveille = f.properties.pSurv,
+                    hasRealtimeData = false,
+                    nbPmr = f.properties.placeHandi
+                )
+            }
         }
     }
 
@@ -115,11 +114,12 @@ class ParcRelaisService {
             }
         }
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: ParcRelaisRealtimeResponse = safeDecode { resp.body() }
-        return body.features.mapNotNull { f ->
-            val d = f.properties.nbTotPlaceDispo ?: return@mapNotNull null
-            f.properties.id to d
-        }.toMap()
+        return safeDecode {
+            resp.body<ParcRelaisRealtimeResponse>().features.mapNotNull { f ->
+                val d = f.properties.nbTotPlaceDispo ?: return@mapNotNull null
+                f.properties.id to d
+            }.toMap()
+        }
     }
 
     companion object { val shared = ParcRelaisService() }

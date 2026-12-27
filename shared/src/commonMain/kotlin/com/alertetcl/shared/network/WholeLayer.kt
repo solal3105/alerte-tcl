@@ -16,7 +16,7 @@ import io.ktor.http.HttpStatusCode
  */
 internal suspend inline fun <reified Feature, Item : Any> HttpClient.wholeLayer(
     firstPage: String,
-    item: (Feature) -> Item?
+    crossinline item: (Feature) -> Item?
 ): List<Item> {
     val items = mutableListOf<Item>()
     var read = 0
@@ -27,8 +27,7 @@ internal suspend inline fun <reified Feature, Item : Any> HttpClient.wholeLayer(
             }
         }
         if (response.status != HttpStatusCode.OK) throw ApiError.HttpError(response.status.value)
-        val page: LayerPage<Feature> = safeDecode { response.body() }
-        page.features.mapNotNullTo(items, item)
+        val page = safeDecode { response.body<LayerPage<Feature>>().also { it.features.mapNotNullTo(items) { place -> item(place) } } }
         read += page.features.size
         check(page.features.isNotEmpty() || read >= page.numberMatched) { "$read éléments reçus sur ${page.numberMatched}" }
     } while (read < page.numberMatched)

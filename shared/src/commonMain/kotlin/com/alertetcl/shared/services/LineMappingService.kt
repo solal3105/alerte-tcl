@@ -3,6 +3,8 @@ package com.alertetcl.shared.services
 import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
+import com.alertetcl.shared.network.safeDecode
+import com.alertetcl.shared.network.safeRequest
 import com.alertetcl.shared.util.AppLogger
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
@@ -32,13 +34,14 @@ class LineMappingService {
             if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
         }
         return try {
-            val resp = client.get(url) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
+            val resp = safeRequest {
+                client.get(url) {
+                    timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
+                }
             }
             if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-            val body: LineMappingResponse = resp.body()
             // Merge static fallbacks pour les lignes absentes de GeoServer
-            val mapping = staticFallback + body.mapping
+            val mapping = safeDecode { staticFallback + resp.body<LineMappingResponse>().mapping }
             mutex.withLock { cache = mapping to Clock.System.now().epochSeconds }
             AppLogger.debug("LineMappingService: ${mapping.size} entrées chargées")
             mapping

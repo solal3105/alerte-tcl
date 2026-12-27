@@ -76,27 +76,26 @@ class TransitStopService {
         }
 
         if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: PassagesResponse = safeDecode { resp.body() }
-
         val now = Clock.System.now().epochSeconds
-        val passages = body.values
-            .filter { v -> TransitStop.isDisplayedLine(v.ligne) }
-            .filter { v ->
-                val ts = parsePassageEpoch(v.heurepassage) ?: return@filter true
-                ts >= now
-            }
-            .map { v ->
-                Passage(
-                    stopId = v.id,
-                    ligne = v.ligne,
-                    direction = v.direction,
-                    delaipassage = v.delaipassage,
-                    heurepassage = v.heurepassage,
-                    type = v.type
-                )
-            }
-            .sortedBy { parsePassageEpoch(it.heurepassage) ?: Long.MAX_VALUE }
-        return passages
+        return safeDecode {
+            resp.body<PassagesResponse>().values
+                .filter { v -> TransitStop.isDisplayedLine(v.ligne) }
+                .filter { v ->
+                    val ts = parsePassageEpoch(v.heurepassage) ?: return@filter true
+                    ts >= now
+                }
+                .map { v ->
+                    Passage(
+                        stopId = v.id,
+                        ligne = v.ligne,
+                        direction = v.direction,
+                        delaipassage = v.delaipassage,
+                        heurepassage = v.heurepassage,
+                        type = v.type
+                    )
+                }
+                .sortedBy { parsePassageEpoch(it.heurepassage) ?: Long.MAX_VALUE }
+        }
     }
 
     companion object { val shared = TransitStopService() }
