@@ -37,7 +37,7 @@ final class VelovTripViewModel: ObservableObject {
 
     /// La position, pour écrire à quelle distance est chaque lieu proposé.
     var here: LatLng? {
-        LocationService.shared.currentLocation.map { LatLng(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        LocationService.shared.currentLocation.map { $0.coordinate.latLng }
     }
 
     /// Le trajet se calcule sur les stations, l'heure du relevé et le filtre de cette carte.

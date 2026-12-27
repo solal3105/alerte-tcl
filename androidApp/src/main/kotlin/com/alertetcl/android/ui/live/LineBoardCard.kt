@@ -1,10 +1,5 @@
 package com.alertetcl.android.ui.live
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,8 +16,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DirectionsBoat
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Subway
 import androidx.compose.material.icons.filled.Tram
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.HorizontalDivider
@@ -32,11 +29,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LongState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -48,24 +45,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.VehicleProfile
+import com.alertetcl.android.ui.components.rememberNow
+import com.alertetcl.android.ui.components.rememberReducedMotion
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.LineBoard
 import com.alertetcl.android.ui.cuts.CutNoticeRow
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.NetworkCuts
-import com.alertetcl.shared.models.PassagePhase
 import com.alertetcl.shared.models.PassageStatus
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.TransportMode
 import com.alertetcl.shared.models.Vehicle
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.models.VehicleType
+import kotlin.math.PI
+import kotlin.math.cos
 
 /** Nombre d'arrêts dessinés au plus sur la mini-ligne ; au-delà, elle commence par « … ». */
 private const val MINI_LINE_STOPS = 3
 
+/** Le temps que met le point du direct à pâlir et à revenir. */
+private const val BEAT_MS = 1_800L
+
 internal fun vehicleTypeIcon(type: VehicleType): ImageVector = when (type) {
     VehicleType.BUS, VehicleType.TROLLEY -> Icons.Filled.DirectionsBus
-    else -> Icons.Filled.Tram
+    VehicleType.TRAM, VehicleType.FUNICULAR -> Icons.Filled.Tram
+    VehicleType.METRO -> Icons.Filled.Subway
+    VehicleType.NAVIGONE -> Icons.Filled.DirectionsBoat
 }
 
 /**
@@ -77,8 +84,8 @@ internal fun vehicleTypeIcon(type: VehicleType): ImageVector = when (type) {
 internal fun LineBoardCard(
     board: LineBoard,
     nowMs: Long,
-    /** Fiche horaire connue : sans passage, on sait alors que rien n'est prévu. */
-    timetableKnown: Boolean,
+    /** Ce qui s'écrit quand aucun passage n'est à montrer. */
+    noPassage: String,
     onLocate: (PassageStatus) -> Unit,
     onShowOnMap: () -> Unit,
     onShowTimetable: () -> Unit,
@@ -99,16 +106,13 @@ internal fun LineBoardCard(
             }
             Column(modifier = Modifier.padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (first == null) {
-                    Text(
-                        PassageTexts.noPassage(timetableKnown),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(noPassage, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     return@Column
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PassageHeadline(first, nowMs, fontSize = 28.sp)
                     PassageTexts.headlineDetail(board, nowMs)?.let { detail ->
-                        Text(detail, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        Text(detail, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
                     }
                 }
@@ -120,8 +124,7 @@ internal fun LineBoardCard(
                         MiniLine(
                             stopsBefore = approach.stopsBefore,
                             lineColor = colorFromHex(LineColors.backgroundHex(group.line)),
-                            lineTextColor = colorFromHex(LineColors.textHex(group.line)),
-                            vehicleIcon = vehicleTypeIcon(approach.vehicle.vehicleType)
+                            vehicle = VehicleModel.of(approach.vehicle)
                         )
                         VehicleStatusLines(first.location, approach.vehicle, nowMs)
                     }
@@ -168,7 +171,8 @@ internal fun VehicleStatusLines(lead: String?, vehicle: Vehicle, nowMs: Long) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             buildAnnotatedString {
-                lead?.let { append(it); append(" · ") }
+                // Une espace insécable : le point ne commence jamais une ligne
+                lead?.let { append(it); append("\u00A0· ") }
                 withStyle(SpanStyle(color = if (deviates) warning else neutral, fontWeight = if (deviates) FontWeight.SemiBold else FontWeight.Normal)) {
                     append(vehicle.delayText)
                 }
@@ -179,14 +183,12 @@ internal fun VehicleStatusLines(lead: String?, vehicle: Vehicle, nowMs: Long) {
     }
 }
 
-/** Point vert qui pulse : passage suivi en direct. */
+/** Le point vert du direct. Il bat à une quinzaine d'images par seconde : à soixante, une fiche laissée ouverte occupait le téléphone sans arrêt. */
 @Composable
 private fun LiveDot() {
-    val pulse by rememberInfiniteTransition(label = "direct").animateFloat(
-        initialValue = 1f, targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "direct"
-    )
-    Box(Modifier.size(9.dp).alpha(pulse).background(Tokens.success, CircleShape))
+    val beat: LongState? = if (rememberReducedMotion()) null else rememberNow(everyMs = 66)
+    val pulse = Modifier.graphicsLayer { alpha = beat?.let { 0.675f + 0.325f * cos(it.longValue % BEAT_MS * 2 * PI / BEAT_MS).toFloat() } ?: 1f }
+    Box(pulse.size(9.dp).background(Tokens.success, CircleShape))
 }
 
 /**
@@ -194,11 +196,11 @@ private fun LiveDot() {
  * véhicule devant le prochain qu'il dessert.
  */
 @Composable
-private fun MiniLine(stopsBefore: Int, lineColor: Color, lineTextColor: Color, vehicleIcon: ImageVector) {
+private fun MiniLine(stopsBefore: Int, lineColor: Color, vehicle: VehicleModel) {
     val shown = minOf(stopsBefore, MINI_LINE_STOPS)
-    Row(modifier = Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
         if (stopsBefore > MINI_LINE_STOPS) Text("…", color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(end = 4.dp))
-        VehicleMark(vehicleIcon, lineColor, lineTextColor)
+        VehicleProfile(vehicle, width = 50.dp, height = 32.dp)
         repeat(shown) {
             Segment(lineColor)
             Box(Modifier.size(9.dp).border(2.dp, lineColor, CircleShape))
@@ -211,11 +213,4 @@ private fun MiniLine(stopsBefore: Int, lineColor: Color, lineTextColor: Color, v
 @Composable
 private fun RowScope.Segment(color: Color) {
     Box(Modifier.weight(1f).height(3.dp).background(color.copy(alpha = 0.45f)))
-}
-
-@Composable
-private fun VehicleMark(icon: ImageVector, color: Color, iconColor: Color) {
-    Box(Modifier.size(22.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = iconColor, modifier = Modifier.size(14.dp))
-    }
 }

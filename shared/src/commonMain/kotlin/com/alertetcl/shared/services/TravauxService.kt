@@ -7,24 +7,16 @@ import com.alertetcl.shared.models.TravauxImportance
 import com.alertetcl.shared.models.TravauxNatureChantier
 import com.alertetcl.shared.models.TravauxPerturbation
 import com.alertetcl.shared.models.TravauxType
-import com.alertetcl.shared.network.ApiError
 import com.alertetcl.shared.network.HttpClientProvider
-import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.dto.TravauxFeature
-import com.alertetcl.shared.network.dto.TravauxResponse
-import com.alertetcl.shared.network.safeDecode
-import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.wholeLayer
 import com.alertetcl.shared.util.parseDateEpoch
-import io.ktor.client.call.body
-import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
-import io.ktor.http.HttpStatusCode
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
 
-class TravauxService {
-    private val client = HttpClientProvider.client
+class TravauxService(private val client: HttpClient = HttpClientProvider.client) {
     private val baseURL =
         "https://data.grandlyon.com/geoserver/ogc/features/v1/collections/metropole-de-lyon:lyv_lyvia.lyvchantier/items"
 
@@ -32,25 +24,15 @@ class TravauxService {
     private var cache: Pair<List<Travaux>, Long>? = null
     private val cacheValidity = 300L
 
-    suspend fun fetchTravaux(forceRefresh: Boolean = false): List<Travaux> {
-        if (!forceRefresh) {
-            mutex.withLock { cache }?.let { (data, ts) ->
-                if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
-            }
+    suspend fun fetchTravaux(): List<Travaux> {
+        mutex.withLock { cache }?.let { (data, ts) ->
+            if (Clock.System.now().epochSeconds - ts < cacheValidity) return data
         }
-
-        // limit=2000 couvre le dataset complet (1116 records actuels) en une seule requête.
-        val url = "$baseURL?f=application/json&limit=2000"
-        val resp = safeRequest {
-            client.get(url) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
-            }
-        }
-        if (resp.status != HttpStatusCode.OK) throw ApiError.HttpError(resp.status.value)
-        val body: TravauxResponse = safeDecode { resp.body() }
 
         val now = Clock.System.now().epochSeconds
-        val travaux = body.features.map { decode(it) }.filter { it.isActive(now) }
+        val travaux = client.wholeLayer("$baseURL?f=application/json&limit=2000") { work: TravauxFeature ->
+            decode(work).takeIf { it.isActive(now) }
+        }
         mutex.withLock { cache = travaux to now }
         return travaux
     }

@@ -189,7 +189,7 @@ fun VelovStationSheet(
     val showsForecast = selection.forecast != null || selection.forecastPending
     // Avec une prévision, la hauteur est fixe : la feuille tient par le bas, et sans cela le graphique
     // remonterait sous le doigt chaque fois que « Plus sûr à côté » apparaît pendant que le repère glisse.
-    val height = if (showsForecast) Modifier.fillMaxHeight(0.92f) else Modifier
+    val height = if (showsForecast) Modifier.fillMaxHeight() else Modifier
     Column(modifier = height.verticalScroll(rememberScrollState())) {
         SheetHeader(
             title = station.displayName,

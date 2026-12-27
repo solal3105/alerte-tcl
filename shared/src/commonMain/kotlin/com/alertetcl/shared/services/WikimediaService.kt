@@ -1,6 +1,9 @@
 package com.alertetcl.shared.services
 
 import com.alertetcl.shared.network.HttpClientProvider
+import com.alertetcl.shared.network.safeDecode
+import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -27,23 +30,25 @@ class WikimediaService {
         mutex.withLock { cache[model] }?.let { return it }
         val query = "$model TCL"
         return try {
-            val resp = client.get(baseURL) {
-                url {
-                    parameters.append("action", "query")
-                    parameters.append("generator", "search")
-                    parameters.append("gsrnamespace", "6")
-                    parameters.append("gsrsearch", query)
-                    parameters.append("gsrlimit", "8")
-                    parameters.append("prop", "imageinfo")
-                    parameters.append("iiprop", "url")
-                    parameters.append("iiurlwidth", "400")
-                    parameters.append("format", "json")
+            val resp = safeRequest {
+                client.get(baseURL) {
+                    url {
+                        parameters.append("action", "query")
+                        parameters.append("generator", "search")
+                        parameters.append("gsrnamespace", "6")
+                        parameters.append("gsrsearch", query)
+                        parameters.append("gsrlimit", "8")
+                        parameters.append("prop", "imageinfo")
+                        parameters.append("iiprop", "url")
+                        parameters.append("iiurlwidth", "400")
+                        parameters.append("format", "json")
+                    }
+                    header("User-Agent", "AlerteTCL/1.0 (Android; contact@alertetcl.fr)")
+                    timeout { within(8) }
                 }
-                header("User-Agent", "AlerteTCL/1.0 (Android; contact@alertetcl.fr)")
-                timeout { requestTimeoutMillis = 8_000L }
             }
             if (resp.status != HttpStatusCode.OK) return emptyList()
-            val result = resp.body<WikimediaResponse>()
+            val result = safeDecode { resp.body<WikimediaResponse>() }
             val urls = result.query?.pages?.values
                 ?.sortedBy { it.index ?: Int.MAX_VALUE }
                 ?.mapNotNull { it.imageinfo?.firstOrNull()?.thumburl }
@@ -80,11 +85,13 @@ class WikimediaService {
      * iOS utilise URLSession directement via AsyncImage — comportement équivalent.
      */
     suspend fun fetchImageBytes(url: String): ByteArray? = try {
-        val resp = client.get(url) {
-            header("User-Agent", "AlerteTCL/1.0 (Android; contact@alertetcl.fr)")
-            timeout { requestTimeoutMillis = 10_000L }
+        val resp = safeRequest {
+            client.get(url) {
+                header("User-Agent", "AlerteTCL/1.0 (Android; contact@alertetcl.fr)")
+                timeout { within(10) }
+            }
         }
-        if (resp.status != HttpStatusCode.OK) null else resp.body<ByteArray>()
+        if (resp.status != HttpStatusCode.OK) null else safeDecode { resp.body<ByteArray>() }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Throwable) { null }

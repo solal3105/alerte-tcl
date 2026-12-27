@@ -21,8 +21,6 @@ class StopPassagesTest {
         assertEquals(listOf("St-Genis-Laval Hôp. Sud", "Charpennes Charles Hernu"), groups.map { it.terminus })
         assertEquals(listOf("A", "R"), groups.map { it.directionCode })
         assertEquals(listOf("05", "10"), groups[0].passages.map { it.heurepassage.substring(14, 16) })
-        assertEquals("Debourg", groups[0].shortDestination(groups[0].passages[1]))
-        assertNull(groups[0].shortDestination(groups[0].passages[0]))
     }
 
     @Test

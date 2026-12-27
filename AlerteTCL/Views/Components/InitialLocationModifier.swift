@@ -1,55 +1,37 @@
 import SwiftUI
-import MapKit
 import CoreLocation
+import Shared
 
-/// ViewModifier qui gère le positionnement initial de la carte sur la localisation de l'utilisateur.
-/// Factorise le pattern répété dans LiveMapView, ParkingMapView et TravauxMapView.
-struct InitialLocationModifier: ViewModifier {
+/// Ouvre une carte sur notre position, si elle est autorisée : elle n'est demandée que par l'accueil et le bouton de recentrage. La
+/// carte y est d'un coup, là où le téléphone nous savait en dernier, puis glisse jusqu'à nous si nous sommes ailleurs (`MapOpening`),
+/// tant qu'on ne l'a pas emmenée autre part. Seul ce modificateur observe la position : marcher ne redessine pas la carte.
+private struct OpeningOnUser: ViewModifier {
     @ObservedObject private var locationService = LocationService.shared
-    @Binding var mapCameraPosition: MapCameraPosition
-    @Binding var hasSetInitialLocation: Bool
-    
+    @Binding var move: MapMove
+    let glides: Bool
+    @State private var opening: MapOpening?
+
     func body(content: Content) -> some View {
         content
             .onAppear {
-                locationService.requestPermission()
+                if opening == nil { opening = MapOpening() }
                 locationService.startUpdatingLocation()
-                
-                if !hasSetInitialLocation, let userLocation = locationService.currentLocation {
-                    mapCameraPosition = .region(
-                        MKCoordinateRegion(
-                            center: userLocation.coordinate,
-                            span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                        )
-                    )
-                    hasSetInitialLocation = true
-                }
+                open(isAnimated: false)
             }
-            .onChange(of: locationService.currentLocation) { oldValue, newValue in
-                if !hasSetInitialLocation, let newLocation = newValue {
-                    withAnimation(.easeInOut(duration: 0.8)) {
-                        mapCameraPosition = .region(
-                            MKCoordinateRegion(
-                                center: newLocation.coordinate,
-                                span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                            )
-                        )
-                    }
-                    hasSetInitialLocation = true
-                }
-            }
+            .onChange(of: locationService.currentLocation) { _, _ in open(isAnimated: glides) }
+    }
+
+    private func open(isAnimated: Bool) {
+        guard move.isOpening, let location = locationService.currentLocation, let opening,
+              opening.goesTo(place: location.coordinate.latLng, ageSeconds: -location.timestamp.timeIntervalSinceNow) else { return }
+        move = .opening(on: location.coordinate, isAnimated: isAnimated)
     }
 }
 
 extension View {
-    /// Gère automatiquement le positionnement initial de la carte sur la localisation de l'utilisateur
-    func withInitialLocation(
-        mapCameraPosition: Binding<MapCameraPosition>,
-        hasSetInitialLocation: Binding<Bool>
-    ) -> some View {
-        modifier(InitialLocationModifier(
-            mapCameraPosition: mapCameraPosition,
-            hasSetInitialLocation: hasSetInitialLocation
-        ))
+    /// Ouvre la carte que déplace `move` sur notre position.
+    /// - Parameter glides: faux tant que la carte est cachée ; elle y va alors toujours d'un coup.
+    func opensOnUser(move: Binding<MapMove>, glides: Bool = true) -> some View {
+        modifier(OpeningOnUser(move: move, glides: glides))
     }
 }

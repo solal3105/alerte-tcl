@@ -3,8 +3,8 @@ package com.alertetcl.shared.models
 /**
  * Un sens d'une ligne à un arrêt : son terminus et ses prochains passages, du plus proche au plus
  * lointain. Une rame qui s'arrête avant le terminus (dernier métro vers Debourg) reste dans le sens
- * de son quai ; [shortDestination] la signale. Un sens que le quai dessert mais sans passage annoncé
- * (la nuit, une ligne peu fréquente) est un groupe sans passage : la fiche horaire prend le relais.
+ * de son quai ; [PassageStatus.shortDestination] la signale. Un sens que le quai dessert mais sans passage
+ * annoncé (la nuit, une ligne peu fréquente) est un groupe sans passage : la fiche horaire prend le relais.
  */
 data class PassageGroup(
     val line: String,
@@ -18,10 +18,6 @@ data class PassageGroup(
 ) {
     /** Clé stable pour les caches par sens (fiches horaires, bus en approche). */
     val key: String get() = "$line|${directionCode ?: DirectionMatching.normalize(terminus)}"
-
-    /** Destination d'un passage qui ne va pas jusqu'à [terminus] (« Debourg »), sinon null. */
-    fun shortDestination(passage: Passage, terminus: String = this.terminus): String? =
-        if (DirectionMatching.namesMatch(passage.direction, terminus)) null else passage.direction
 }
 
 /** Regroupement des prochains passages d'un arrêt par ligne et par sens réel. */
@@ -43,18 +39,26 @@ object StopPassages {
 
     /**
      * Groupes ordonnés (mode, ligne, sens). Le sens vient d'abord du quai du passage
-     * ([dessertes] : id de quai → desserte), sinon de la destination rapprochée des terminus.
+     * ([dessertes] : id de quai → desserte), sinon de la destination rapprochée des terminus, sinon de ce
+     * qu'une fiche horaire en a déjà dit ([learned] : [PassageGroup.key] sans sens → sens).
      * Les sens que les quais desservent sans passage annoncé sont ajoutés vides, dès que leur
      * terminus est connu ([termini]) : l'arrêt reste lisible à toute heure.
      */
-    fun group(passages: List<Passage>, dessertes: Map<Int, String>, termini: Map<String, String>): List<PassageGroup> {
+    fun group(
+        passages: List<Passage>,
+        dessertes: Map<Int, String>,
+        termini: Map<String, String>,
+        learned: Map<String, String> = emptyMap()
+    ): List<PassageGroup> {
         data class Slot(val line: String, val code: String?, val terminus: String, val stopId: Int, val passages: MutableList<Passage>)
         val slots = LinkedHashMap<String, Slot>()
         for (p in passages) {
+            val unknown = "${p.ligne}|${DirectionMatching.normalize(p.direction)}"
             val code = dessertes[p.stopId]?.let { directionOfStop(it, p.ligne) }
                 ?: DirectionMatching.resolveDirection(p.ligne, p.direction, termini)
+                ?: learned[unknown]
             val terminus = code?.let { termini["${p.ligne}|$it"] } ?: p.direction
-            val key = "${p.ligne}|${code ?: DirectionMatching.normalize(p.direction)}"
+            val key = code?.let { "${p.ligne}|$it" } ?: unknown
             slots.getOrPut(key) { Slot(p.ligne, code, terminus, p.stopId, mutableListOf()) }.passages.add(p)
         }
         for ((stopId, desserte) in dessertes) {

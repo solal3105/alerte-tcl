@@ -88,17 +88,32 @@ Avant de déclarer une tâche terminée, confirmer :
 ### Pagination du endpoint `/bus-lines`
 
 Le endpoint GeoServer `/bus-lines` retourne **1727 features** mais avec une limite par défaut de 1000.
-Toujours paginer via `startIndex` jusqu'à avoir récupéré `numberMatched` features.
-
-- iOS : `BusLineService.fetchAllPages()` — boucle `repeat/while` avec `startIndex`
-- KMP/Android : `BusLineService.fetchBusLines()` — boucle `do-while` avec `lastPageSize`
-
+Toujours paginer via `startIndex` jusqu'à avoir récupéré `numberMatched` features : `wholeLayer` (module partagé) lit ainsi toutes
+les couches de Grand Lyon (tracés, arrêts, qui approchent des 10 000 demandés d'un coup, stationnement, chantiers).
 Sans pagination, les lignes 15, 52, 89, C5, C7, C12, S4A (et d'autres) sont silencieusement absentes.
+Ces couches ne sont pas compressées (les chantiers pèsent 1,6 Mo) : ne jamais limiter à quelques secondes le temps total d'une
+demande, un réseau lent n'en viendrait pas à bout. `wholeLayer` n'abandonne que si le serveur se tait, ou au bout d'une minute.
+
+### Tracés et arrêts gardés sur le téléphone
+
+Les tracés des lignes (22 Mo chez Grand Lyon) et les arrêts ne changent presque jamais : `KeptList` (module partagé, testé)
+les garde sur le téléphone, et la carte s'ouvre avec eux sans rien demander. Au bout de deux jours, une copie neuve se
+prépare en arrière-plan pour l'ouverture suivante. Le tout premier chargement se retente jusqu'à ce que le réseau réponde. Une
+ligne est un `NetworkLine`, avec tous ses tracés ; un tracé est un `LinePath` : ses points sont rangés en nombres entiers, sans
+ceux qui ne changent rien à moins d'un mètre. Ne pas les ranger autrement : un objet par point prenait des dizaines de Mo.
 
 ### Codes SIRI opérationnels (mapping dynamique)
 
 Grand Lyon envoie dans le flux SIRI des codes internes (`code_ligne`) au lieu des noms commerciaux affichés aux voyageurs.
 Le mapping est chargé dynamiquement depuis `/line-mapping` (proxy), construit à partir de l'attribut `code_ligne` des datasets GeoServer.
+
+Les véhicules l'attendaient à chaque lancement : un dixième de seconde d'ordinaire, sept quand le relais n'en a pas de copie et relit les
+22 Mo de tracés (mesuré le 27 décembre 2026). `LineMappingService` (module partagé, le même pour iOS et Android) le garde donc sur le
+téléphone, comme les terminus des bus (`/bus-termini`) que la fiche d'un arrêt attend : `KeptTable`, testé, redemandé au bout de deux
+jours, et une réponse incomplète ne fait oublier aucun code déjà connu.
+
+Le Navigône N1 a deux autres noms chez Grand Lyon : « 7601 » dans le flux SIRI et les passages, « NAVI1 » dans les arrêts
+(`TransitStop.withPublicNames`, à la lecture).
 
 Note : SYTRAL n'implémente pas LinesDiscovery. Les seuls services SIRI disponibles sont :
 - VehicleMonitoring (positions temps réel)
@@ -106,6 +121,24 @@ Note : SYTRAL n'implémente pas LinesDiscovery. Les seuls services SIRI disponib
 - SituationExchange (alertes)
 
 La topologie du réseau (noms de lignes, correspondances) est disponible dans les fichiers GTFS/NeTEx.
+
+### Arrêt et cap d'un véhicule
+
+Les positions viennent de deux systèmes, et rien dans le flux ne l'annonce (mesuré le 27 décembre 2026 sur 23 minutes de tout le
+réseau, 12 715 positions). Le premier porte les trams, les trambus et onze bus sur douze : il dit le cap (`Bearing`, écrit même quand
+il vaut 0) et le dernier arrêt atteint. Le second porte le Navigône et une quinzaine de lignes (86, 106, 140, 151, 153, 165, 211, 213,
+216, 217, 218, 220, 247, C202, C204) : il ne dit pas de cap, et son arrêt est le prochain, sauf au départ, où il donne le premier tant
+que le véhicule n'en est pas parti. C'est donc l'absence de cap qui dit lequel des deux on lit (`StopFinder.stop`,
+`StopInfo.isAhead`) ; `StopApproach` compte les arrêts en conséquence, et `Headings` donne un cap à ces véhicules d'après leur
+déplacement, ou leur prochain arrêt tant qu'on ne les a pas vus bouger. Le tout est dans le module partagé, testé (`LivePositionsTest`,
+`HeadingsTest`, `StopApproachTest`).
+
+Dans l'application, un cap de 0 est un cap inconnu : le véhicule n'a ni flèche, ni 3D quand on le suit. Or TCL écrit 0 le plein nord, vers
+où va un véhicule sur soixante. Tout cap connu, lu ou calculé, passe donc par `Headings.known`, qui l'écrit 360.
+
+TCL cite ses arrêts et ses terminus par leur identifiant. Leurs noms se lisent dans la liste que le téléphone garde (`StopFinder`,
+« Tracés et arrêts gardés sur le téléphone »), jamais dans une liste livrée avec l'application : quand TCL refait un arrêt, ses quais
+changent d'identifiant, et une liste de trois mois ne nommait plus le terminus d'une course sur vingt.
 
 ### Numérotation des alertes trafic
 
@@ -125,25 +158,35 @@ effet : sans cache réel, chaque appel des applications partait jusqu'à data.gr
 plaint en octobre 2026. Les routes temps réel (`/vehicles`, `/passages`, `/alerts`, `/parc-relais-tr`,
 `/velov`) passent donc par l'objet durable `LiveCache` (`liveRoute` dans `worker.js`) : au plus une
 requête amont par TTL et par clé, quel que soit le nombre d'utilisateurs. Toute nouvelle route qui
-interroge Grand Lyon souvent doit passer par `liveRoute`. `/vehicles` ne suit pas un TTL fixe : la copie
+interroge Grand Lyon souvent doit passer par `liveRoute`. Les routes presque fixes (tracés, arrêts, `/line-mapping`) restent sur
+`caches.default`, qui leur répond bien de mémoire : un dixième de seconde, sauf la première demande d'un centre Cloudflare (mesuré le
+27 décembre 2026). Mesurer avant de dire qu'une route coûte à Grand Lyon. `/vehicles` ne suit pas un TTL fixe : la copie
 expire juste avant la vague suivante attendue chez Grand Lyon (`vehiclesFreshness`, calée sur le dernier
 appel qui a ramené des positions nouvelles, pas sur l'heure des positions, trompeuse) et l'en-tête `X-Refresh-In` dit aux applications quand redemander (`LivePolling`,
 module partagé, 15 s si l'en-tête manque). Mise en ligne manuelle : `bash cloudflare-worker/deploy.sh`,
 qui vérifie aussi que le cache répond.
 
-### Ligne RX
+### Rhônexpress (ligne RX)
 
-La ligne RX est présente dans le flux SIRI (véhicules actifs) mais **absente du GeoServer** `/bus-lines`.
-Son tracé ne peut pas être affiché sur la carte. Problème côté données Grand Lyon.
+Présent dans le flux SIRI (véhicules actifs), absent de `/bus-lines`. Grand Lyon lui donne une couche à part, mais elle ne porte plus
+que ses stations, reliées par des droites de plusieurs kilomètres : la carte traversait la ville d'un trait. Son tracé vient donc
+toujours de la copie que l'application apporte (`tcl_transit_lines.json`, la même sur les deux plateformes, `EmbeddedLinesTest`) : ne
+pas la refaire à partir de la couche actuelle.
 
 ### Où est mon bus et suivi d'un bus
 
 `StopBoard` (module partagé) donne à chaque passage un seul état (`PassagePhase` : théorique, direct,
-à l'approche, passé ; pas d'« à l'arrêt », la position ayant toujours au moins 45 s de retard) lu par
+à l'approche ; pas d'« à l'arrêt », la position ayant toujours au moins 45 s de retard) lu par
 la fiche d'arrêt, la grille horaire et la carte ; aucune vue, iOS comme Android, ne recalcule un délai de son côté ni n'affiche le `delaipassage` texte de TCL. Un
 véhicule n'est montré que rattaché à un passage annoncé, jamais avec un chiffre à lui (demande de Solal
 du 30 septembre 2026). Règles dans `DESIGN.md` (« Prochains passages d'un arrêt »).
-`StopApproach` (module partagé) croise les positions SIRI (dernier arrêt atteint, jamais le prochain ; heure
+La fiche d'un arrêt attend des dizaines de réponses, dans n'importe quel ordre : `StopSheetAnswers` (module partagé, testé) les reçoit
+et dit quoi montrer. Ne pas refaire ce tri dans une vue : sur Android, chaque quai qui répondait interrompait la lecture des fiches
+horaires, et la fiche écrivait « aucun passage » avant de les avoir lues.
+TCL annonce les arrivées comme des départs : une course qui finit à l'arrêt n'y est pas montrée (`LineTimetable.leavesFor`), et à un quai
+qui sert les deux sens, c'est la fiche horaire qui dit celui d'une course plus courte que sa ligne (`goingTo`). Un nom d'arrêt ne suffit
+pas à le savoir : des boucles repartent de là où elles finissent.
+`StopApproach` (module partagé) croise les positions SIRI (un arrêt, voir « Arrêt et cap d'un véhicule » ; heure
 prévue ; retard) avec la fiche horaire du sens pour donner, à un arrêt, le nombre d'arrêts restants et une arrivée estimée
 (horaire prévu de la course corrigé du retard). L'âge de la position reste affiché. Le suivi d'un bus
 en arrière-plan (activité en direct, notification) a été retiré à la demande de Solal le 16 septembre
@@ -191,9 +234,11 @@ modèle qui passe les garde-fous et n'est pas moins bon que celui en ligne. Form
 ### Onglet « Autour de moi »
 
 Quatre onglets : Transport, Vélo'v, Autour de moi, Info (route Android `ville`, `CityView` / `CityScreen`).
-Accueil = carte immobile en fond + tuiles de verre (`CityTile`, module partagé : trois types de
-stationnement et les chantiers, textes `title`/`subtitle`, couleur `AppColors.cityTile`) avec les
-chiffres du moment (`CityOverviewService` → `CityOverview.liveLine`, testé). Puis la carte choisie
+Accueil = la ville immobile en fond, une simple image (`CitySnapshot` sur iOS ; `CityPicture` sur Android, prise de la carte dès qu'elle
+est dessinée) : une carte vivante garderait sa mémoire, et Android la refaisait à chaque retour. L'image se refait quand on revient d'un
+autre quartier (`MapOpening.stillShows`, module partagé, testé). Par-dessus, des tuiles de verre (`CityTile`, module partagé : trois
+types de stationnement et les chantiers, textes `title`/`subtitle`, et un film de la mascotte, voir « Films de la mascotte »). Puis la
+carte choisie
 (`ParkingMapView(parkingType:)` / `TravauxMapView` ; `ParkingScreen(type)` / `TravauxScreen`) : iOS la
 pousse dans une `NavigationStack` (retour système), Android pose une capsule de retour et un
 `BackHandler`. Style verre partagé : `glassSurface` + `MapGlassButton` (iOS, `GlassStyle.swift`),
@@ -201,26 +246,92 @@ pousse dans une `NavigationStack` (retour système), Android pose une capsule de
 parking n'affiche que des données réelles (pas de « type d'usagers » ni de « type d'ouvrage »).
 Pastille « Nouveau » de la prévision Vélo'v sur l'onglet Vélo'v : `NewBadges` (module partagé, testé ;
 jusqu'au 1er mars 2027, tant que la prévision n'y a pas été vue et qu'une prévision existe), « vue »
-retenue par chaque plateforme dès que la barre d'heure de la carte s'affiche.
+retenue par chaque plateforme dès que la barre d'heure de la carte s'affiche. Le modèle de prévision pèse plusieurs Mo : au
+lancement, il se met à jour au besoin, dix secondes après la carte, mais n'est pas lu (`VelovForecastService.keepUpToDate`,
+`isKept`) ; il l'est quand les stations s'affichent (`warmUp`).
 
 ### Fluidité entre onglets
 
 Sur iOS, la `TabView` garde les quatre onglets vivants : un onglet caché ne doit rien faire. La carte
 Transport arrête son animation des véhicules (`AnimationClock`, 10 images par seconde) et le direct
-quand un autre onglet est affiché (`LiveMapRepresentable(isShown:)`, `LiveMapView.onDisappear`) ; les
-coupures ne sont pas relues à chaque retour mais au rythme de leur relais. Les cartes de parkings et de
+quand un autre onglet est affiché (`LiveMapRepresentable(isShown:)`, `LiveMapView.onDisappear`) ; revenir
+sur un onglet ou dans l'application ne redemande que ce qui a vieilli : les alertes et les coupures au bout de cinq minutes, ou dès la
+minute suivante si le réseau ne les avait pas données (`TrafficNews.isOutdated`, `NetworkCutsService.isOutdated`), les positions quand
+le relais en a de nouvelles (`LivePolling.resumeDelayMs`, module partagé, testé). Les cartes de parkings et de
 Vélo'v ne relisent leurs données au retour sur l'onglet que si elles ont plus d'une minute
 (`ParkingViewModel.isFresh`), et la prévision de la carte Vélo'v n'est calculée que si la barre d'heure a
 quitté « Maintenant ». Les tracés du réseau sous la carte Vélo'v sont chargés une fois. Sur Android, la
-navigation retire l'écran quitté : rien ne tourne en arrière-plan.
+navigation retire l'écran quitté, et sa carte se refait au retour, là où on l'avait laissée (`rememberMapCamera`). Un onglet y remplace
+l'autre en 0,2 s (`TAB_CHANGE`) : la bibliothèque y passe 0,7 s d'ordinaire, et les deux cartes se dessinent l'une sur l'autre pendant ce
+temps. Quand l'application passe en arrière-plan, la carte Transport n'anime plus rien, sur les deux plateformes ; sur Android, tout ce qui
+se répète (relevés, passages, heure) passe par `WhileShown`, qui s'arrête aussi.
 
-Les feuilles posées sur la carte Transport se redessinent avec elle, à chaque nouvelle position. Ce
-qu'elles montrent (« Mes lignes », signes de la grille, coupures annoncées, familles de lignes, lignes
-suivies, alertes converties pour le module partagé) est gardé par `AlertViewModel` et ne se recalcule
-que si les données changent, ou à la minute ; les couleurs des lignes sont lues une fois par ligne
+Sur Android, une carte où rien ne bouge ne doit rien redessiner : elle s'est longtemps redessinée sans arrêt. Les véhicules ne lui
+sont renvoyés que s'ils ont avancé, ses noms ne se fondent que quand elle bouge (MapLibre les replace à chaque envoi), et le point
+bleu ne suit que les changements de cap qui se voient (`SteadyCompass`).
+Les badges des arrêts se dessinent un à un, quand la carte les demande (`OnStyleImageMissingListener`) : préparés d'avance, ceux de tout
+le réseau occupaient 70 Mo à chaque ouverture de l'onglet, pour les quelques dizaines qu'on voit. Compose retient les vues et les boutons
+des derniers écrans quittés, ceux de la carte Transport pendant toute la visite. Une carte se pose donc dans un cadre qu'elle quitte avec
+son écran (`ManagedMapView`), et ce que l'écran tient d'elle, il l'oublie en partant (`rememberMapPart`) : sinon tout ce qu'elle avait
+chargé restait en mémoire (85 Mo pour une carte sur l'émulateur). Avant de se fermer, elle s'arrête (`rememberManagedMapView`), même si
+l'onglet l'avait déjà arrêtée en le quittant : une carte qui n'est prête qu'après se met en marche d'elle-même, et son point bleu fermait
+l'application en tournant sur une carte fermée.
+
+Une carte s'ouvre là où l'on est sans passer par la ville (`MapOpening`, module partagé, testé ; `opensOnUser` sur iOS, `openMap` sur
+Android) : partir de la ville puis plonger sur nous lui faisait dessiner tout le chemin au moment où le téléphone a le plus à faire. Sur
+iOS, toutes les cartes, Transport comprise, ne se déplacent qu'en recevant un `MapMove`. Sur Android, la position demandée pour une carte
+ne l'est plus une fois l'écran quitté : la demande la retenait tout entière en mémoire, jusqu'à trente secondes.
+
+Toute réponse du réseau se lit et se convertit dans `safeRequest` et `safeDecode` (module partagé, testé), hors du fil de l'interface. Les
+vues modèles partagées tournent sur ce fil, et Ktor y lisait la réponse par petits morceaux, un entre deux images : sur Android, les
+chantiers mettaient jusqu'à quarante secondes à se lire quand la carte avait beaucoup à dessiner, et la demande expirait avant.
+
+Sans réseau, tout ce qui se répète se redemande toutes les trois secondes (`PhoneNetwork`, module partagé, testé ;
+`NetworkConfiguration.pause` sur iOS) : la demande échoue sur place, ne coûte rien, et l'écran se complète dès la sortie du métro. Une
+boucle attend donc toujours sa réponse avant sa pause : redemandée avant, elle n'aboutirait jamais sur un réseau lent. Ce qui manque à
+l'écran (chantiers, arceaux, alertes, coupures) se redemande de même tant qu'il n'est pas venu, et de moins en moins souvent quand c'est
+le serveur qui ne répond pas : `untilAnswered`, sur les deux plateformes, au rythme de `RetryPace` (module partagé, testé).
+
+Dans un tunnel, le téléphone croit souvent encore capter, et les demandes se taisent au lieu d'échouer. Les routes en direct du relais
+passent donc par `askRelay` (module partagé, testé ; `NetworkConfiguration.askRelay` pour les demandes propres à iOS) : le relais répondant
+toujours, son silence dit que le réseau manque, et l'application aussi. Toute demande prend sa durée avec `within`, qui laisse au serveur
+moins de temps pour se taire que pour répondre : c'est à ce silence qu'OkHttp reconnaît une connexion devenue muette. Avec une durée plus
+courte que le silence permis, il la gardait, et toutes les demandes suivantes s'y perdaient (reproduit le 27 décembre 2026). Une liste en
+direct que le réseau n'a pas donnée garde ses derniers passages, et ne dit jamais que rien n'est annoncé (`LiveDepartures`,
+`StopSheetAnswers`).
+
+Les cartes iOS sont des `MKMapView` (réglages communs : `AppMap.swift`), jamais des `Map` de SwiftUI : celles-ci montent une vue
+entière par repère et, avec les stations Vélo'v, l'ouverture de l'onglet figeait l'écran deux fois un quart de seconde sur
+l'iPhone de Solal (26 décembre 2026). Vélo'v, parkings et chantiers passent par la même vue, `PlacesMap` : des repères
+(`MapPlace`) dont l'image, dessinée une fois, vient de `PlaceImages.swift`, et des tracés (`MapShape`), comparés par identifiant
+pour ne toucher que ce qui change. L'écran n'observe pas la position et ne publie que ce qu'il montre : chaque changement le fait
+repasser sur tous ses repères. Les tracés de toutes les cartes, Transport comprise, passent par `MapShapeLayer` : il les prépare hors du
+fil de l'interface, puis les pose tous d'un coup.
+
+Les arceaux (7 500, 5 Mo chez Grand Lyon) et les places de deux-roues se demandent par carrés de deux kilomètres (`MapTiles`, module
+partagé, testé), là où la carte s'est arrêtée et seulement s'ils manquent. Ne pas charger une zone par défaut à l'ouverture : la
+carte restait vide une dizaine de secondes, le temps de recevoir la ville entière.
+
+Sur iOS, une feuille posée sur la carte Transport ne se redessine pas à chaque position reçue. L'écran de la carte (`LiveMapView`) tient
+donc ses modèles sans les suivre (`LiveMapModels`) ; seuls les suivent la carte, ce qui est posé dessus (`LiveMapOverlay`) et, dans une
+feuille, la vue qui montre des véhicules (`liveVehicles(from:)`). Quand l'écran les suivait, « Lignes et horaires » refaisait sa
+recherche et toutes ses rangées à chaque vague : un sixième de seconde sans une image, sur un iPhone simulé (27 décembre 2026). Ce qui
+n'intéresse qu'une feuille (les passages d'un arrêt) vit dans cette feuille. Ce que montrent les feuilles de lignes (« Mes lignes »,
+signes de la grille, coupures annoncées, familles de lignes, lignes suivies, alertes converties pour le module partagé) est gardé par
+`AlertViewModel` et ne se recalcule que si les données changent, ou à la minute ; les couleurs des lignes sont lues une fois par ligne
 (`LineColorHelper`, vidé à chaque nouvelle palette). Sur iOS, ce que trouve le texte tapé dans « Où
 allez-vous ? » vit dans `VelovTripSearchResults`, observé par la seule feuille de recherche : la carte
 Vélo'v et ses stations ne se redessinent pas à chaque lettre.
+
+Sur iOS, Kotlin fait le ménage de sa mémoire toutes les quelques secondes, et l'application attend qu'il ait parcouru tout ce que le
+module partagé garde : des milliers d'arrêts, de lignes ou de stations tiennent donc en peu d'objets, sans champ que rien n'affiche,
+et ce qui se répète n'est gardé qu'une fois (`StopMergingEngine`, `KeptList`, `LinePath`). Les heures d'une fiche horaire tiennent
+en un seul tableau (`TimetableTrips`) : un grand arrêt en garde près d'un demi-million, et avec un objet par heure sa fiche figeait
+l'écran en s'ouvrant. De même pour les arbres de la prévision Vélo'v (`FlatForest`) et ses marqueurs, gardés en nombres pour les 96
+échéances et faits à la demande (`VelovForecastMarkers`). Un calcul du module partagé ne se lance jamais en priorité basse sur iOS : ce ménage attend
+que chaque fil s'arrête, et l'interface avec lui. Le reste du ménage se fait sans arrêter l'application (`SharedMemory`) ; ne pas
+l'espacer davantage : à une minute, la mémoire occupée montait d'une cinquantaine de Mo sans gain mesurable. L'heure de Lyon se
+lit avec `LYON_TIME` : chercher le fuseau à chaque heure affichée faisait relire son fichier à l'iPhone des dizaines de fois par seconde.
 
 ### Trajet Vélo'v
 
@@ -241,25 +352,71 @@ de « Y aller à pied » ni de feuille « Autres stations ». Aucun itinéraire 
 pointillés, trait droit entre les stations retenues. Vues : `VelovTripViews.swift`,
 `ui/velov/VelovTripViews.kt` et `VelovMapLayers.kt`. Règles dans `DESIGN.md` (« Trajet Vélo'v »).
 
-### Écran d'intro
+### Dessins des véhicules
 
-Les nouveautés sont présentées au premier lancement et une fois après chaque mise à jour qui change
-`Intro.REVISION` (module partagé : illustration, titre, texte et exemples de chaque page, libellé du
-bouton selon l'endroit d'où l'intro a été ouverte, règle d'affichage, testés). `IntroView.swift` sur iOS,
-`IntroScreen.kt` sur Android ; la page des widgets n'existe que sur iOS, où elle rend trois widgets
-réels avec les vues de l'extension. Les captures qui illustrent les pages sont celles du site
-(`website/assets/v13-*.jpg`), copiées dans les assets des deux applications, sauf les trois pages de la
-prévision Vélo'v (révision 2) : des animations dessinées par chaque plateforme avec les vraies briques de
-la fiche et de la carte, nourries par la démonstration `VelovForecastDemo` (module partagé, testée ;
-`IntroVelovForecastViews.swift`, `IntroVelovForecastViews.kt`), règles dans `DESIGN.md`. La révision vue est
-gardée par chaque plateforme : après une mise à jour, `Intro.pages(includeWidgets, seenRevision)` ne
-rend que les pages ajoutées depuis (chaque page porte sa révision), la première tenant lieu d'annonce ;
-les pages de la prévision attendent qu'un modèle soit sur le téléphone (`forecastAvailable`, lu au
-lancement, révision enregistrée `Intro.reachedRevision`), pour qu'une version publiée avant le premier
-modèle ne présente pas une fonction absente ; l'écran reste
-consultable en entier depuis l'onglet Info (`NEVER_SEEN`). Changer les textes
-d'une version se fait dans le module partagé, jamais dans les vues, et augmenter la révision suffit
-à faire reparaître l'intro.
+Un dessin en 3D par modèle de véhicule lyonnais, le même dans toute l'interface : `VehicleModel` (module partagé,
+`VehicleModelTest`) donne celui d'un véhicule suivi en direct d'après son numéro de parc (séries des trambus 49xx, des
+trolleybus et des bus articulés, à compléter quand TCL reçoit une nouvelle série ; sinon un bus) et celui d'une ligne d'après
+l'index des fiches horaires ; `VehicleDrawing` porte l'échelle commune et les places. `VehicleType.TROLLEY`, reçu pour les
+lignes TB, désigne le trambus : les vrais trolleybus (C1, C2, C13, C14, C18) arrivent en `BUS`. Vues : `VehicleIllustration`
+et `VehicleProfile` sur les deux plateformes, règles dans `DESIGN.md` (« Dessins des véhicules »). Sur la page d'une ligne
+perturbée, le véhicule a l'air embêté (`isWorried`). Les images et les modèles sont exportés d'un atelier 3D qui n'est pas
+dans ce dépôt : ne pas les retoucher à la main.
+
+### Véhicules en 3D
+
+Le moteur est écrit dans le module partagé (`vehicle3d/`, testé), sans bibliothèque : `Model3D` lit un modèle
+(`modeles3d/<clé>.l3d`), une `Frame` porte les réglages d'une image, et `VehicleShader` donne aux deux plateformes le même
+programme de dessin, écrit une fois pour OpenGL ES 3 et Metal ; `VehicleRenderer` (Metal sur iOS, OpenGL ES sur Android) ne
+fait que peindre.
+
+Il ne tourne en direct que pour un seul véhicule à la fois, à deux endroits : sa fiche (`LiveVehicle`, vue `LiveVehicleView`) et
+la carte quand on le suit (`LiveMiniature`, voir « Véhicule suivi sur la carte »), chacun sur une file à lui (`VehicleStage`).
+Partout ailleurs, il peint une image une seule fois (`StillVehicle`, `StillPainter` sur chaque plateforme), que l'interface
+déplace ensuite : les véhicules de l'accueil. Ne pas ajouter de 3D en direct :
+sur l'iPhone de Solal, elle saccadait l'accueil et la page d'info (26 décembre 2026). Ce qui doit bouger est un film.
+
+### Films de la mascotte
+
+`Film` (module partagé) donne la liste de ces vidéos sur fond transparent : l'accueil, les quatre tuiles d'« Autour de moi »,
+la cloche de « Mes lignes » vide et les trois écrans vides (`NothingFound`, `DataOutage`). Chacun part d'une image fixe et y
+revient, avec une version de nuit. Le système lit la vidéo de son côté ; `FilmView` montre l'image fixe tant qu'elle n'est pas
+prête, hors de l'écran et avec « Réduire les animations ». Dans « Autour de moi », un seul bouge à la fois (`CityTile.next`).
+iOS lit la transparence (`AlerteTCL/Films/<clé>.mov`, HEVC avec couche alpha, encodé par Apple). Android ne sait pas : sa
+vidéo (`res/raw/film_<clé>.mp4`, H.264) porte l'image en haut et son opacité en bas, que `FilmStage` réunit sur la carte
+graphique. Les films sortent du même atelier que les dessins ; `PicturesTest` vérifie que chaque film et chaque dessin a tous
+ses fichiers sur les deux plateformes. Règles dans `DESIGN.md` (« Mascotte »).
+
+### Véhicule suivi sur la carte
+
+Sur la carte Transport, seul le véhicule qu'on suit (celui qu'on a touché) se montre en 3D ; tous les autres gardent leur
+marqueur à toutes les hauteurs (demande de Solal du 26 décembre 2026). Ne pas remettre tous les véhicules en miniature : les
+repeindre pendant que la carte tournait la faisait saccader sur son iPhone (mesuré : jusqu'à 460 images en six secondes).
+`LiveMiniature` (module partagé, testé) tient ce qu'il fait et ne rend une image que s'il faut repeindre ; `MiniatureCamera`
+(testé) calcule sa vue, sa taille et la place de ses pieds d'après sa place à l'écran ; `MapMiniature` (testé) porte sa taille
+selon le zoom, sa netteté et son modèle allégé (`modeles3d/<clé>-carte.l3d`, sorti du même atelier que les autres). Vues :
+`MiniatureStage` dans `VehicleAnnotationView` (`MapAnnotations.swift`, le `VehicleLook` d'un véhicule) sur iOS, qui le met à jour
+à chaque image du geste (`mapViewDidChangeVisibleRegion`) ; `FollowedVehicle` sur Android, trente fois par seconde au plus, où la
+rotation de la carte reste désactivée. Trajets par les rues : `StreetRoutes` (testé), préparés hors de l'interface pour les
+seules lignes à l'écran ; `AnimatedVehicle` les suit d'une position reçue à la suivante, jamais plus loin, et un véhicule que TCL
+donne soudain dans l'autre sens se retourne en moins d'une seconde (`StreetRide.bearing`). Règles dans `DESIGN.md` (« Sur la
+carte »).
+
+### Accueil
+
+Refait le 24 décembre 2026. Un nouveau venu choisit ses lignes et dit s'il donne sa position ; qui avait déjà l'application
+voit une seule page après une mise à jour qui change `Intro.REVISION`. Tout ce qui s'écrit est dans `Intro` (`IntroStep`),
+tout ce qui avance dans `IntroProgress` et `WelcomeCast`, tout ce qui bouge dans `WelcomeStage`, `WelcomeMove`,
+`WelcomePicture` et `IconBackdrop` (module partagé, testés) ; les vues (`IntroView.swift`, `IntroScene.swift`,
+`IntroPictures.swift`, `IntroCard.swift`, `ui/intro/`) ne font que dessiner, règles dans `DESIGN.md` (« Accueil »). Aucune 3D
+n'y tourne : le tram de l'icône est un film (`Film.WELCOME`), les autres véhicules ont trois visages peints d'avance
+(`WelcomeFace`), et le système déplace ces images (Core Animation sur iOS, des couches sur Android). Chaque plateforme dit à
+quelle hauteur sa carte met notre position (`mapCenter`) : le repère (`WelcomePin`) s'y enfonce et la carte s'ouvre là. Un
+téléphone qui a déjà répondu à la question de la position ne voit pas cet écran. Pour annoncer une nouvelle version : changer
+le texte de `IntroStep.NEWS` et augmenter la révision. Les lignes choisies sont suivies aussitôt (`LineSubscriptions`) ; les
+notifications ne sont demandées qu'à ce moment-là et sur la cloche d'une ligne, la position sur son écran et sur le bouton de
+recentrage. La carte se charge sous le dernier écran (`onLastStep`), jamais avant : elle ralentirait la scène. Seules la liste des lignes,
+qu'une page montre, et la table de leurs codes, que les premiers véhicules attendent, sont demandées dès l'ouverture.
 
 ### Fiches horaires théoriques (GTFS)
 
@@ -270,6 +427,17 @@ Le proxy les relaie sous `/horaires/index.json` et `/horaires/lignes/<CLÉ>/<A|R
 Format et conventions (sens A/R, minutes ≥ 1440 après minuit) : `horaires/README.md`.
 Logique partagée : `TimetableService` / `LineTimetable` (KMP), consommés directement par iOS
 (framework `Shared` lié par la phase Xcode « Module partagé Kotlin », cf. `KMP_MIGRATION.md`).
+L'index n'est demandé qu'une fois, quel que soit le nombre d'écrans qui l'attendent (`SharedRequest`). Celui du lancement précédent reste
+sur le téléphone (`KeptIndex`, module partagé, testé) et sert en attendant le réseau : sans lui, une application ouverte dans le métro
+ne connaissait plus les lignes suivies, et « Mes lignes » se disait vide. La carte attend celui du réseau (`awaitIndex`, redemandé
+jusqu'à ce qu'il réponde) ; un écran qui veut seulement le plus récent prend `fetchIndex`. Le sens d'une carte de la
+fiche d'un arrêt est celui de son quai (`directionOf`) : une course qui s'arrête avant le bout de sa ligne ne nomme aucun des deux, et
+recevait parfois les horaires de l'autre.
+La grille d'un arrêt (`TimetableDay`, testé) se prépare une fois par jour affiché : chaque seconde, seul le rang du prochain départ se
+relit, et une rangée ne se redessine que si l'un de ses départs passe.
+Les bouts de ligne (`LineTermini`) viennent aussi des fiches : ne pas demander les tracés des trams pour lire leurs noms. Un quai
+que sa fiche ne connaît pas s'y retrouve par son nom avec `DirectionMatching.sameName` ; `namesMatch`, plus large, ne sert qu'aux
+bouts de ligne : tous les arrêts d'une commune commencent par son nom, et « Champagne Lanessan » montrait les heures de cinq arrêts.
 
 ### Lignes du réseau et renumérotations
 
@@ -292,7 +460,7 @@ lecture : `coupures/README.md`. Côté applications, `NetworkCutsService` lit le
 marques des arrêts, blocs de la page d'une ligne, page « Coupures annoncées », phrases. `StopBoard` retire
 les horaires prévus pendant une coupure (`cutWindows`). La carte ne dessine qu'une coupure en cours, placée et
 à des heures connues : la ligne y passe en pointillés à sa couleur (`NetworkCuts.mapCuts` et
-`linePieces`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
+`drawnLine`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
 `LiveMapRepresentable.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
 dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé de déviation.
 
@@ -303,8 +471,9 @@ horaires » en bas à gauche de la carte Transport (refonte du 1er décembre 202
 Horaires) : recherche d'une ligne ou d'un arrêt, « Mes lignes » (les lignes suivies avec la cloche, c'est-à-dire
 les abonnements `LineSubscriptions` ; l'étoile des favoris ne sert qu'aux filtres), « Coupures annoncées »
 et toutes les lignes, puis la page de chaque ligne (état, coupures, alertes, horaires par sens, à venir,
-cloche). Une ligne en pointillés touchée sur la carte ouvre la même page, une notification aussi (iOS `OpenAlertDetail`, Android
-extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
+cloche). Sans les alertes de TCL (`TrafficNews` : pas de réseau, ou lues il y a plus d'une heure), aucune ligne ne se dit circuler
+normalement : l'état est inconnu et s'écrit ainsi. Une ligne en pointillés touchée sur la carte ouvre la même page, une notification aussi (iOS `NotificationService.touchedLink`, Android
+extra `MainActivity.EXTRA_LINE`) : la demande est gardée jusqu'à ce que la carte soit là, et servie une seule fois. Tout ce qui s'écrit vient de `LinesHub` (module partagé, testé par
 `LinesHubTest`) et de `NetworkCuts` ; vues : `LinesHubViews.swift` et `LinePageView.swift` sur iOS,
 `ui/lines/` sur Android ; règles dans `DESIGN.md` (« Lignes et horaires »).
 
@@ -326,11 +495,13 @@ extra `MainActivity.EXTRA_LINE`). Tout ce qui s'écrit vient de `LinesHub` (modu
   Android). Les véhicules ne participent pas aux collisions de MapKit (sinon les arrêts clignotent à
   leur passage). Règle dans `DESIGN.md`.
 - Marqueur véhicule : de loin (sous `MapStyle.ZOOM_VEHICLE_BODY`), point à la couleur de la ligne portant le sens
-  de marche en blanc ; de près, pictogramme du type dans le disque, numéro de ligne en capsule juste dessous, aucun
-  indicateur de délai sur la carte (décision du 20 septembre 2026, le délai reste dans la fiche) ; état du
-  trafic dans la capsule « Lignes et horaires » (voir plus haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
+  de marche en blanc (à la couleur du texte de son badge si la ligne est blanche, `LineColors.dotHeadingHex`) ; de près,
+  pictogramme du type dans le disque, numéro de ligne en capsule juste dessous ; celui
+  qu'on suit, sa miniature en 3D (voir « Véhicule suivi sur la carte ») ; aucun indicateur de délai sur la carte (décision du
+  20 septembre 2026, le délai reste dans la fiche) ; état du trafic dans la capsule « Lignes et horaires » (voir plus
+  haut). Boutons de carte en deux couleurs seulement (`MapGlassButton(active:)` / `MapCircleFab(active)`), vue
   satellite dans les filtres sur Transport, pas de capsule « LIVE ». Lignes scolaires JD exclues des
-  arrêts et des passages (`TransitStop.isDisplayedLine`).
+  arrêts et des passages (`TransitStop.isDisplayedLine`) ; un arrêt où ne passent qu'elles n'est pas sur la carte.
 - Les composants communs sont décrits dans `DESIGN.md` : badge de ligne (`LineBadge`), en-tête de
   feuille (`SheetHeader`), états chargement / vide / erreur, textes des alertes.
 - Crédits du fond de carte : les cartes Android masquent le bouton d'attribution de MapLibre (choix de
@@ -347,7 +518,7 @@ mes lignes », « Places de parking », « Station Vélo'v », « Travaux autour
 (`WidgetKind`, `WidgetLink` pour les liens `alertetcl://`), le stockage partagé (`WidgetStore`, JSON dans
 l'app group), le thème (`WidgetTheme`, jetons `AppColors` publiés par l'app ; `WidgetLinePalette` relit
 la palette officielle), les entrées et les vues de chaque widget, la capture de carte des chantiers
-(`WorksMapSnapshot`) et les exemples (`WidgetSamples`). L'extension `AlerteTCLWidget/` ne lie pas le
+(`WorksMapSnapshot`), la lecture des dates du réseau (`FeedDate`) et les exemples (`WidgetSamples`). L'extension `AlerteTCLWidget/` ne lie pas le
 module Kotlin : ses services (`Services/`) lisent le relais et le GeoServer, ses réglages et
 chronologies sont dans `Widgets/`. Règles d'affichage (21 septembre 2026) : chaque widget est un panneau, pas une fiche. Aucun titre, son
 contenu dit ce qu'il montre ; un seul chiffre domine, en très gros ; la couleur vient des badges de
@@ -366,7 +537,9 @@ de l'application (`WidgetBoardRender`, en debug seulement), avec les six widgets
 Côté app, `WidgetBridge` publie arrêts, abonnements et couleurs
 puis recharge les chronologies ; `WidgetViews.swift` porte la feuille « Ajouter au widget » (multi-sens),
 la galerie (onglet Info, aperçus rendus avec les vraies vues) et la liste des arrêts enregistrés. Les
-liens des widgets ouvrent la fiche de l'arrêt, du parking, de la station, du chantier, le trafic ou la
-galerie (`WidgetLink`, routé par `ContentView`). La position des widgets exige `NSWidgetWantsLocation`
+liens des widgets ouvrent la fiche de l'arrêt, du parking, de la station, du chantier, la page d'une ligne, le trafic ou la
+galerie (`WidgetLink`, routé par `ContentView`, comme une notification touchée). iOS ne montre qu'une feuille à la fois, et celle d'un
+autre onglet reste devant : un lien ferme d'abord ce qui était resté ouvert (`OpenSheets`), et tout écran qui ouvre des feuilles porte
+`closesSheets`. La position des widgets exige `NSWidgetWantsLocation`
 dans l'Info.plist de l'extension. L'adresse du relais est `ProxyEndpoint.baseURL` (mise à jour par
-`deploy.sh`). Quand le direct annonce moins de deux passages (fin de service, nuit), `PassagesService` complète avec les fiches horaires théoriques (`TimetableService` de l'extension, lecture minimale du format 1 sur trois journées de service, quai reconnu par identifiant puis par nom) : le widget affiche alors « demain 05:12 » et « horaires prévus », et se recharge une heure avant le premier passage.
+`deploy.sh`). Quand le direct annonce moins de deux passages (fin de service, nuit), `PassagesService` complète avec les fiches horaires théoriques (`TimetableService` de l'extension, lecture minimale du format 1 sur trois journées de service, quai reconnu par identifiant puis par nom) : le widget affiche alors « demain 05:12 » et « horaires prévus », et se recharge une heure avant le premier passage. La même fiche dit quelles courses annoncées plus courtes que la ligne sont dans le sens du widget (`sameWay`).

@@ -18,6 +18,7 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import com.alertetcl.shared.platform.readLocalFile
 import com.alertetcl.shared.platform.writeLocalFile
 import com.alertetcl.shared.util.AppLogger
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,9 +40,10 @@ import kotlinx.datetime.Clock
 /**
  * Prévisions de disponibilité des stations Vélo'v, calculées sur l'appareil ([VelovForecastModel]).
  *
- * Le modèle (`/velov-prevision/modele.json`, plusieurs Mo) est gardé sur disque puis en mémoire : une
- * fiche de station n'attend jamais le réseau. Le relais n'est interrogé qu'une fois par jour
- * (`index.json`), en arrière-plan, et le modèle n'est retéléchargé que si sa version a changé. Tant
+ * Le modèle (`/velov-prevision/modele.json`, plusieurs Mo) est gardé sur disque : une fiche de station
+ * n'attend jamais le réseau. Il n'est lu qu'une fois les stations affichées ([warmUp]), pour ne pas
+ * ralentir le lancement. Le relais n'est interrogé qu'une fois par jour (`index.json`), en
+ * arrière-plan, et le modèle n'est retéléchargé que si sa version a changé. Tant
  * qu'aucun modèle n'est arrivé, ou si le robot ne l'a plus confirmé depuis trop longtemps
  * ([VelovForecastFreshness]), il n'y a pas de prévision. Lecture, décodage et calcul se font hors du
  * fil principal.
@@ -73,6 +76,12 @@ class VelovForecastService {
 
         /** Les marqueurs, s'il y a une prévision à montrer pour des stations relevées à [originEpochMs]. */
         fun usableMarkers(originEpochMs: Long): VelovForecastMarkers? = markers?.takeIf { usableModel(originEpochMs) != null }
+    }
+
+    /** Vrai si un modèle que le robot confirme encore est gardé sur le téléphone ; ne le lit pas. */
+    @Throws(Exception::class)
+    suspend fun isKept(nowEpochMs: Long): Boolean = withContext(Dispatchers.Default) {
+        receipt().let { it.version.isNotEmpty() && it.canShow(nowEpochMs / 1000) }
     }
 
     /**
@@ -141,14 +150,14 @@ class VelovForecastService {
     }
 
     /** Le modèle gardé, en demandant au passage sa mise à jour si c'est le moment. */
-    private suspend fun current(): Held = held().also { updateInBackground() }
+    private suspend fun current(): Held = held().also { scope.launch { updateIfDue() } }
 
     /**
-     * Charge le modèle et demande sa mise à jour sans attendre : à appeler dès que les stations Vélo'v
+     * Lit le modèle et demande sa mise à jour sans attendre : à appeler dès que les stations Vélo'v
      * s'affichent, pour que la première fiche ouverte ait déjà sa prévision.
      */
     fun warmUp() {
-        updateInBackground()
+        scope.launch { current() }
     }
 
     private suspend fun held(): Held = mutex.withLock {
@@ -161,41 +170,55 @@ class VelovForecastService {
                 .onFailure { AppLogger.warn("Prévision Vélo'v : modèle enregistré illisible (${it.message})") }
                 .getOrNull()
         }
-        val receipt = readLocalFile(RECEIPT_FILE)
-            ?.let { text -> runCatching { json.decodeFromString(VelovForecastReceipt.serializer(), text) }.getOrNull() }
-            ?: VelovForecastReceipt()
-        return Held(model, receipt.matching(model?.version))
+        return Held(model, readReceipt().matching(model?.version))
     }
+
+    /** Ce que l'on sait du modèle gardé, sans le lire. */
+    private suspend fun receipt(): VelovForecastReceipt = mutex.withLock { held?.receipt } ?: readReceipt()
+
+    private fun readReceipt(): VelovForecastReceipt = readLocalFile(RECEIPT_FILE)
+        ?.let { text -> runCatching { json.decodeFromString(VelovForecastReceipt.serializer(), text) }.getOrNull() }
+        ?: VelovForecastReceipt()
 
     private fun decodeModel(text: String): VelovForecastModel =
         VelovForecastModel(json.decodeFromString(VelovForecastBundle.serializer(), text))
 
-    private fun updateInBackground() {
+    /**
+     * Met le modèle gardé à jour en arrière-plan, si c'est le moment, sans le lire : à appeler au lancement. Au tout premier, il pèse plusieurs
+     * Mo que la carte, ses arrêts et ses véhicules n'ont pas à attendre sur un réseau lent : il leur laisse dix secondes d'avance.
+     */
+    fun keepUpToDate() {
         scope.launch {
-            if (!updateMutex.tryLock()) return@launch
-            try {
-                update()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.warn("Prévision Vélo'v : mise à jour remise à plus tard (${e.message})")
-            } finally {
-                updateMutex.unlock()
-            }
+            delay(10_000)
+            updateIfDue()
+        }
+    }
+
+    private suspend fun updateIfDue() {
+        if (!updateMutex.tryLock()) return
+        try {
+            update()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.warn("Prévision Vélo'v : mise à jour remise à plus tard (${e.message})")
+        } finally {
+            updateMutex.unlock()
         }
     }
 
     /** Demande au relais où en est le modèle, si c'est le moment, et télécharge le nouveau s'il a changé. */
     private suspend fun update() {
-        val current = held()
+        val receipt = receipt()
         val now = Clock.System.now().epochSeconds
-        if (!VelovForecastFreshness.isCheckDue(current.receipt.checkedAt, attemptedAt, now)) return
+        if (!VelovForecastFreshness.isCheckDue(receipt.checkedAt, attemptedAt, now)) return
         attemptedAt = now
 
         val indexText = fetchText("$baseUrl/index.json", NetworkConfiguration.SHARED_TIMEOUT_SECONDS)
         val index = safeDecode { json.decodeFromString(VelovForecastIndex.serializer(), indexText) }
-        val downloaded = if (current.receipt.isOutdatedBy(index)) download(index, now) else null
-        keep(downloaded ?: Held(current.model, current.receipt.answeredBy(index, now)))
+        val downloaded = if (receipt.isOutdatedBy(index)) download(index) else null
+        if (downloaded != null) keep(VelovForecastReceipt(index.version, index.verifiedAt, now), downloaded)
+        else keep(receipt.answeredBy(index, now))
     }
 
     /**
@@ -204,7 +227,7 @@ class VelovForecastService {
      * le contrôle qui porte sur lui, et retélécharger plusieurs Mo tout de suite n'y changerait rien :
      * l'appelant note la demande comme faite, la suivante attendra demain.
      */
-    private suspend fun download(index: VelovForecastIndex, now: Long): Held? {
+    private suspend fun download(index: VelovForecastIndex): VelovForecastModel? {
         val text = fetchText("$baseUrl/modele.json", NetworkConfiguration.DOWNLOAD_TIMEOUT_SECONDS)
         val model = runCatching { decodeModel(text) }.getOrNull()?.takeIf { it.version == index.version }
         if (model == null) {
@@ -212,17 +235,18 @@ class VelovForecastService {
             return null
         }
         if (!writeLocalFile(MODEL_FILE, text)) AppLogger.warn("Prévision Vélo'v : modèle non enregistré, il sera retéléchargé")
-        return Held(model, VelovForecastReceipt(index.version, index.verifiedAt, now))
+        return model
     }
 
-    private suspend fun keep(fresh: Held) {
-        writeLocalFile(RECEIPT_FILE, json.encodeToString(VelovForecastReceipt.serializer(), fresh.receipt))
-        mutex.withLock { held = fresh }
+    /** Range [receipt], et le modèle [downloaded] s'il y en a un nouveau. Tant que personne n'a lu le modèle, il reste sur disque. */
+    private suspend fun keep(receipt: VelovForecastReceipt, downloaded: VelovForecastModel? = null) {
+        writeLocalFile(RECEIPT_FILE, json.encodeToString(VelovForecastReceipt.serializer(), receipt))
+        mutex.withLock { held = held?.let { Held(downloaded ?: it.model, receipt) } }
     }
 
     private suspend fun fetchText(url: String, timeoutSeconds: Long): String {
         val response = safeRequest {
-            client.get(url) { timeout { requestTimeoutMillis = timeoutSeconds * 1000 } }
+            client.get(url) { timeout { within(timeoutSeconds) } }
         }
         if (response.status != HttpStatusCode.OK) throw ApiError.HttpError(response.status.value)
         return safeRequest { response.bodyAsText() }

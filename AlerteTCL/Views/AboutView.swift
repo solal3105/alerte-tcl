@@ -7,7 +7,6 @@ import Shared
 struct AboutView: View {
     /// Ouvre la galerie des widgets (lien depuis un widget non réglé).
     @Binding var showWidgets: Bool
-    @State private var showIntro = false
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -19,7 +18,6 @@ struct AboutView: View {
                 VStack(alignment: .leading, spacing: 36) {
                     hero
                     promises
-                    intro
                     widgets
                     author
                     projects
@@ -34,29 +32,6 @@ struct AboutView: View {
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showWidgets) { WidgetGalleryView() }
-            .fullScreenCover(isPresented: $showIntro) {
-                IntroView(
-                    atLaunch: false,
-                    seenRevision: Intro.shared.NEVER_SEEN,
-                    forecastAvailable: NewBadgesViewModel.shared.velovForecastAvailable
-                ) { showIntro = false }
-            }
-        }
-    }
-
-    // MARK: L'intro
-
-    private var intro: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Ce qui est nouveau")
-            Button { showIntro = true } label: {
-                cardRow(
-                    icon: "sparkles",
-                    title: "Revoir la présentation",
-                    subtitle: "Les nouveautés de cette version, écran par écran."
-                )
-            }
-            .buttonStyle(.plain)
         }
     }
 

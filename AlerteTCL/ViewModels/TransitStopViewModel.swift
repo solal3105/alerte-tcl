@@ -1,125 +1,44 @@
-import Foundation
-import SwiftUI
 import MapKit
 import Shared
+import SwiftUI
 
+/// Les arrêts de la carte Transport.
 @MainActor
 final class TransitStopViewModel: ObservableObject {
-    @Published var transitStops: [TransitStop] = []
-    @Published var mergedStops: [MergedStop] = []
-    @Published var isLoadingStops = false
+    /// Ceux de tout le réseau.
+    @Published private(set) var mergedStops: [MergedStop] = []
+    /// Ceux que montre la carte, et un peu autour ; aucun de loin.
     @Published private(set) var visibleMergedStops: [MergedStop] = []
-    /// Les arrêts prêts pour la recherche de « Lignes et horaires » : un par nom et commune.
+    /// Les arrêts prêts pour la recherche de « Lignes et horaires » : un par lieu.
     @Published private(set) var searchStops: [LinesHub.SearchStop] = []
 
-    /// Non-@Published: updated by LiveMapRepresentable on every region change.
-    /// Not UI state — no view observes these directly.
-    var lastZoom: Double = 0
-    var lastRegion: MKCoordinateRegion?
+    /// Où en est la carte : aucune vue ne les observe.
+    private var lastZoom: Double = 0
+    private var lastRegion: MKCoordinateRegion?
 
-    // MARK: - Visibility
-
-    /// Called by LiveMapRepresentable.Coordinator on regionDidChangeAnimated.
+    /// La carte s'est arrêtée là.
     func updateVisibleStops(zoom: Double, region: MKCoordinateRegion) {
         lastZoom = zoom
         lastRegion = region
-        // Task breaks the synchronous UIKit delegate call stack, preventing
-        // "@Published during view update" runtime warnings.
-        Task { @MainActor in applyVisibleFilter() }
+        // La carte peut le dire pendant que SwiftUI met l'écran à jour : la suite attend qu'il ait fini
+        Task { applyVisibleFilter() }
     }
 
     private func applyVisibleFilter() {
-        guard lastZoom >= MapStyle.shared.ZOOM_STOPS, let region = lastRegion else {
-            visibleMergedStops = []
-            return
-        }
-        let halfLatSpan = region.span.latitudeDelta / 2
-        let halfLonSpan = region.span.longitudeDelta / 2
-        let minLat = region.center.latitude - halfLatSpan
-        let maxLat = region.center.latitude + halfLatSpan
-        let minLon = region.center.longitude - halfLonSpan
-        let maxLon = region.center.longitude + halfLonSpan
-        visibleMergedStops = mergedStops.filter { stop in
-            let lat = stop.coordinate.latitude
-            let lon = stop.coordinate.longitude
-            return lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon
-        }
+        let visible = lastZoom < MapStyle.shared.ZOOM_STOPS ? [] : mergedStops.visibleIn(region: lastRegion, buffer: .small) { $0.coordinate }
+        if visible != visibleMergedStops { visibleMergedStops = visible }
     }
-
-    // MARK: - Loading
 
     func loadTransitStops() async {
-        guard !isLoadingStops else { return }
-
-        await MainActor.run {
-            isLoadingStops = true
-        }
-        defer {
-            Task { @MainActor in
-                isLoadingStops = false
-            }
-        }
-
         do {
-            let stops = try await Task.withTimeout(seconds: NetworkConfiguration.heavyTimeout) {
-                try await TransitStopService.shared.fetchStops()
-            }
-
-            // ⚠️ CRITIQUE: Fusionner les arrêts HORS du MainActor (traitement lourd)
-            let (merged, searchable) = await Task.detached(priority: .userInitiated) {
-                let merged = StopMergingEngine.mergeNearbyStops(stops)
-                let searchable = LinesHub.shared.searchableStops(stops: merged.map {
-                    LinesHub.SearchStop(key: $0.id, name: $0.nom, commune: $0.stops.first?.commune ?? "", lines: $0.allLines)
-                })
-                return (merged, searchable)
+            let stops = try await TransitStopService.companion.shared.fetchStops()
+            // Ils sont des milliers : hors du fil de l'interface
+            (mergedStops, searchStops) = await Task.detached(priority: .userInitiated) {
+                (stops.map(MergedStop.init), LinesHub.shared.searchableStops(stops: stops))
             }.value
-
-            AppLogger.debug("✅ Stops: \(stops.count) arrêts → \(merged.count) arrêts fusionnés")
-
-            await MainActor.run {
-                transitStops = stops
-                mergedStops = merged
-                searchStops = searchable
-                applyVisibleFilter()
-            }
-        } catch is TaskTimeoutError {
-            AppLogger.debug("⏱️ Timeout arrêts (\(NetworkConfiguration.heavyTimeout)s)")
+            applyVisibleFilter()
         } catch {
-            AppLogger.debug("⚠️ Erreur arrêts (non-bloquante): \(error.localizedDescription)")
-        }
-    }
-
-    func loadAllPassagesForStop(stopId: Int) async {
-        guard let index = transitStops.firstIndex(where: { $0.id == stopId }) else {
-            AppLogger.debug("⚠️ Stops: Arrêt \(stopId) non trouvé")
-            return
-        }
-
-        guard !transitStops[index].isLoadingPassages else {
-            AppLogger.debug("⏳ Stops: Chargement déjà en cours pour arrêt \(stopId)")
-            return
-        }
-
-        transitStops[index].isLoadingPassages = true
-        defer {
-            if transitStops.indices.contains(index) {
-                transitStops[index].isLoadingPassages = false
-            }
-        }
-
-        do {
-            let passages = try await Task.withTimeout(seconds: NetworkConfiguration.fastTimeout) {
-                try await TransitStopService.shared.fetchPassagesForStop(stopId: stopId)
-            }
-            if transitStops.indices.contains(index) {
-                transitStops[index].passages = passages
-                transitStops[index].passagesLoaded = true
-            }
-            AppLogger.debug("✅ Stops: \(passages.count) passages chargés pour arrêt \(stopId)")
-        } catch is TaskTimeoutError {
-            AppLogger.debug("⏱️ Timeout passages arrêt \(stopId) (\(NetworkConfiguration.fastTimeout)s)")
-        } catch {
-            AppLogger.debug("⚠️ Erreur passages arrêt \(stopId) (non-bloquante): \(error.localizedDescription)")
+            AppLogger.debug("⚠️ Arrêts indisponibles : \(error.localizedDescription)")
         }
     }
 }

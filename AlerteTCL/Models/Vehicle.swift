@@ -7,19 +7,18 @@ struct Vehicle: Identifiable, Hashable {
     let id: String
     let latitude: Double
     let longitude: Double
+    /// Vers où il va, en degrés depuis le nord ; 0 si on ne le sait pas.
     let bearing: Double
     let lineRef: String
     let lineName: String
     let vehicleType: VehicleType
-    let destination: String
+    /// Le terminus de sa course ; nul tant qu'il est inconnu (`StopFinder`).
+    let destination: String?
     /// Sens SIRI normalisé : "A" aller, "R" retour, "" inconnu (cf. DirectionMatching).
     let direction: String
     let delay: Int
-    let status: String?
     let recordedAt: Date?
-    let validUntil: Date?
-    /// Le dernier arrêt atteint (MonitoredCall SIRI) : TCL ne donne jamais le prochain.
-    let lastStop: StopInfo?
+    let knownStop: StopInfo?
     
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -70,10 +69,9 @@ struct Vehicle: Identifiable, Hashable {
     var shared: Shared.Vehicle {
         Shared.Vehicle(
             id: id, latitude: latitude, longitude: longitude, bearing: bearing, lineRef: lineRef, lineName: lineName,
-            vehicleType: vehicleType.shared, destination: destination, direction: direction, delay: Int32(delay), status: status,
+            vehicleType: vehicleType.shared, destination: destination, direction: direction, delay: Int32(delay),
             recordedAtEpoch: recordedAt.map { KotlinLong(value: Int64($0.timeIntervalSince1970)) },
-            validUntilEpoch: validUntil.map { KotlinLong(value: Int64($0.timeIntervalSince1970)) },
-            lastStop: lastStop?.shared
+            knownStop: knownStop
         )
     }
 
@@ -86,15 +84,6 @@ struct Vehicle: Identifiable, Hashable {
         if m >= 5 || r == 0 { return "\(m) min" }
         return "\(m) min \(String(format: "%02d", r))"
     }
-}
-
-struct StopInfo: Identifiable, Hashable {
-    let id: String
-    let stopRef: String
-    let stopName: String?
-    let aimedArrivalTime: Date?
-    let aimedDepartureTime: Date?
-    let order: Int?
 }
 
 enum VehicleType: String, CaseIterable {
@@ -151,7 +140,6 @@ struct VehicleMonitoringDelivery: Codable {
 
 struct VehicleActivity: Codable {
     let RecordedAtTime: String?
-    let ValidUntilTime: String?
     let VehicleMonitoringRef: RefValue?
     let MonitoredVehicleJourney: MonitoredVehicleJourney?
 }
@@ -168,33 +156,16 @@ struct MonitoredVehicleJourney: Codable {
     let VehicleLocation: VehicleLocation?
     let Bearing: Double?
     let Delay: String?
-    let VehicleStatus: String?
     let MonitoredCall: MonitoredCall?
 }
 
 struct MonitoredCall: Codable {
     let AimedArrivalTime: String?
-    let ActualArrivalTime: String?
-    let ArrivalStatus: String?
     let AimedDepartureTime: String?
-    let ActualDepartureTime: String?
-    let DepartureStatus: String?
     let StopPointRef: RefValue?
-    let Order: Int?
 }
 
 struct VehicleLocation: Codable {
     let Longitude: Double?
     let Latitude: Double?
-}
-
-extension StopInfo {
-    var shared: Shared.StopInfo {
-        Shared.StopInfo(
-            id: id, stopRef: stopRef, stopName: stopName,
-            aimedArrivalTimeEpoch: aimedArrivalTime.map { KotlinLong(value: Int64($0.timeIntervalSince1970)) },
-            aimedDepartureTimeEpoch: aimedDepartureTime.map { KotlinLong(value: Int64($0.timeIntervalSince1970)) },
-            order: order.map { KotlinInt(value: Int32($0)) }
-        )
-    }
 }

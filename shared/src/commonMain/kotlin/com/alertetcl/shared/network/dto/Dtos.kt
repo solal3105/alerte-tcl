@@ -1,12 +1,19 @@
 package com.alertetcl.shared.network.dto
 
 import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.LinePath
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+
+// ─── Couches de Grand Lyon ───────────────────────────────────────────────────
+
+/** Une page d'une couche, et combien d'éléments la couche entière compte (voir `wholeLayer`). */
+@Serializable
+class LayerPage<Feature>(val features: List<Feature> = emptyList(), val numberMatched: Int = 0)
 
 // ─── Alerts ──────────────────────────────────────────────────────────────────
 
@@ -30,9 +37,6 @@ data class AlertDto(
 // ─── Stops ───────────────────────────────────────────────────────────────────
 
 @Serializable
-data class StopsResponse(val features: List<StopFeature> = emptyList())
-
-@Serializable
 data class StopFeature(
     val geometry: PointGeometry,
     val properties: StopProperties
@@ -43,7 +47,6 @@ data class StopProperties(
     val id: Int,
     val nom: String,
     val commune: String? = null,
-    val adresse: String? = null,
     val desserte: String? = null,
     val pmr: Boolean? = null
 )
@@ -69,16 +72,9 @@ data class PassageDto(
 
 // ─── Bus / Transit lines ─────────────────────────────────────────────────────
 
+/** Un tracé d'une ligne de bus, de métro, de funiculaire ou de tram. */
 @Serializable
-data class BusLineResponse(
-    val features: List<BusLineFeature> = emptyList(),
-    val numberMatched: Int? = null,
-    val numberReturned: Int? = null
-)
-
-@Serializable
-data class BusLineFeature(
-    val id: String,
+data class LineTraceFeature(
     val geometry: MultiLineGeometry,
     val properties: LineProperties
 )
@@ -91,16 +87,6 @@ data class BusTerminiResponse(val features: List<BusTerminiFeature> = emptyList(
 data class BusTerminiFeature(val properties: LineProperties)
 
 @Serializable
-data class TransitLineResponse(val features: List<TransitLineFeature> = emptyList())
-
-@Serializable
-data class TransitLineFeature(
-    val id: String,
-    val geometry: MultiLineGeometry,
-    val properties: LineProperties
-)
-
-@Serializable
 data class LineProperties(
     val ligne: String? = null,
     @SerialName("famille_transport") val familleTransport: String? = null,
@@ -111,16 +97,11 @@ data class LineProperties(
 @Serializable
 data class MultiLineGeometry(
     val type: String? = null,
-    val coordinates: List<List<List<Double>>> = emptyList()
+    /** Ses morceaux : les relier entre eux tracerait des lignes qui n'existent pas. */
+    val coordinates: List<LinePath> = emptyList()
 )
 
 // ─── Parking ─────────────────────────────────────────────────────────────────
-
-@Serializable
-data class ParkingResponse(
-    val features: List<ParkingFeature> = emptyList(),
-    val numberMatched: Int? = null
-)
 
 @Serializable
 data class ParkingFeature(
@@ -160,9 +141,6 @@ data class ParkingProperties(
 )
 
 // ─── Travaux ─────────────────────────────────────────────────────────────────
-
-@Serializable
-data class TravauxResponse(val features: List<TravauxFeature> = emptyList())
 
 @Serializable
 data class TravauxFeature(
@@ -255,7 +233,6 @@ data class VehicleMonitoringDelivery(
 data class VehicleActivity(
     @SerialName("VehicleMonitoringRef") val VehicleMonitoringRef: SiriValue? = null,
     @SerialName("RecordedAtTime") val RecordedAtTime: String? = null,
-    @SerialName("ValidUntilTime") val ValidUntilTime: String? = null,
     @SerialName("MonitoredVehicleJourney") val MonitoredVehicleJourney: MonitoredVehicleJourney? = null
 )
 
@@ -268,7 +245,6 @@ data class MonitoredVehicleJourney(
     @SerialName("VehicleLocation") val VehicleLocation: VehicleLocation? = null,
     @SerialName("Bearing") val Bearing: Double? = null,
     @SerialName("Delay") val Delay: String? = null,
-    @SerialName("VehicleStatus") val VehicleStatus: String? = null,
     @SerialName("MonitoredCall") val MonitoredCall: MonitoredCallDto? = null
 )
 
@@ -285,8 +261,7 @@ data class VehicleLocation(
 data class MonitoredCallDto(
     @SerialName("StopPointRef") val StopPointRef: SiriValue? = null,
     @SerialName("AimedArrivalTime") val AimedArrivalTime: String? = null,
-    @SerialName("AimedDepartureTime") val AimedDepartureTime: String? = null,
-    @SerialName("Order") val Order: Int? = null
+    @SerialName("AimedDepartureTime") val AimedDepartureTime: String? = null
 )
 
 // ─── Parc Relais ─────────────────────────────────────────────────────────────

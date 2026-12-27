@@ -3,6 +3,7 @@ package com.alertetcl.shared
 import com.alertetcl.shared.VelovForecastSamples.bundle
 import com.alertetcl.shared.VelovForecastSamples.leaf
 import com.alertetcl.shared.VelovForecastSamples.split
+import com.alertetcl.shared.VelovForecastSamples.stairs
 import com.alertetcl.shared.models.VelovFilter
 import com.alertetcl.shared.models.VelovForecastBundle
 import com.alertetcl.shared.models.VelovForecastControl
@@ -230,9 +231,25 @@ class VelovForecastTest {
         assertEquals(listOf(2.0, 3.0, 4.0, 5.0, 6.0), step.bikes.deciles)
     }
 
-    /** Résultat brut d'un arbre posé seul dans `bornes_p1`, auquel un objectif de régression laisse la somme telle quelle. */
+    /** Résultat brut d'arbres posés seuls dans `bornes_p1`, auxquels un objectif de régression laisse leur somme telle quelle. */
+    private fun rawOutput(trees: List<VelovForecastTree>, variables: List<String>, state: VelovForecastState): Double =
+        firstStep(bundle(variables = variables, forests = mapOf("bornes_p1" to VelovForecastForest("regression", trees))), state).docks.probability
+
     private fun rawOutput(tree: VelovForecastTree, variables: List<String>, state: VelovForecastState = VelovForecastState(2, 2, 6, 10)): Double =
-        firstStep(bundle(variables = variables, forests = mapOf("bornes_p1" to VelovForecastForest("regression", listOf(tree)))), state).docks.probability
+        rawOutput(listOf(tree), variables, state)
+
+    @Test
+    fun eachTreeOfAForestKeepsItsOwnNodesAndLeaves() {
+        val variables = listOf("velos0", "elec0")
+        val trees = listOf(
+            stairs(listOf(1.5, 3.5, 5.5), listOf(1.0, 2.0, 4.0, 8.0)), leaf(16.0),
+            split(decision = 2, feature = 1), stairs(listOf(4.5), listOf(32.0, 64.0))
+        )
+        for (electric in 0..3) for (mechanical in 0..5) {
+            val state = VelovForecastState(electric, mechanical, 6, 20)
+            assertEquals(trees.sumOf { rawOutput(it, variables, state) }, rawOutput(trees, variables, state), "$electric électriques, $mechanical classiques")
+        }
+    }
 
     @Test
     fun aVariableTheAppDoesNotKnowCountsAsMissing() {

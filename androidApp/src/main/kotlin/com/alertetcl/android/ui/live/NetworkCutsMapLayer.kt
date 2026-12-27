@@ -21,8 +21,8 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
-// Coupures du réseau sur la carte Transport : les morceaux en pointillés des lignes coupées en ce moment
-// (`NetworkCuts.linePieces`, module partagé, découpés avec les tracés dans `buildRoutesGeoJson`) et la
+// Coupures du réseau sur la carte Transport : les pointillés des lignes coupées en ce moment
+// (`NetworkCuts.drawnLine`, module partagé, dessinés avec les tracés dans `buildRoutesGeoJson`) et la
 // marque des arrêts touchés. Règles dans DESIGN.md (« Coupures du réseau »).
 
 internal const val CUT_ROUTES_LAYER = "cut-routes-layer"
@@ -38,8 +38,8 @@ private const val DENSITY = 3f
 internal data class MarkedStop(val position: LatLng, val mark: NetworkCuts.StopMark)
 
 /**
- * Pose ou met à jour les morceaux en pointillés des lignes coupées ([features], GeoJSON de chaque morceau,
- * avec sa ligne, sa couleur et son épaisseur), sous la première des couches [below] déjà présentes : sous les
+ * Pose ou met à jour les pointillés des lignes coupées ([features], GeoJSON de chaque ligne, avec son nom,
+ * sa couleur et son épaisseur), sous la première des couches [below] déjà présentes : sous les
  * tracés pleins, pour qu'une ligne qui roule sur la même voie se voie. On les touche pour ouvrir la page de
  * la ligne (propriété « line »).
  */

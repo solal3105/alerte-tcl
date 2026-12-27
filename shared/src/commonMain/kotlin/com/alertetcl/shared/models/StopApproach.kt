@@ -25,26 +25,26 @@ data class ApproachingVehicle(
 )
 
 /**
- * Où est mon bus : croise les positions SIRI (dernier arrêt atteint, son horaire prévu, retard) avec la
- * fiche horaire d'un sens pour dire, à un arrêt, combien d'arrêts il reste à chaque véhicule qui y vient
- * et quand il devrait y arriver. TCL ne donne que le dernier arrêt atteint : on compte depuis le suivant,
- * et un véhicule dont le dernier arrêt est celui demandé y est déjà passé. Rien n'est extrapolé depuis la position elle-même : l'estimation est
- * l'horaire prévu de la course corrigé du retard constaté par TCL. [StopBoard] ne la montre que
- * rattachée à un passage annoncé.
+ * Où est mon bus : croise les positions SIRI (un arrêt, son horaire prévu, le retard) avec la fiche horaire
+ * d'un sens pour dire, à un arrêt, combien d'arrêts il reste à chaque véhicule qui y vient et quand il
+ * devrait y arriver. L'arrêt donné est le dernier que le véhicule a atteint : on compte depuis le suivant, et
+ * celui dont c'est l'arrêt demandé y est déjà passé. Pour d'autres, c'est celui où il va
+ * ([StopInfo.isAhead]) : le dernier atteint est alors celui d'avant. Rien n'est extrapolé depuis la position
+ * elle-même : l'estimation est l'horaire prévu de la course corrigé du retard constaté par TCL. [StopBoard]
+ * ne la montre que rattachée à un passage annoncé.
  */
 object StopApproach {
-    const val TIME_ZONE = "Europe/Paris"
-
     /**
-     * Un véhicule dont le dernier arrêt est prévu dans plus d'une heure n'est pas en route : sa course
-     * n'a pas commencé (dépôt) ou ses horaires sont incohérents, comme ce bus à trois arrêts annoncé deux
+     * Un véhicule dont l'arrêt connu est prévu dans plus d'une heure n'est pas en route : sa course n'a
+     * pas commencé (dépôt) ou ses horaires sont incohérents, comme ce bus à trois arrêts annoncé deux
      * heures plus tard.
      */
-    const val LAST_STOP_HORIZON_SECONDS = 3600L
+    const val KNOWN_STOP_HORIZON_SECONDS = 3600L
 
     /**
      * Véhicules de la ligne et du sens de [timetable] qui vont encore desservir l'arrêt ([stopIds] :
-     * identifiants GeoServer de l'arrêt physique, [stopName] en secours), les plus proches d'abord.
+     * identifiants GeoServer de l'arrêt physique, [stopName] en secours), les plus proches d'abord. Celui
+     * dont la course finit à l'arrêt n'en est pas : personne n'y monte.
      */
     fun approaching(
         vehicles: List<Vehicle>,
@@ -52,24 +52,23 @@ object StopApproach {
         stopIds: List<Int>,
         stopName: String,
         nowEpochMs: Long,
-        timeZoneId: String = TIME_ZONE,
         limit: Int = 3
     ): List<ApproachingVehicle> {
         val targets = timetable.stopIndexes(stopIds.toSet(), stopName).toSet()
         if (targets.isEmpty()) return emptyList()
-        val serviceDate = LocalDate.parse(TimetableTime.serviceDateIso(nowEpochMs, timeZoneId))
+        val serviceDate = TimetableTime.serviceDate(nowEpochMs)
         val nowSec = nowEpochMs / 1000
         val result = ArrayList<ApproachingVehicle>()
         for (vehicle in vehicles) {
             if (TimetableKeys.keyFor(vehicle.lineName) != timetable.key) continue
             if (vehicle.direction.isNotEmpty() && vehicle.direction != timetable.dir) continue
-            if ((vehicle.lastStopTimeEpoch ?: nowSec) - nowSec > LAST_STOP_HORIZON_SECONDS) continue
-            val last = vehicle.lastStop ?: continue
-            val lastId = last.numericId ?: continue
-            val lastIndexes = timetable.stops.indices.filter { timetable.stops[it].id == lastId }
-            if (lastIndexes.isEmpty()) continue
-            val approach = fromIdentifiedTrip(vehicle, last, lastIndexes, targets, timetable, serviceDate, timeZoneId)
-                ?: fromStopOrder(vehicle, lastIndexes, targets, timetable)
+            if ((vehicle.knownStopTimeEpoch ?: nowSec) - nowSec > KNOWN_STOP_HORIZON_SECONDS) continue
+            val known = vehicle.knownStop ?: continue
+            val knownId = known.numericId ?: continue
+            val knownIndexes = timetable.stops.indices.filter { timetable.stops[it].id == knownId }
+            if (knownIndexes.isEmpty()) continue
+            val approach = fromIdentifiedTrip(vehicle, known, knownIndexes, targets, timetable, serviceDate)
+                ?: fromStopOrder(vehicle, known, knownIndexes, targets, timetable)
                 ?: continue
             result.add(approach)
         }
@@ -77,50 +76,56 @@ object StopApproach {
         return result.take(limit)
     }
 
-    /** Course reconnue par l'heure prévue au dernier arrêt atteint : nombre d'arrêts et estimation d'arrivée. */
+    /** Le rang du premier arrêt où le véhicule peut encore prendre quelqu'un, quand celui que donne TCL est au rang [known]. */
+    private fun StopInfo.nextFrom(known: Int): Int = if (isAhead) known else known + 1
+
+    /** Course reconnue par l'heure prévue à l'arrêt donné : nombre d'arrêts et estimation d'arrivée. */
     private fun fromIdentifiedTrip(
         vehicle: Vehicle,
-        last: StopInfo,
-        lastIndexes: List<Int>,
+        known: StopInfo,
+        knownIndexes: List<Int>,
         targets: Set<Int>,
         timetable: LineTimetable,
-        serviceDate: LocalDate,
-        timeZoneId: String
+        serviceDate: LocalDate
     ): ApproachingVehicle? {
-        val aimedEpoch = last.aimedArrivalTimeEpoch ?: last.aimedDepartureTimeEpoch ?: return null
-        val aimedMinutes = TimetableTime.serviceMinutes(aimedEpoch * 1000, timeZoneId)
-        val candidates = timetable.departures(lastIndexes, serviceDate).filter { abs(it.minutes - aimedMinutes) <= 1 }
+        val aimedEpoch = known.aimedTimeEpoch ?: return null
+        val aimedMinutes = TimetableTime.serviceMinutes(aimedEpoch * 1000)
+        val candidates = timetable.departures(knownIndexes, serviceDate).filter { abs(it.minutes - aimedMinutes) <= 1 }
         for (departure in candidates) {
             val calls = timetable.calls(departure.tripIndex, departure.shiftMinutes)
-            val lastCall = calls.firstOrNull { it.stopIndex == departure.stopIndex && it.minutes == departure.minutes } ?: continue
-            val target = calls.drop(lastCall.position + 1).firstOrNull { it.stopIndex in targets } ?: continue
-            val eta = aimedEpoch + (target.minutes - lastCall.minutes) * 60L + vehicle.delay
-            return ApproachingVehicle(vehicle, target.position - lastCall.position - 1, lastCall.stop.name, target.minutes, eta, waitingAtStart = lastCall.position == 0)
+            val call = calls.firstOrNull { it.stopIndex == departure.stopIndex && it.minutes == departure.minutes } ?: continue
+            val next = known.nextFrom(call.position)
+            val target = calls.drop(next).dropLast(1).firstOrNull { it.stopIndex in targets } ?: continue
+            val eta = aimedEpoch + (target.minutes - call.minutes) * 60L + vehicle.delay
+            return ApproachingVehicle(vehicle, target.position - next, calls.getOrNull(next - 1)?.stop?.name, target.minutes, eta, waitingAtStart = call.position == 0)
         }
         return null
     }
 
     /**
      * Course inconnue : on compte les arrêts sur l'ordre du sens (quais regroupés), sans heure. Seulement
-     * quand toutes les courses passant par le dernier arrêt desservent ensuite l'arrêt demandé : sur une
+     * quand toutes les courses passant par l'arrêt donné repartent ensuite de l'arrêt demandé : sur une
      * ligne à branches (121), un bus de l'autre branche n'y viendra pas.
      */
     private fun fromStopOrder(
         vehicle: Vehicle,
-        lastIndexes: List<Int>,
+        known: StopInfo,
+        knownIndexes: List<Int>,
         targets: Set<Int>,
         timetable: LineTimetable
     ): ApproachingVehicle? {
         val groups = timetable.stopGroups
-        val lastGroup = groups.indexOfFirst { group -> group.stopIndexes.any { it in lastIndexes } }
+        val knownGroup = groups.indexOfFirst { group -> group.stopIndexes.any { it in knownIndexes } }
         val targetGroup = groups.indexOfFirst { group -> group.stopIndexes.any { it in targets } }
-        if (lastGroup < 0 || targetGroup <= lastGroup) return null
-        val serving = timetable.patterns.filter { pattern -> pattern.any { it in lastIndexes } }
+        val next = known.nextFrom(knownGroup)
+        if (knownGroup < 0 || targetGroup < next) return null
+        val serving = timetable.patterns.filter { pattern -> pattern.any { it in knownIndexes } }
         val allReach = serving.all { pattern ->
-            val from = pattern.indexOfFirst { it in lastIndexes }
-            pattern.drop(from + 1).any { it in targets }
+            pattern.drop(known.nextFrom(pattern.indexOfFirst { it in knownIndexes })).dropLast(1).any { it in targets }
         }
         if (!allReach) return null
-        return ApproachingVehicle(vehicle, targetGroup - lastGroup - 1, groups[lastGroup].name, null, null, waitingAtStart = timetable.isDepartureOnly(lastIndexes))
+        // Celui d'avant dépend de la branche d'où vient le véhicule
+        val lastName = if (known.isAhead) null else groups[knownGroup].name
+        return ApproachingVehicle(vehicle, targetGroup - next, lastName, null, null, waitingAtStart = timetable.isDepartureOnly(knownIndexes))
     }
 }

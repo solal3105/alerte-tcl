@@ -1,10 +1,10 @@
 package com.alertetcl.shared.models
 
+import com.alertetcl.shared.util.LYON_TIME
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
@@ -44,24 +44,23 @@ object TimetableTime {
     fun serviceMinutes(now: LocalDateTime): Int =
         now.hour * 60 + now.minute + (if (now.hour < SERVICE_DAY_START_HOUR) MINUTES_PER_DAY else 0)
 
-    // Variantes sans types kotlinx.datetime, pour l'appel depuis Swift.
+    // Les mêmes à un instant donné : c'est l'heure de Lyon qui compte, pas celle du téléphone.
 
-    private fun localNow(epochMillis: Long, timeZoneId: String): LocalDateTime =
-        Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.of(timeZoneId))
+    private fun local(epochMillis: Long): LocalDateTime = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(LYON_TIME)
 
-    /** Journée de service courante au format `yyyy-MM-dd`. */
-    fun serviceDateIso(epochMillis: Long, timeZoneId: String): String =
-        serviceDate(localNow(epochMillis, timeZoneId)).toString()
+    fun serviceDate(epochMillis: Long): LocalDate = serviceDate(local(epochMillis))
 
-    fun serviceMinutes(epochMillis: Long, timeZoneId: String): Int =
-        serviceMinutes(localNow(epochMillis, timeZoneId))
+    /** Journée de service au format `yyyy-MM-dd`. */
+    fun serviceDateIso(epochMillis: Long): String = serviceDate(epochMillis).toString()
+
+    fun serviceMinutes(epochMillis: Long): Int = serviceMinutes(local(epochMillis))
 
     /** Instant (epoch, secondes) d'une heure de fiche [minutes] de la journée de service [isoDate]. */
-    fun epochSeconds(isoDate: String, minutes: Int, timeZoneId: String): Long {
+    fun epochSeconds(isoDate: String, minutes: Int): Long {
         val date = LocalDate.parse(isoDate).plus(minutes / MINUTES_PER_DAY, DateTimeUnit.DAY)
         val inDay = minutes % MINUTES_PER_DAY
         return LocalDateTime(date.year, date.monthNumber, date.dayOfMonth, inDay / 60, inDay % 60)
-            .toInstant(TimeZone.of(timeZoneId)).epochSeconds
+            .toInstant(LYON_TIME).epochSeconds
     }
 
     /** Date `yyyy-MM-dd` décalée de [days] jours. */
@@ -102,7 +101,16 @@ data class TimetableLineSummary(
     val color: String = "",
     val textColor: String = "",
     val directions: List<TimetableDirectionSummary> = emptyList()
-)
+) {
+    /**
+     * Le sens d'une carte de la fiche d'un arrêt : [code], celui que sert son quai, sinon celui que désigne [destination]. Null quand elle ne
+     * le dit pas : une course qui s'arrête avant le bout de la ligne (le T4 vers « Gare Part-Dieu Villette ») ne nomme aucun des deux.
+     */
+    fun directionOf(code: String?, destination: String): String? =
+        directions.firstOrNull { it.dir == code }?.dir
+            ?: directions.singleOrNull { DirectionMatching.namesMatch(it.headsign, destination) }?.dir
+            ?: directions.singleOrNull()?.dir
+}
 
 @Serializable
 data class TimetableDirectionSummary(
@@ -117,10 +125,6 @@ data class TimetableStop(val id: Int, val name: String)
 
 /** Arrêt présenté dans la liste d'un sens : un nom, et les indices des quais qui le portent. */
 data class TimetableStopGroup(val name: String, val stopIndexes: List<Int>)
-
-/** Une course : motif d'arrêts [p], calendrier [s], heures de passage [t] (une par arrêt du motif). */
-@Serializable
-data class TimetableTrip(val p: Int, val s: Int, val t: List<Int>)
 
 /** Passage d'une course à un arrêt donné. */
 data class TimetableDeparture(
@@ -158,16 +162,19 @@ data class LineTimetable(
     val stops: List<TimetableStop> = emptyList(),
     val patterns: List<List<Int>> = emptyList(),
     val services: List<List<Int>> = emptyList(),
-    val trips: List<TimetableTrip> = emptyList()
+    val trips: TimetableTrips = TimetableTrips(emptyList())
 ) {
     val validFromDate: LocalDate by lazy { LocalDate.parse(validFrom) }
     val validToDate: LocalDate by lazy { LocalDate.parse(validTo) }
 
-    /** Position de chaque arrêt dans chaque motif (null si le motif ne le dessert pas). */
+    /** Position de chaque arrêt dans chaque motif (null si le motif ne le dessert pas). Une boucle finit là d'où elle part : c'est son départ qui compte. */
     private val positionInPattern: List<Map<Int, Int>> by lazy {
-        patterns.map { pattern -> pattern.withIndex().associate { (pos, stopIndex) -> stopIndex to pos } }
+        patterns.map { pattern -> pattern.withIndex().reversed().associate { (pos, stopIndex) -> stopIndex to pos } }
     }
     private val serviceDays: List<Set<Int>> by lazy { services.map { it.toSet() } }
+
+    /** Là où finissent les courses de ce sens, terminus partiels compris. */
+    private val ends: List<String> by lazy { patterns.map { stops[it.last()].name }.distinct() }
 
     /** Décalage de [date] par rapport au premier jour couvert, ou null hors période. */
     fun dayOffset(date: LocalDate): Int? {
@@ -205,7 +212,7 @@ data class LineTimetable(
     fun stopIndexes(stopIds: Set<Int>, stopName: String? = null): List<Int> {
         val byId = stops.indices.filter { stops[it].id in stopIds }
         if (byId.isNotEmpty() || stopName == null) return byId
-        return stops.indices.filter { DirectionMatching.namesMatch(stops[it].name, stopName) }
+        return stops.indices.filter { DirectionMatching.sameName(stops[it].name, stopName) }
     }
 
     /**
@@ -215,8 +222,25 @@ data class LineTimetable(
      */
     fun isArrivalOnly(stopIndexes: Collection<Int>): Boolean {
         val used = patterns.filter { pattern -> pattern.any { it in stopIndexes } }
-        return used.isNotEmpty() && used.all { pattern -> pattern.indices.filter { pattern[it] in stopIndexes }.all { it == pattern.lastIndex } }
+        return used.isNotEmpty() && used.none { it.leaves(stopIndexes) }
     }
+
+    /**
+     * Une course que TCL annonce à l'arrêt vers [destination] en repart-elle ? Non quand elle y finit : TCL l'annonce comme les autres,
+     * mais personne n'y monte. Null quand aucune course de ce sens ne passe ici pour aller là.
+     */
+    fun leavesFor(destination: String, stopIndexes: Collection<Int>): Boolean? {
+        val named = endsNamed(destination)
+        val used = patterns.filter { pattern -> stops[pattern.last()].name in named && pattern.any { it in stopIndexes } }
+        return if (used.isEmpty()) null else used.any { it.leaves(stopIndexes) }
+    }
+
+    /** Une course de ce tracé repart de l'arrêt : il n'en est pas que le terminus. */
+    private fun List<Int>.leaves(stopIndexes: Collection<Int>): Boolean = dropLast(1).any { it in stopIndexes }
+
+    /** Les terminus de ce sens que désigne [destination], écrite à la façon de TCL : le même nom, sinon le plus approchant. */
+    private fun endsNamed(destination: String): List<String> =
+        ends.filter { DirectionMatching.sameName(it, destination) }.ifEmpty { ends.filter { DirectionMatching.namesMatch(it, destination) } }
 
     /**
      * Vrai quand l'arrêt n'est que le point de départ de ce sens : un véhicule qui y est encore n'a pas
@@ -232,7 +256,7 @@ data class LineTimetable(
      * branche (la 121 vers Saint-Germain), c'est lui et non le terminus général du sens qui fait le titre.
      */
     fun terminusFrom(stopIndexes: Collection<Int>): String? =
-        patterns.filter { pattern -> pattern.dropLast(1).any { it in stopIndexes } }
+        patterns.filter { it.leaves(stopIndexes) }
             .map { stops[it.last()].name }
             .distinct()
             .singleOrNull()
@@ -243,11 +267,10 @@ data class LineTimetable(
      * desservi en route (Debourg sur le métro B), ou quand la fiche ne connaît pas les deux noms.
      */
     fun isBranch(destination: String, terminus: String): Boolean {
-        val endsAt = { name: String -> patterns.filter { DirectionMatching.namesMatch(stops[it.last()].name, name) } }
-        val toDestination = endsAt(destination)
-        val toTerminus = endsAt(terminus)
-        return toDestination.isNotEmpty() && toTerminus.isNotEmpty() &&
-            toTerminus.none { pattern -> pattern.any { DirectionMatching.namesMatch(stops[it].name, destination) } }
+        val destinations = endsNamed(destination)
+        val ends = endsNamed(terminus)
+        return destinations.isNotEmpty() && ends.isNotEmpty() &&
+            patterns.none { pattern -> stops[pattern.last()].name in ends && pattern.any { stops[it].name in destinations } }
     }
 
     /** Variante Swift : journée de service au format `yyyy-MM-dd`. */
@@ -285,19 +308,18 @@ data class LineTimetable(
         shiftMinutes: Int = 0,
         keep: (Int) -> Int?
     ) {
-        val active = serviceDays.indices.filter { offset in serviceDays[it] }.toSet()
-        if (active.isEmpty()) return
-        trips.forEachIndexed { tripIndex, trip ->
-            if (trip.s !in active) return@forEachIndexed
-            val positions = positionInPattern.getOrNull(trip.p) ?: return@forEachIndexed
+        val runs = BooleanArray(serviceDays.size) { offset in serviceDays[it] }
+        for (trip in 0 until trips.size) {
+            if (!runs.getOrElse(trips.service(trip)) { false }) continue
+            val positions = positionInPattern.getOrNull(trips.pattern(trip)) ?: continue
+            val pattern = patterns[trips.pattern(trip)]
             for (stopIndex in stopIndexes) {
                 val pos = positions[stopIndex] ?: continue
-                val minutes = keep(trip.t[pos]) ?: continue
-                val pattern = patterns[trip.p]
+                val minutes = keep(trips.time(trip, pos)) ?: continue
                 result.add(
                     TimetableDeparture(
                         minutes = minutes,
-                        tripIndex = tripIndex,
+                        tripIndex = trip,
                         stopIndex = stopIndex,
                         terminus = stops[pattern.last()].name,
                         isTerminus = pos == pattern.lastIndex,
@@ -314,9 +336,9 @@ data class LineTimetable(
      * avant roule jusqu'au bout.
      */
     fun tripStartMinutes(departure: TimetableDeparture): Int {
-        val trip = trips[departure.tripIndex]
-        val pos = positionInPattern[trip.p][departure.stopIndex] ?: return departure.minutes
-        return departure.minutes - (trip.t[pos] - trip.t[0])
+        val trip = departure.tripIndex
+        val pos = positionInPattern[trips.pattern(trip)][departure.stopIndex] ?: return departure.minutes
+        return departure.minutes - (trips.time(trip, pos) - trips.time(trip, 0))
     }
 
     /** Tous les arrêts d'une course avec leurs heures, dans l'ordre de passage. */
@@ -324,9 +346,22 @@ data class LineTimetable(
 
     /** Variante avec le décalage d'une course de nuit ([TimetableDeparture.shiftMinutes]) : ses heures passent en « +1 ». */
     fun calls(tripIndex: Int, shiftMinutes: Int): List<TimetableCall> {
-        val trip = trips.getOrNull(tripIndex) ?: return emptyList()
-        val pattern = patterns.getOrNull(trip.p) ?: return emptyList()
-        return pattern.mapIndexed { pos, stopIndex -> TimetableCall(pos, stopIndex, stops[stopIndex], trip.t[pos] + shiftMinutes) }
+        if (tripIndex !in 0 until trips.size) return emptyList()
+        val pattern = patterns.getOrNull(trips.pattern(tripIndex)) ?: return emptyList()
+        return pattern.mapIndexed { pos, stopIndex -> TimetableCall(pos, stopIndex, stops[stopIndex], trips.time(tripIndex, pos) + shiftMinutes) }
+    }
+
+    companion object {
+        /**
+         * Des deux sens d'une ligne, celui dont une course passe à l'arrêt pour aller à [destination], de préférence une qui en repart :
+         * à un quai qui sert les deux, c'est ce qui dit le sens d'une course plus courte que la ligne. Null quand aucun ne la connaît.
+         */
+        fun goingTo(destination: String, directions: List<LineTimetable>, stopIds: List<Int>, stopName: String): LineTimetable? {
+            val known = directions.mapNotNull { direction ->
+                direction.leavesFor(destination, direction.stopIndexes(stopIds.toSet(), stopName))?.let { leaves -> direction to leaves }
+            }
+            return (known.firstOrNull { (_, leaves) -> leaves } ?: known.firstOrNull())?.first
+        }
     }
 }
 
@@ -336,4 +371,7 @@ object TimetableTexts {
     fun staleNotice(validToLong: String): String =
         "Ces horaires ne sont plus à jour : ils étaient valables jusqu'au $validToLong. " +
             "Les nouvelles fiches n'ont pas encore pu être chargées ; fiez-vous aux prochains passages affichés à l'arrêt."
+
+    /** Quand la ligne n'a pas de fiche horaire, ou qu'aucune ne connaît cette destination. */
+    fun unpublished(line: String, destination: String): String = "Aucune fiche horaire n'est publiée pour la ligne $line vers $destination."
 }

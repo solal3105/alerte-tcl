@@ -34,9 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.alertetcl.shared.viewmodels.AlertsViewModel
-import com.alertetcl.shared.viewmodels.LiveVehiclesViewModel
+import com.alertetcl.shared.models.DataOutage
 import kotlinx.coroutines.launch
 import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.theme.Tokens
@@ -59,16 +57,7 @@ fun DataSourceErrorsSheet(
             leading = { Icon(Icons.Filled.Warning, null, tint = Tokens.warning, modifier = Modifier.size(24.dp)) }
         )
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-        Text(
-            run {
-                val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                if (h >= 22 || h < 6)
-                    "Il est probable que Grand Lyon coupe ses serveurs la nuit. Pas d'inquiétude, tout reviendra demain matin !"
-                else
-                    "Ces erreurs sont généralement temporaires. Réessayez dans quelques instants."
-            },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text(DataOutage.OUTLOOK, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
         HorizontalDivider()
         Spacer(Modifier.height(12.dp))
@@ -155,7 +144,7 @@ private fun ErrorRow(
                 Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(4.dp))
-            Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(DataOutage.of(error).message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
             Spacer(Modifier.height(8.dp))
             TextButton(
                 onClick = onRetry,

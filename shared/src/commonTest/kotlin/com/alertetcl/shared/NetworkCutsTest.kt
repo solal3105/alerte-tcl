@@ -1,6 +1,7 @@
 package com.alertetcl.shared
 
 import com.alertetcl.shared.geo.LatLng
+import com.alertetcl.shared.geo.LinePath
 import com.alertetcl.shared.geo.fastDistance2D
 import com.alertetcl.shared.models.AlertIdentity
 import com.alertetcl.shared.models.CutWindow
@@ -8,10 +9,12 @@ import com.alertetcl.shared.models.CutWindowDto
 import com.alertetcl.shared.models.LineTimetable
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
+import com.alertetcl.shared.models.NetworkLine
 import com.alertetcl.shared.models.PassageGroup
 import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTrip
+import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.util.parsePassageEpoch
 import kotlin.test.Test
@@ -72,6 +75,21 @@ class NetworkCutsTest {
         // Sans coupure, chaque tracé reste entier.
         assertEquals(listOf(listOf(NetworkCuts.RoutePiece(there, cut = false)), listOf(NetworkCuts.RoutePiece(back, cut = false))),
             NetworkCuts.linePieces(listOf(there, back), emptyList()))
+    }
+
+    @Test
+    fun aLineIsDrawnWithSolidAndDottedPaths() {
+        val b = NetworkCuts.mapCuts(file, sunday).single { it.line == "B" }
+        val there = LinePath.of(listOf(LatLng(45.75, 4.80), LatLng(45.75, 4.81)))
+        val back = LinePath.of(listOf(LatLng(45.75005, 4.81), LatLng(45.75005, 4.80)))
+        val line = NetworkLine("B", isTram = false, listOf(there, back))
+        val whole = NetworkCuts.drawnLine(line, emptyList())
+        assertEquals(line.paths, whole.solid)
+        assertTrue(whole.dotted.isEmpty())
+        // Arrêtée : l'aller et le retour se superposent, un seul porte les pointillés.
+        val stopped = NetworkCuts.drawnLine(line, listOf(b))
+        assertTrue(stopped.solid.isEmpty())
+        assertEquals(listOf(there.points), stopped.dotted.map { it.points })
     }
 
     @Test
@@ -230,7 +248,7 @@ class NetworkCutsTest {
             stops = listOf(TimetableStop(1, "Gare de Vaise"), TimetableStop(2, "Garibaldi"), TimetableStop(3, "Gare de Vénissieux")),
             patterns = listOf(listOf(0, 1, 2)),
             services = listOf((0..60).toList()),
-            trips = listOf(1270, 1278, 1286, 1294).map { TimetableTrip(p = 0, s = 0, t = listOf(it, it + 13, it + 25)) }
+            trips = TimetableTrips(listOf(1270, 1278, 1286, 1294).map { TimetableTrip(p = 0, s = 0, t = intArrayOf(it, it + 13, it + 25)) })
         )
         val window = listOf(CutWindow(at("2026-11-23 21:20:00"), at("2026-11-24 01:30:00")))
         val group = PassageGroup("D", "A", "Gare de Vénissieux", 2, emptyList())

@@ -10,7 +10,7 @@ textes, règles d'état) vivent dans le module partagé Kotlin et ne sont jamais
 Toutes les couleurs sémantiques viennent de `AppColors` (module partagé, `shared/.../design/AppColors.kt`).
 Une vue n'emploie jamais une couleur système nommée (`.blue`, `Color.Red`, `0xFF43A047`…). Côté
 iOS, les jetons se lisent par `Color.appAccent`, `.appSuccess`, `.appWarning`, `.appError`,
-`.appFavorite` et par les extensions `TransportMode.color`, `VehicleType.clusterColor`,
+`.appFavorite` et par les extensions `TransportMode.color`,
 `AlertSeverity.color`, `TravauxImportance.color`, `Parking.availabilityColor`. Côté Android, par
 l'objet `Tokens` (`ui/theme/Tokens.kt`) qui expose les mêmes noms à Compose.
 
@@ -23,9 +23,8 @@ l'objet `Tokens` (`ui/theme/Tokens.kt`) qui expose les mêmes noms à Compose.
 | error | `#D32F2F` | `#EF5350` | perturbation majeure, position obsolète, parking complet, fermé |
 | favorite | `#F9A825` | `#FFD54F` | étoile des lignes favorites |
 | mapChrome | `#F2F2F7` | `#1C1C1E` | haut des cartes « Autour de moi », sous le titre et les filtres : la carte en sort par un dégradé de transparence posé par les vues |
-| introMapLand | `#EEF0F3` | `#22252B` | sol du plan dessiné des illustrations Vélo'v de l'intro |
-| introMapStreet | `#FFFFFF` | `#33373F` | rues de ce plan |
-| introMapWater | `#BBD7F2` | `#1E3A5A` | Rhône et Saône de ce plan |
+| iconGreen | `#5FF483` à `#36DA62` | `#11402F` | disque de l'icône de l'application, qui sert de décor à l'accueil |
+| iconBlue | `#0089FE` à `#14B4FD` | `#0E3260` | secteur bleu de ce disque |
 
 L'accent est fixe sur les deux plateformes : Android n'emprunte pas la couleur du fond d'écran
 (couleur dynamique Material désactivée) pour que l'interface soit la même que sur iOS.
@@ -38,23 +37,28 @@ jamais utilisée pour représenter une ligne.
 
 Les tracés des lignes sur la carte prennent la couleur officielle de la ligne, avec une épaisseur par
 mode définie une fois (`MapStyle` : métro 4, tramway 3,5, funiculaire 3, bus C 2,5, bus 2), une légère
-transparence et, sur Android, un liseré clair qui les détache du fond. Toucher un véhicule isole sa
+transparence et, sur Android, un liseré clair qui les détache du fond. Quatre lignes sont blanches chez
+TCL (la 113, l'A32…) : leur tracé est gris, et leurs flèches ont la couleur du texte de leur badge
+(`LineColors`), sinon elles se perdent dans le plan. Toucher un véhicule isole sa
 ligne : seuls ses véhicules et son tracé restent visibles, quels que soient les réglages de tracés, le
 bandeau trafic s'efface et un bandeau décrit le véhicule (ligne, direction, fraîcheur de la position,
-retard, dernier arrêt) avec deux boutons, « Voir plus » pour sa fiche et « Fermer » pour tout
-réafficher (bouton rond en haut à droite). Le véhicule touché porte un halo à la couleur de sa ligne
-sur la carte. Le même bandeau, sans « Voir plus », sert au filtre lancé depuis la fiche d'un arrêt.
+retard, arrêt) avec deux boutons, « Voir plus » pour sa fiche et « Fermer » pour tout
+réafficher (bouton rond en haut à droite). Le véhicule touché, et lui seul, devient sur la carte sa
+miniature en 3D (« Dessins des véhicules »). Le même bandeau, sans « Voir plus », sert au filtre lancé depuis la fiche d'un arrêt.
 Chaque véhicule est un disque à la couleur de sa ligne portant le pictogramme de son type (bus, tram,
 trolley, navigone…), son numéro de ligne dans une capsule juste en dessous, et sa flèche de cap :
 rien d'autre que la couleur de la ligne sur un véhicule. Le délai depuis la dernière position ne se
 lit que dans la fiche du véhicule. La grille de zoom est partagée (`MapStyle` : points sous 13,5,
-arrêts à 14,5, badges de lignes sur les arrêts à 16), convertie sur iPhone depuis la largeur visible.
+arrêts à 14,5, badges de lignes sur les arrêts et véhicules qui suivent les rues à 16), convertie sur
+iPhone depuis la largeur visible.
 
 Ce qui bouge passe devant ce qui ne bouge pas. Du dessous vers le dessus : les lignes coupées en
 pointillés, les tracés des lignes, les arrêts (ceux du métro devant ceux du tram, devant ceux des bus),
 les marques des arrêts touchés par une coupure, les véhicules, et le véhicule touché tout en haut (`MapMarkerOrder` sur iPhone, ordre des couches sur Android). Un véhicule ne masque jamais un
 arrêt qu'il croise : l'arrêt reste dessous, visible dès que le véhicule repart. Toucher la carte ouvre
 le marqueur du dessus.
+
+Sous un arrêt, de près, ses quatre premières lignes dans l'ordre du réseau, le métro et le tram d'abord, puis « +N ».
 
 Sur la carte Transport, deux boutons ronds seulement, les filtres et la position, et en bas à gauche la
 capsule « Lignes et horaires » (voir plus bas). La vue satellite se règle dans les filtres. Les boutons
@@ -76,15 +80,17 @@ numéros de lignes qui ont disparu du réseau sont retirés des filtres au charg
 
 La fiche d'un arrêt répond à une question : quand passe mon bus, et puis-je y croire ? Chaque passage a
 un seul état, calculé dans le module partagé (`StopBoard`, `PassageStatus`, testés) et lu par la fiche
-d'arrêt, la grille horaire et la carte : Théorique → Suivi en direct → À l'approche → Passé.
+d'arrêt, la grille horaire et la carte : Théorique → Suivi en direct → À l'approche. Une fois le bus
+passé, il quitte la fiche et se grise dans la grille.
 L'état croise trois sources qui ne se rafraîchissent pas au même rythme : les annonces TCL de l'arrêt,
 les positions des véhicules (`StopApproach` : arrêts restants, horaire prévu de la course corrigé du
-retard) et la fiche horaire. Pour un véhicule, TCL ne donne que le dernier arrêt qu'il a atteint, jamais
-le prochain, et sa position a toujours au moins 45 s de retard : les arrêts restants se comptent depuis
-le suivant, un véhicule dont le dernier arrêt est celui de l'usager y est déjà passé, et rien n'affirme
+retard) et la fiche horaire. Pour un véhicule, TCL ne donne qu'un arrêt : le dernier qu'il a atteint ou, pour
+le Navigône et une quinzaine de lignes, le prochain (`StopInfo.isAhead`). Sa position a toujours au moins
+45 s de retard : les arrêts restants se comptent depuis celui qui suit le dernier atteint, un véhicule dont le
+dernier arrêt est celui de l'usager y est déjà passé, et rien n'affirme
 où il se trouve à l'instant. Un véhicule n'apparaît que rattaché à un passage annoncé (son arrivée
 estimée à moins de 10 min de l'annonce), dont il donne alors l'heure : jamais un chiffre à part qu'on
-ne saurait relier à rien. Un véhicule dont le dernier arrêt est prévu dans plus d'une heure n'est pas
+ne saurait relier à rien. Un véhicule dont l'arrêt est prévu dans plus d'une heure n'est pas
 en route et n'est pas compté. Tout se recalcule chaque seconde avec l'heure
 courante, jamais à partir du délai texte de TCL. Un bus dont le dernier arrêt atteint précède celui de
 l'usager et qui y est attendu dans moins de trois minutes est « À l'approche » partout. Il n'y a pas
@@ -100,11 +106,13 @@ titre, ou celui de la branche quand toutes les courses de l'arrêt y vont, liens
 - le gros texte est un délai (« 4 min »), un mot (« À l'approche ») ou, au-delà d'une
   heure, l'heure ; jamais une heure passée. L'heure exacte suit en petit, « jusqu'à Debourg » pour une
   course qui s'arrête avant, « vers St Germain Gare » pour une course de l'autre branche (121),
-  « Dernier passage » le cas échéant ; un bus encore garé au départ de sa course n'est rattaché à
-  aucun passage (il n'est pas parti : l'annonce TCL fait foi) ;
-- devant, la source : point vert qui pulse pour le direct, horloge grise pour l'horaire prévu ;
-- quand le véhicule est reconnu, une mini-ligne (les derniers arrêts avant le vôtre, le véhicule
-  dessus) et une phrase : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant · À l'heure », « Dernier
+  annoncée ou seulement prévue, « Dernier passage » le cas échéant, sur deux lignes s'il le faut : où
+  s'arrête une course se lit toujours en entier. Un bus encore garé au départ de sa course n'est rattaché
+  à aucun passage (il n'est pas parti : l'annonce TCL fait foi) ;
+- devant, la source : point vert qui pulse pour le direct (à une quinzaine d'images par seconde : il bat tant que la fiche reste ouverte),
+  horloge grise pour l'horaire prévu ;
+- quand le véhicule est reconnu, une mini-ligne (les derniers arrêts avant le vôtre, le dessin de
+  profil du véhicule dessus) et une phrase : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant · À l'heure », « Dernier
   arrêt atteint : Choulans, encore 2 arrêts avant le vôtre ». L'âge de la position ne
   s'affiche que lorsqu'elle date (plus de 45 s), en gris, et le délai prend alors un « ~ ». Toucher
   cette zone cadre la carte sur le véhicule et l'arrêt ;
@@ -116,15 +124,37 @@ Sur iOS, « Ajouter au widget » suit les cartes.
 
 Chaque couleur a un seul sens : la palette de la ligne pour son badge et sa mini-ligne, le vert pour le
 direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire. La ponctualité « À l'heure »
-est grise. Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`)
-et un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché.
+est grise. Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
+
+Les quais d'un arrêt, les bouts de ligne et la fiche horaire de chaque sens répondent chacun de leur côté. `StopSheetAnswers` (module
+partagé, testé) reçoit leurs réponses et dit quoi montrer ; les deux plateformes demandent et dessinent. Rien ne s'écrit avant d'être
+su, et ce qui est affiché ne s'en va pas :
+
+- la fiche s'ouvre avec la première carte qui a quelque chose à dire : un passage reçu ou, dès qu'un quai a répondu, des horaires
+  prévus (la nuit, un quai qui tarde ne les retient pas) ;
+- un quai qui répond ne change que ses propres passages, et un quai que le réseau lâche garde les derniers ;
+- un sens sans passage dit « Chargement des horaires… » tant que son quai ou sa fiche horaire n'a pas répondu, puis « Aucun passage
+  prévu aujourd'hui ni demain. », ou « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas ;
+- un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché, ni une course qui y finit au milieu d'autres qui en
+  repartent : TCL annonce les arrivées comme les départs, mais personne n'y monte (`leavesFor`). Tant que la fiche horaire n'est pas lue,
+  leur destination, au nom de l'arrêt, les laisse deviner : une carte ou un passage peut venir un instant plus tard, jamais s'en aller ;
+- quand il n'y a aucun sens à montrer, la fiche dit pourquoi (`StopNotice`) : on ne fait qu'arriver à cet arrêt, aucun passage n'est
+  annoncé, ou le réseau manque, avec « Réessayer ».
 
 Dans la grille horaire du jour, le départ suivi porte le même état : un départ ne se grise qu'une fois
 le bus passé (le premier passage à venir est rattaché à sa course), à défaut deux minutes après son
-heure, et la section « En direct » écrit les passages avec le même gros texte. Le bandeau d'un véhicule
-touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », et sa fiche reprend
-« Dernier arrêt atteint » avec le nom seul : ni heure ni « dans N min », l'horaire prévu de cet arrêt
-ne dit pas quand le véhicule y est passé (remarque de Solal du 4 octobre 2026). Le bandeau se retire
+heure, et la section « En direct » écrit les passages avec le même gros texte, ceux des courses plus
+courtes que la ligne compris : la grille les compte aussi. Le titre dit où l'on va ce jour-là : le bout de
+la ligne ou, un jour où aucune course n'y va (le T4 pendant les vacances), là où elles finissent, sans
+repère à côté de chaque minute. Titre, heures, minutes et repères de la légende viennent de
+`TimetableDay` (module partagé, testé), préparés une fois par jour affiché ; l'heure avance chaque
+seconde, mais une rangée ne se redessine que quand l'un de ses départs passe. La grille s'ouvre sur
+l'heure du prochain départ, puis reste où on l'a laissée.
+
+Le bandeau d'un véhicule touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », ou « Prochain arrêt :
+Saint-Vincent · À l'heure » quand c'est lui que TCL donne, et sa fiche reprend ce titre avec le nom seul : ni heure ni
+« dans N min », l'horaire prévu de cet arrêt ne dit pas quand le véhicule y est passé (remarque de Solal du
+4 octobre 2026). Un arrêt ou un terminus dont on n'a pas le nom ne s'écrit pas. Le bandeau se retire
 tant qu'une fiche d'arrêt est ouverte.
 
 La présentation est la même sur iOS (`TransitStopViews.swift`, `TimetableViews.swift`) et Android
@@ -133,16 +163,13 @@ La présentation est la même sur iOS (`TransitStopViews.swift`, `TimetableViews
 
 ## Autour de moi
 
-L'onglet « Autour de moi » (Transport, Vélo'v, Autour de moi, Info : quatre onglets) s'ouvre sur la
-carte de la ville, immobile et centrée sur la position, sous un voile qui s'épaissit vers le bas ;
-par-dessus, des tuiles de verre neutre, avec un pictogramme à l'accent sur un disque bleuté (une seule
-couleur pour tout l'accueil), une par entrée de `CityTile` (module partagé, dans l'ordre de
-l'énumération) : « Parkings voiture », « Arceaux vélos » et « Places deux-roues motorisés », deux par
-rangée, une tuile seule sur sa rangée prenant toute la largeur, puis « Travaux » en pleine largeur. Les
-Vélo'v n'y sont plus : ils ont leur onglet (refonte du 1er décembre 2026, voir « Vélo'v »). Chaque tuile
-porte son titre, une ligne descriptive (`CityTile.title` / `subtitle`, couleur `AppColors.cityTile`) et,
-quand la donnée est là, le chiffre du moment en couleur : places libres, chantiers en cours
-(`CityOverview.liveLine`, chargé par `CityOverviewService`, chaque source indépendante).
+L'onglet « Autour de moi » (Transport, Vélo'v, Autour de moi, Info : quatre onglets) s'ouvre sur la carte de la ville,
+immobile et centrée sur la position, sous un voile qui s'épaissit vers le bas ; par-dessus, des tuiles de verre neutre,
+chacune avec le tram de l'icône dans une petite scène (« Mascotte »), une par entrée de `CityTile` (module partagé, dans
+l'ordre de l'énumération) : « Parkings voiture », « Arceaux vélos » et « Places deux-roues motorisés », deux par rangée, une
+tuile seule sur sa rangée prenant toute la largeur, puis « Travaux » en pleine largeur. Les Vélo'v n'y sont plus : ils ont
+leur onglet (refonte du 1er décembre 2026, voir « Vélo'v »). Chaque tuile porte son titre et une ligne descriptive
+(`CityTile.title` / `subtitle`).
 
 Une tuile ouvre la carte correspondante (parkings ou chantiers). Sur iOS elle est poussée dans une
 `NavigationStack` : bouton de retour système, geste de balayage, titre de la tuile en ligne, barre
@@ -161,8 +188,8 @@ répond au toucher sans délai ; jamais un effet de verre posé par-dessus un bo
 chaque carte (`MapTopBar` : retour, titre, recherche et filtres des Vélo'v) est posé sur un dégradé de
 `appMapChrome` vers le transparent, et le bas, derrière la barre d'onglets, sur le même dégradé à
 l'envers (`MapBottomFade`) : la barre d'onglets se lit sur n'importe quel fond et garde la teinte du
-haut, en clair comme en sombre. Aucun des deux ne capte de toucher. Jamais de verre dans du verre :
-l'icône d'une tuile est sur un disque uni. L'accent de l'application est la teinte de toute l'interface
+haut, en clair comme en sombre. Aucun des deux ne capte de toucher. Jamais de verre dans du verre.
+L'accent de l'application est la teinte de toute l'interface
 (interrupteurs compris), pas la couleur « primaire » du système. La fiche d'un parking ne montre que ce
 que la donnée contient (plus de « type d'usagers » ni de « type d'ouvrage » inventés).
 
@@ -171,70 +198,43 @@ est posée sur l'onglet Vélo'v (`NewBadges.showsVelovForecast`) : tant que la p
 (chaque plateforme le retient et le note dès que la barre d'heure de la carte s'affiche), qu'une
 prévision peut s'y montrer, et jusqu'au 1er mars 2027 à minuit, heure de Lyon.
 
-## Écran d'intro
+## Accueil
 
-À la première ouverture, et une fois après chaque mise à jour qui change la révision du contenu, les
-deux applications présentent les nouveautés de la version : une page par sujet, dans l'ordre fixé par
-`Intro` (module partagé, testé). La première page porte l'icône de l'application et annonce la version dans
-son titre ; les suivantes sont illustrées par une capture de l'écran concerné (assets
-`Intro…` sur iOS, `drawable-nodpi/intro_…` sur Android, les mêmes images sur les deux plateformes et
-sur le site), recadrée sur la partie qui montre la nouveauté, avec des coins arrondis, un liseré clair et une
-ombre portée. iOS ajoute une page où trois widgets réels sont rendus avec les vues de l'extension, et la
-dernière page liste des corrections avec une coche verte sur une carte de verre.
+À la première ouverture, l'accueil fait connaissance en trois écrans au plus, sans jamais couper le mouvement : l'icône
+de l'application s'ouvre et son tram en sort, puis on choisit les lignes qu'on prend, puis on dit si l'on donne sa
+position. Qui avait déjà l'application voit une seule page (`IntroStep.NEWS`), une fois par mise à jour qui change
+`Intro.REVISION`. Les textes et l'ordre viennent d'`Intro`, l'avancement d'`IntroProgress`, le décor et les véhicules
+d'`IconBackdrop`, `WelcomeStage` et `WelcomeMove` (module partagé, testés) ; chaque plateforme retient la révision vue
+(`intro.seenRevision` dans les préférences iOS, `intro_seen_revision` dans le stockage Android). Vues : `IntroView.swift`,
+`IntroScene.swift` et `IntroCard.swift` sur iOS, `ui/intro/` sur Android.
 
-L'illustration glisse moins vite que la page pendant le balayage, le titre puis le texte arrivent en
-cascade, et deux halos à l'accent dérivent derrière le contenu en se replaçant à chaque page. En bas,
-des capsules d'avancement et le bouton principal plein à l'accent, dont le libellé vient du module
-partagé et dit où l'on arrive : « Suivant », puis « Voir la carte » sur la dernière page au
-lancement, « Fermer » quand l'intro a été rouverte depuis l'onglet Info. « Passer l'intro » reste offert en
-haut à droite jusqu'à l'avant-dernière page. L'intro passe avant les demandes de position et de
-notifications, et reste consultable en entier depuis l'onglet Info par « Revoir la présentation ». Chaque
-plateforme retient la révision vue (`intro.seenRevision` dans les préférences iOS,
-`intro_seen_revision` dans le stockage Android).
+L'accueil va à l'essentiel (demande de Solal du 24 décembre 2026 : aucun détail inutile), et rien ne doit y saccader (demande du
+26 décembre) : c'est une vidéo et des images que le système déplace, jamais de la 3D calculée sur le moment.
 
-Après une mise à jour, l'intro ne montre que les pages arrivées depuis la révision vue
-(`Intro.pages(includeWidgets, seenRevision, forecastAvailable)`) ; la première d'entre elles tient lieu
-d'annonce, son titre doit donc se comprendre seul. Une première
-utilisation voit toutes les pages, celles de la prévision juste après celle des stations Vélo'v.
-
-Les pages de la prévision (`IntroVisual.isVelovForecast`) attendent qu'une prévision soit disponible sur
-le téléphone : l'intro ne présente pas une fonction qu'on ne trouverait pas dans l'application. Chaque
-plateforme lit la prévision au lancement avant de décider d'ouvrir l'intro ; sans modèle, l'intro fait
-comme si ces pages n'existaient pas et enregistre la révision atteinte (`Intro.reachedRevision`), si
-bien qu'elles paraissent seules au premier lancement qui suit l'arrivée du modèle. Depuis l'onglet Info,
-même règle.
-
-### Pages de la prévision Vélo'v (révision 2)
-
-Trois pages, pas davantage (demande de Solal du 17 novembre 2026 : sept étaient trop), écrites en vraies
-phrases, jamais en slogans. Elles racontent une matinée de semaine et sont toutes illustrées par une
-animation dessinée dans l'application, jamais par une capture : la démonstration `VelovForecastDemo`
-(module partagé, testée) donne une vraie `VelovForecastSheet` et les marqueurs de huit stations, et les
-illustrations les dessinent avec les briques de la fiche et de la carte (graphique, piste des chances,
-marqueurs, barre d'heure). Ce que l'on voit dans l'intro est donc trait pour trait ce que l'on
-trouve ensuite. Aucun texte dans les vues : tout vient du module partagé.
-
-Mise en scène commune :
-- l'illustration occupe la scène du haut, posée sur une carte de verre arrondie (rayon 30) avec une
-  ombre douce ; derrière, les halos prennent la couleur Vélo'v au lieu de l'accent ;
-- titre en 30 gras arrondi, texte en 16 secondaire, qui arrivent en cascade après l'illustration ;
-- chaque animation repart de zéro quand sa page passe devant, et tourne en boucle tant qu'elle reste
-  devant ; les chiffres qui changent défilent, et les marqueurs s'élargissent en ressort quand une
-  fourchette remplace un nombre ;
-- avec « Réduire les animations », chaque page montre son image la plus parlante, sans boucle.
-
-Les pages :
-1. **Carte** (`VELOV_FORECAST_MAP`) : un plan dessiné (sol `introMapLand`, rues `introMapStreet`, Saône
-   et Rhône `introMapWater`) avec les huit `pins` et leurs vrais marqueurs, et en bas la barre d'heure de
-   la carte (`VelovForecastMapPanel`), dont un doigt fait glisser le pouce d'étape en étape de `TOUR` ;
-   les marqueurs changent de chiffre et de couleur sur son passage.
-2. **Fourchette** (`VELOV_FORECAST_RANGE`) : le graphique de la fiche se dessine de gauche à droite, puis
-   le repère de l'échéance le parcourt, une accolade marque la fourchette à côté de lui, et la lecture de la fiche
-   au-dessus écrit la fourchette et « 8 fois sur 10 ».
-3. **Chances** (`VELOV_FORECAST_CHANCE`) : une jauge circulaire (pourcentage et palier, couleur
-   `velovChance`) au-dessus de la bande des chances de la fiche, sur laquelle un pouce avance (le seul
-   endroit où cette bande en porte un) ; la période à risque (`panel.risk`) apparaît quand il entre dans
-   le rouge.
+- **Un seul véhicule à la fois** : le tram de l'icône, puis celui de la dernière ligne choisie, qui arrive en roulant
+  pendant que l'autre s'en va ; l'autre attend qu'il soit prêt, pour que la scène ne soit jamais vide. Sa girouette porte le
+  numéro et la destination. Quand le même modèle sert la ligne suivante, il reste, sa girouette change et il s'en réjouit ; les
+  lignes de tram gardent celui de l'icône, qui n'a pas de girouette.
+- **Le décor est l'icône elle-même**, agrandie jusqu'à remplir l'écran : disque `iconGreen`, secteur `iconBlue`, aux
+  teintes de nuit quand le téléphone est en sombre. Au départ, l'icône dessinée et la première image du film se superposent ;
+  sur Android, l'écran de démarrage, qui montre déjà l'icône, reste là jusqu'à ce que la nôtre soit dessinée.
+- **Une carte en bas de l'écran** (coins de 34, fond du système) porte un titre en 28 gras, une phrase ou deux en 17, un
+  bouton plein à l'accent et au plus un bouton discret. Sa hauteur suit son contenu. Ni points d'avancement, ni
+  compteur, ni « Passer » : chaque question a son « plus tard ». Un bouton de verre ramène à l'écran d'avant.
+- **Les lignes** sont toutes là, par famille, dans leurs couleurs ; en toucher une la suit aussitôt (`LineSubscriptions`),
+  la cercle et la coche. « Choisir plus tard » devient « Continuer » dès qu'une ligne est suivie.
+- **Une question du téléphone ne vient qu'après un geste qui l'explique** : les notifications quand on continue avec des
+  lignes suivies, ou plus tard avec la cloche d'une ligne ; la position sur « Utiliser ma position ». Cet écran ne paraît
+  pas si la personne a déjà répondu.
+- **La position a son repère** : quand l'écran la demande, une goutte au bleu de l'icône tombe du ciel à côté du véhicule,
+  qui s'en réjouit. C'est le seul objet de l'accueil avec les véhicules, sur ce seul écran.
+- **À la fin**, la vraie carte se découvre par un disque qui grandit, comme l'icône au début. Elle s'est chargée dessous
+  pendant le dernier écran. Position donnée : le repère bondit jusqu'au milieu de la carte et s'y enfonce, le disque s'ouvre
+  à cet endroit, celui où la carte met notre position ; elle s'y est cadrée sans glisser, pour être en place avant lui.
+  Sinon, le véhicule s'en va et le disque s'ouvre au même endroit.
+- Avec « Réduire les animations », tout est en place d'emblée. Quand le texte est très grand, il défile et les boutons
+  restent à l'écran. Sans réseau, la liste des lignes propose de réessayer et « Choisir plus tard » reste offert. Le
+  lecteur d'écran ne lit que la carte : la scène est un décor.
 
 ## Onglet Info
 
@@ -252,23 +252,38 @@ data.grandlyon.com ; SYTRAL Mobilités pour les arrêts, tracés et horaires GTF
 mention d'indépendance), et un pied de page sur une ligne. Faits vérifiés sur le web. Une seule
 teinte, l'accent.
 
+## Ouverture d'une carte
+
+Une carte s'ouvre là où l'on est, d'un coup, sans montrer toute la ville avant : là où le téléphone nous savait en dernier, puis elle
+glisse jusqu'à nous si nous sommes ailleurs (`MapOpening`, module partagé, testé). Elle ne nous suit pas ensuite, et reste où elle est si
+on l'a déplacée entre-temps. Sans position autorisée, ou à plus de 80 km de Lyon, où elle serait vide, elle montre la ville. Quand on
+revient sur un onglet, sa carte est où on l'avait laissée ; une fois l'application fermée, même par le téléphone, elle s'ouvre de nouveau
+là où l'on est.
+
+Une carte cachée par une feuille va d'un coup où elle doit être, sans glisser : un arrêt choisi dans la recherche est déjà au milieu quand
+la feuille se ferme.
+
+Le bouton « Ma position » (`LocateButton`) répond toujours : il amène la carte sur nous, en demandant la position au téléphone la première
+fois. Si on l'a refusée, ou si la localisation du téléphone est coupée, une fenêtre du système dit laquelle des deux et mène aux
+réglages (`LocationRefusal`, module partagé) ; au retour, la carte y va d'elle-même. Jamais de bouton qui ne fait rien.
+
 ## Filtres de la carte Transport
 
 Une feuille en quatre parties, dans cet ordre : « Bus d'un arrêt » quand une ligne est isolée ;
 « Carte » (vue satellite, tracés des bus, des trams, du métro et du funiculaire, chaque ligne avec son
 pictogramme sur carré teinté) ; « Véhicules affichés »
-(un interrupteur par type présent sur la carte, avec le nombre de véhicules) ; « Lignes » (recherche,
+(un interrupteur par type présent sur la carte, avec le dessin du véhicule et leur nombre) ; « Lignes » (recherche,
 favoris, toutes les lignes, dix d'abord). « Tout réafficher » dans la barre quand un filtre est actif.
 Les lignes scolaires « Junior Direct » (JD…) n'apparaissent ni sur les arrêts ni dans les prochains
-passages (`TransitStop.isDisplayedLine`, module partagé, testé).
+passages (`TransitStop.isDisplayedLine`, module partagé, testé). Un arrêt où ne passent qu'elles n'est
+pas sur la carte : sa fiche n'aurait rien à dire.
 
 ## Vélo'v
 
 Les Vélo'v ont leur onglet, le deuxième, entre Transport et Autour de moi (refonte du 1er décembre
 2026 ; iOS `VelovMapView`, Android `ui/velov/VelovScreen.kt`). La carte Transport ne montre toujours que
 le réseau TCL (décision du 19 septembre 2026). Les stations viennent du relais `/velov` (données
-ouvertes du Grand Lyon), relevées à l'ouverture, toutes les minutes et au retour dans l'application. La
-carte s'ouvre sur la position quand elle est connue.
+ouvertes du Grand Lyon), relevées à l'ouverture, toutes les minutes et au retour dans l'application.
 
 **La carte.** En haut, sur le dégradé de `MapTopBar`, la capsule de verre « Où allez-vous ? » (voir
 « Trajet Vélo'v ») et, dessous, les filtres en capsules (`VelovFilter` : Tous, Classiques, Électriques,
@@ -347,8 +362,9 @@ comme pour une place.
 - le graphique des 24 heures : la valeur la plus probable (trait), la fourchette 10-90 (bande claire) et
   la fourchette 30-70 (bande soutenue), de l'état réel (premier point) à la dernière échéance, sur une
   échelle de 0 à la capacité, seul nombre écrit sur l'axe. Les courbes sont lissées sur trois échéances
-  pour le dessin ; la fourchette écrite, elle, ne l'est pas. Un trait pointillé marque minuit, avec le
-  nom du jour qui commence ;
+  pour le dessin ; la fourchette écrite, elle, ne l'est pas. Un trait pointillé marque minuit, avec à sa
+  droite le nom du jour qui commence ; il n'est pas écrit quand la place y manque, tard dans la nuit : à
+  gauche, il se lisait avec le nombre de l'échelle comme une date (« lundi 16 ») ;
 - la bande des chances, sous le graphique et alignée sur lui, qui prend la couleur du palier de chaque
   échéance, puis les heures rondes. Ni pouce ni piste de curseur : le doigt glisse sur le graphique, la
   bande ou les heures, et l'échéance choisie est marquée sur le graphique par un trait vertical et un
@@ -480,12 +496,99 @@ relais par son nom. « Station Vélo'v » (petit, moyen, écran verrouillé) sui
 par défaut, ou une station fixée. « Travaux autour de moi » (petit, moyen, grand) montre la carte du
 système autour de la position avec les chantiers dessinés comme dans l'application, et la liste des
 plus proches ; sans position, le centre de Lyon. Toucher un widget ouvre la fiche correspondante dans
-l'application.
+l'application, et une ligne perturbée de « Trafic sur mes lignes » sa page, à la place de ce qui y était resté ouvert.
 
 Dans l'application, la galerie « Widgets » (onglet Info, carte « Sur l'écran d'accueil ») montre chaque
 widget rendu avec des données d'exemple, ses tailles, et la façon de le régler ; la feuille « Ajouter au
 widget » d'une fiche d'arrêt permet de cocher plusieurs sens à la fois et se termine par « Voir les
 widgets ».
+
+## Dessins des véhicules
+
+Un véhicule est représenté partout par le même dessin en 3D, fait d'après celui qui roule à Lyon : métro
+de la ligne B, funiculaire de Fourvière, trambus et trolleybus Hess, bus Iveco, bus articulé, Navigône ;
+le tramway est la mascotte de l'application. `VehicleModel` (module partagé, testé) choisit le modèle : le
+numéro de parc d'un véhicule suivi en direct dit sa série, donc un C13 articulé et un C13 à perches n'ont pas
+le même dessin ; une ligne sans véhicule connu prend le modèle de son mode dans l'index des fiches horaires.
+
+Quatre images par modèle, chacune en deux versions, de jour et avec les fenêtres allumées pour le thème
+sombre : petite, grande, l'air embêté, et de profil. De trois quarts, les huit modèles sont à la même échelle et posés sur
+la même ligne de sol (`VehicleDrawing`, module partagé, qui fixe aussi la place réservée à chaque endroit).
+L'ombre et les perches débordent de cette place : la carte qui accueille le dessin ne les rogne pas.
+
+| Endroit | Dessin |
+|---|---|
+| Bandeau du véhicule touché | petit, à gauche, le badge de la ligne en dessous |
+| Fiche du véhicule | grand, en haut de la première carte, avec le nom du modèle |
+| Prochains passages d'un arrêt | de profil, sur la mini-ligne |
+| Filtres de la carte | petit, un par type présent |
+| « Toutes les lignes » | petit, devant le titre de chaque famille |
+| Page d'une ligne | grand, à côté de ce qui s'y passe : content quand elle circule, l'air embêté quand elle est perturbée ou coupée |
+
+Un dessin ne remplace jamais un mot : le nom du modèle, de la ligne ou de la famille est toujours écrit à côté, et le lecteur
+d'écran ne l'annonce pas. Il ne se colore pas, ne se retourne pas et ne se recadre pas. Jamais de véhicule souriant à côté
+d'une coupure, d'une perturbation ou d'une panne : c'est à cela que sert l'air embêté. iOS : `VehicleIllustration` et
+`VehicleProfile` (`Views/Components/VehicleIllustration.swift`, images dans `Assets.xcassets/Vehicules`) ; Android : les mêmes
+noms (`ui/components/VehicleIllustration.kt`, images `vehicule_*` dans `drawable-nodpi` et `drawable-night-nodpi`).
+
+### En 3D
+
+Un véhicule ne bouge en 3D qu'à deux endroits : sa fiche et, quand on le suit, la carte Transport (« Sur la carte »). Sur sa
+fiche, le dessin paraît d'abord, puis le même véhicule en 3D prend exactement
+sa place : il salue, tourne sous le doigt qui glisse sur le côté, revient de trois quarts quand on le lâche et réagit quand on
+le touche. Le doigt qui part vers le haut ou vers le bas fait défiler la fiche. Avec « Réduire les animations », il ne bouge que
+sous le doigt. Si le téléphone ne peut pas le dessiner, ou pas assez vite, le dessin reste. Ailleurs, ce qui bouge est une
+vidéo (« Mascotte ») ou une image déplacée (« Accueil »), qui ne demandent presque rien au téléphone.
+
+### Sur la carte
+
+Les marqueurs de la carte Transport ne changent pas (« Couleurs »). Un seul véhicule s'y montre en 3D : celui qu'on suit, donc
+celui qu'on a touché (demande de Solal du 26 décembre 2026 ; tous en miniature à la fois, on ne lisait vite plus rien et la carte
+saccadait). Dès que sa première image est prête, sa miniature prend la place de son marqueur, vue de haut et tournée vers où il
+va, dans un cercle à la couleur de sa ligne posé sur la chaussée, le numéro de sa ligne dans une capsule à ses pieds. Elle reste
+là à toutes les hauteurs et grandit avec le zoom, moins vite que les rues. La toucher la fait réagir, comme sur sa fiche. TCL ne
+dit pas vers où sont tournés le Navigône et les bus d'une quinzaine de lignes : ils le sont dans le sens où ils ont avancé et, tant
+qu'on ne les a pas vus bouger, vers leur prochain arrêt (`Headings`). Un véhicule dont le cap reste inconnu garde son marqueur : on ne
+saurait pas comment tourner sa miniature. Le métro et le funiculaire n'ont pas de position en direct, ils n'y sont donc pas.
+
+Quand la carte s'incline ou tourne, la miniature la suit comme un objet posé sur la chaussée (`MiniatureCamera`, module partagé,
+testé) : au fond elle est plus petite et se voit de plus bas, devant elle est plus grande et se voit de plus haut, et elle reste
+dans l'alignement de sa rue. Le numéro de sa ligne, lui, se lit d'aussi loin. En thème sombre, fenêtres et phares sont allumés ;
+sur la vue satellite, il fait toujours jour.
+
+Au niveau des rues (`MapStyle.ZOOM_STREETS`), et à toutes les hauteurs pour celui qu'on suit, un véhicule va d'une position
+connue à la suivante par les rues de sa ligne (`StreetRoutes`, module partagé, testé) au lieu de couper à travers les immeubles,
+et s'arrête toujours à la dernière position reçue : la carte ne devine jamais où est un véhicule. Quand TCL le donne soudain dans
+l'autre sens, à un terminus par exemple, il se retourne en moins d'une seconde.
+
+Son modèle est allégé pour cette taille (`MapMiniature.file`) : deux fois et demie moins de triangles que sur la fiche pour le
+tram, cinq fois moins pour les autres, sans différence visible. Une image n'est peinte que si ce qu'on doit voir change. Sur
+iPhone, sa toile suit la carte à chaque image d'écran (`MiniatureStage`) ; Android donne ses images à MapLibre, trente fois par
+seconde au plus (`FollowedVehicle`).
+
+### Mascotte
+
+Le tram de l'icône est la mascotte de l'application. En dehors de l'accueil, il joue de petites scènes sur fond transparent
+(`Film`, module partagé), des vidéos qui partent d'une image fixe et y reviennent, avec leur version de nuit :
+
+| Écran | Ce qu'il fait |
+|---|---|
+| « Parkings voiture » (« Autour de moi ») | il se gare en marche arrière et frôle le panneau, qui fait un tour sur lui-même |
+| « Arceaux vélos » | le vélo se cabre, il veut faire pareil et retombe lourdement |
+| « Places deux-roues motorisés » | le scooter démarre, il lui répond, et ils prennent les virages ensemble |
+| « Travaux » | le cône saute, et son casque reste en l'air avant de retomber de travers |
+| « Mes lignes » quand on n'en suit aucune | il pousse la cloche de l'épaule, et elle sonne |
+| Une recherche qui ne donne rien (lignes et arrêts, adresses, arrêts d'une ligne) | il cherche, d'un côté puis de l'autre |
+| Une carte dont les données n'arrivent pas | l'antenne tombée, il essaie de la relever |
+| La même carte la nuit, quand Grand Lyon coupe ses serveurs | il dort |
+
+Dans « Autour de moi », les scènes passent l'une après l'autre : une seule bouge à la fois, et rien ne bouge hors de l'écran ni
+avec « Réduire les animations ». Le texte dit toujours tout ce qu'il faut savoir ; avec un très grand texte, la scène passe
+au-dessus et lui laisse la largeur (`PictureAndText`), et une carte en panne s'en passe. Jamais à côté d'une heure, d'un nombre
+de vélos ou d'une perturbation, jamais dans une liste. Vues : `FilmView` et `NothingFound` sur les deux plateformes ; ce
+qu'écrit une carte en panne vient de `DataOutage` (module partagé, testé), comme la pastille de la carte Transport et la feuille
+qu'elle ouvre. Un téléphone sans réseau le dit, même la nuit : ce ne sont pas les serveurs qui se reposent. Cette feuille se
+ferme d'elle-même quand tout est revenu.
 
 ## Badge de ligne
 
@@ -506,9 +609,11 @@ le texte voisin, qui se raccourcit le premier. iOS : `LineSquareBadge` et la cap
 Toute feuille commence par le même en-tête : un titre, un sous-titre facultatif, éventuellement un
 badge ou une icône à gauche, et un bouton « Fermer » à droite. Android : `SheetHeader`
 (`ui/components/SheetHeader.kt`) ; iOS : barre de navigation avec le titre et un bouton « Fermer »
-ou « Annuler ». Les feuilles à choix (options de notification, filtres) s'ouvrent à leur pleine
-hauteur ; les fiches (véhicule, arrêt, parking, chantier) s'ouvrent à mi-hauteur et se déploient,
-sauf la fiche d'une station Vélo'v qui a une prévision (« Prévision Vélo'v »).
+ou « Annuler ». Sur Android, toute feuille est une `BottomSheet` (`ui/components/BottomSheet.kt`), qui
+s'arrête sous la barre d'état et se déploie quand le clavier s'ouvre. Les feuilles à choix (options de
+notification, filtres) s'ouvrent à leur pleine hauteur ; les fiches (véhicule, arrêt, parking, chantier)
+s'ouvrent à mi-hauteur et se déploient, sauf la fiche d'une station Vélo'v qui a une prévision
+(« Prévision Vélo'v »).
 Aucune feuille ne porte de bandeau décoratif (dégradé, halo) : la couleur d'un mode ne sert qu'à
 l'icône ou au libellé du mode, jamais de fond.
 
@@ -524,9 +629,11 @@ ressentir. Le vocabulaire est celui du voyageur : ligne, arrêt, sens, passage, 
 
 Chaque écran qui charge des données a trois états et un message pour chacun :
 
-- chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ;
-- vide : une icône, une phrase qui dit ce qui manque et, si possible, l'action pour y remédier
-  (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page) ;
+- chargement : un indicateur et « Chargement… » (ou un texte plus précis, « Chargement des horaires… ») ; au centre d'une
+  carte, seulement si les données se font attendre plus d'une seconde (`MapLoadingOverlay`, `MapLoadingCard`) ;
+- vide : une phrase qui dit ce qui manque et, si possible, l'action pour y remédier ; quand c'est une recherche qui ne
+  donne rien, la mascotte au-dessus (« Mascotte ») ; sinon une icône
+  (« Mes lignes » vide dit comment suivre une ligne avec la cloche de sa page, que la mascotte fait sonner) ;
 - erreur : la phrase traduite du module partagé (`ApiError`), jamais un message technique brut,
   et un bouton « Réessayer ».
 
@@ -538,7 +645,7 @@ de service), « Perturbation » (retards et déviations importantes), « Informa
 travaux prévus). Suivre une ligne (la cloche de sa page) est un abonnement (`LineSubscriptions`) :
 la ligne entre dans « Mes lignes » et ses alertes deviennent des notifications, avec le choix des types
 d'alertes dans la feuille « Notifications ». Les lignes favorites (l'étoile) ne servent qu'aux filtres
-de la carte. Toucher une notification ouvre la page de sa ligne. Les dates des alertes s'écrivent par
+de la carte. Toucher une notification ouvre la page de sa ligne, à la place de ce qui était resté ouvert. Les dates des alertes s'écrivent par
 `AlertDates` (« Il y a 12 min », « 14:30 », « 15 sept. », « Jusqu'au 16 sept. à 06:00 »).
 
 ## Coupures du réseau
@@ -553,7 +660,7 @@ La carte ne dessine qu'une coupure en cours, placée sur le réseau et à des he
 Solal du 26 décembre 2026, à la place des repères et du pointillé gris) : là où la ligne ne roule pas, son
 tracé devient un simple pointillé à sa propre couleur, de la même épaisseur, sans liseré ni repère. Une
 ligne coupée en entier l'est d'un bout à l'autre ; un tronçon fermé l'est seulement entre ses deux bornes
-(`NetworkCuts.linePieces`, module partagé, découpe le tracé de la ligne là où il suit le tronçon). Là où
+(`NetworkCuts.drawnLine`, module partagé, découpe le tracé de la ligne là où il suit le tronçon). Là où
 l'aller et le retour se superposent, un seul porte les points : deux suites décalées feraient des tirets. Le
 pointillé passe sous les tracés pleins : sur un tronc commun, on voit la ligne qui roule. Toucher une ligne
 en pointillés ouvre sa page. Aucun texte sur la carte, et rien d'autre ne change : la carte se relit
@@ -592,12 +699,15 @@ Le trafic, les horaires et les coupures annoncées n'ont qu'une entrée, sans on
 et horaires » en bas à gauche de la carte Transport, en verre, avec jusqu'à trois lignes suivies touchées
 (leur badge et le signe de leur coupure) puis « +N » ; le titre s'efface quand la place manque. Elle ouvre une
 feuille à mi-hauteur, qui se déploie dès qu'on cherche ou qu'on ouvre une page ; chaque page garde le
-retour et « Fermer ». Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
+retour et « Fermer ». Revenir en arrière, ici comme dans les horaires, rend la page telle qu'on l'avait laissée : l'endroit où on
+lisait, la recherche et le jour choisi (`StackedPage` sur Android). Tout ce qui s'y écrit vient de `LinesHub` et `NetworkCuts` (module partagé, testés) ;
 iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
 
-- Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts (un par lieu, avec
-  toutes leurs lignes ; toucher un arrêt referme la feuille et ouvre sa fiche sur la carte), puis les
-  lignes dont le nom commence par la saisie ou dont un terminus la contient.
+- Recherche « Ligne, arrêt ou terminus », sans tenir compte des accents : les arrêts, un par lieu, avec
+  toutes leurs lignes, puis les lignes dont le nom commence par la saisie ou dont un terminus la contient.
+  Deux arrêts de même nom à moins de 500 mètres sont le même lieu, même sur deux communes. Toucher un
+  arrêt referme la feuille et ouvre sur la carte la fiche du lieu entier : toutes les lignes annoncées par
+  la recherche y sont.
 - « Mes lignes » : les lignes suivies, en peu de place (`LinesHub.myLinesSummary`, demande de Solal du 26
   décembre 2026). Chaque ligne qui a quelque chose à dire (coupée, perturbée, coupée plus tard dans la
   journée) a sa rangée, les plus touchées d'abord : son badge et une phrase qui dit comment elle circule
@@ -605,18 +715,22 @@ iOS : `LinesHubViews.swift` et `LinePageView.swift`, Android : `ui/lines/`.
   21 h 20, ne circulera pas entre X et Y. », « D'après TCL : … » pour une alerte que la lecture des coupures
   n'a pas su placer), sans son nom, que le badge dit déjà. Toutes celles qui circulent normalement tiennent
   dans une seule rangée : une coche, « Toutes vos lignes circulent normalement. » (« Les autres lignes… »
-  quand d'autres sont touchées), puis leurs badges, chacun ouvrant la page de sa ligne. « Modifier » repasse
+  quand d'autres sont touchées), puis leurs badges, chacun ouvrant la page de sa ligne. Tant que les alertes de
+  TCL ne sont pas arrivées, ou quand elles datent de plus d'une heure (`TrafficNews`), un point d'interrogation
+  gris et « Trafic inconnu pour l'instant » remplacent la coche, ici comme sur la page d'une ligne : l'application
+  ne dit jamais qu'une ligne circule sans le savoir. « Modifier » repasse
   à une rangée par ligne, avec son nom, pour en retirer. Vide, elle dit comment suivre une ligne.
 - « Coupures annoncées », quand TCL a publié quelque chose pour plus tard : une puce par jour (« Ce
   soir », « Demain », « Jeudi 3 », un point quand une ligne suivie est touchée), puis des cartes qui
   regroupent les lignes d'un même évènement (même cause, même heure), les lignes suivies d'abord.
 - « Toutes les lignes », par familles (métro et funiculaire, tram, trambus, lignes C, bus, navette), en
-  badges avec leur signe ; les lignes scolaires n'y sont pas.
+  badges avec leur signe, chaque titre avec le dessin du véhicule de la famille ; les lignes scolaires
+  n'y sont pas.
 
-La page d'une ligne dit en haut comment elle circule maintenant, ou porte les blocs de ses coupures
-(« Coupures du réseau »), puis les alertes de TCL qui ne sont pas déjà dans un bloc, « Horaires » (un sens
-par rangée, qui ouvre la liste de ses arrêts, puis les passages de la journée) et « À venir ». La cloche,
-en haut à droite, suit la ligne ; suivie, elle propose de choisir les notifications ou de ne plus la suivre.
+La page d'une ligne dit en haut comment elle circule maintenant, ou porte les blocs de ses coupures (« Coupures du réseau »),
+avec le véhicule de la ligne à droite du texte (« Dessins des véhicules »), puis les alertes de TCL qui ne sont pas déjà dans
+un bloc, « Horaires » (un sens par rangée, qui ouvre la liste de ses arrêts, puis les passages de la journée) et « À venir ».
+La cloche, en haut à droite, suit la ligne ; suivie, elle propose de choisir les notifications ou de ne plus la suivre.
 
 ## Parcours de référence
 

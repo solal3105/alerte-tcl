@@ -12,53 +12,57 @@ struct LinePage: View {
     let line: String
     @EnvironmentObject private var viewModel: AlertViewModel
     @Environment(\.showNetworkCut) private var showNetworkCut
-    @State private var summary: TimetableLineSummary?
     @State private var showOptions = false
+
+    private var summary: TimetableLineSummary? { viewModel.timetableIndex?.line(name: line) }
 
     var body: some View {
         let now = Int64(Date().timeIntervalSince1970)
-        let state = LinesHub.shared.state(file: viewModel.networkCuts, alerts: viewModel.sharedAlerts, line: line, nowEpoch: now)
+        let state = LinesHub.shared.state(file: viewModel.networkCuts, news: viewModel.news, line: line, nowEpoch: now)
         let blocks = NetworkCuts.shared.lineBlocks(file: viewModel.networkCuts, line: line, nowEpoch: now)
         let transportLine = TransportLine(named: line)
         // Une alerte déjà lue comme coupure est dans son bloc, avec son message.
         let lineAlerts = LinesHub.shared.lineAlerts(
-            alerts: viewModel.sharedAlerts, line: line, shownIds: Set(blocks.map(\.cut.id)), nowEpoch: now
+            alerts: viewModel.news.alerts, line: line, shownIds: Set(blocks.map(\.cut.id)), nowEpoch: now
         )
         let ongoing = viewModel.alerts(matching: lineAlerts.ongoing)
         let upcoming = viewModel.alerts(matching: lineAlerts.upcoming)
+        let nothingAhead = LinesHub.shared.nothingAhead(state: state, blocks: blocks)
+        let current = blocks.firstIndex { $0.phase == .now }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header(state: state, transportLine: transportLine)
-                if !blocks.contains(where: { $0.phase == .now }) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        LineStatusTitle(sign: state.sign, title: state.status)
-                        Text(LinesHub.shared.calmText(state: state))
-                            .font(.body)
-                            .foregroundStyle(state.sign == nil || state.sign == .later ? Color.secondary : Color.primary)
-                            .fixedSize(horizontal: false, vertical: true)
+                if current == nil {
+                    LineNews(line: line, isDisrupted: state.isDisrupted) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            LineStatusTitle(sign: state.sign, title: state.status, isKnown: state.isKnown)
+                            Text(LinesHub.shared.calmText(state: state))
+                                .font(.body)
+                                .foregroundStyle(state.isDisrupted ? Color.primary : Color.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .linesCard()
                 }
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    CutLineBlockView(block: block, onShowOnMap: showOnMapAction(block, now: now))
+                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                    CutLineBlockView(block: block, hasVehicle: index == current, onShowOnMap: showOnMapAction(block, now: now))
                         .padding(.horizontal, 16)
                 }
                 ForEach(ongoing) { alert in
                     TCLAlertCard(alert: alert, isUpcoming: false)
                 }
                 timetables(state: state)
-                LinesSectionTitle(text: "À venir") { EmptyView() }
-                if upcoming.isEmpty {
-                    Text(blocks.contains { $0.phase != .now }
-                         ? "TCL n'a rien annoncé d'autre pour cette ligne."
-                         : "TCL n'a rien annoncé pour cette ligne.")
+                if !upcoming.isEmpty || nothingAhead != nil {
+                    LinesSectionTitle(text: "À venir") { EmptyView() }
+                }
+                if upcoming.isEmpty, let nothingAhead {
+                    Text(nothingAhead)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 20)
-                } else {
-                    ForEach(upcoming) { alert in
-                        TCLAlertCard(alert: alert, isUpcoming: true)
-                    }
+                }
+                ForEach(upcoming) { alert in
+                    TCLAlertCard(alert: alert, isUpcoming: true)
                 }
             }
             .padding(.bottom, 32)
@@ -74,7 +78,7 @@ struct LinePage: View {
             SubscriptionOptionsSheet(line: transportLine, viewModel: viewModel)
         }
         .task {
-            summary = try? await TimetableService.companion.shared.fetchIndex().line(name: line)
+            _ = try? await TimetableService.companion.shared.fetchIndex()
             #if DEBUG
             if DemoShowcase.current == "alertes-options" {
                 try? await Task.sleep(nanoseconds: DemoShowcase.pushDelayNanoseconds)
@@ -127,6 +131,7 @@ struct LinePage: View {
         } else {
             Button {
                 withAnimation { viewModel.follow(line: line) }
+                Task { await NotificationService.shared.requestPermission() }
             } label: {
                 followLabel(title: "Suivre", icon: "bell")
             }
@@ -180,10 +185,27 @@ struct LinePage: View {
 
 // MARK: - Briques
 
-/// Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur.
+/// Ce qui se passe sur une ligne et, à côté, son véhicule : content quand elle circule, embêté quand elle est perturbée.
+struct LineNews<Words: View>: View {
+    let line: String
+    let isDisrupted: Bool
+    @ViewBuilder let text: Words
+
+    var body: some View {
+        PictureAndText(isPictureLast: true) {
+            VehicleIllustration(model: VehicleModel.companion.ofLine(line: line), place: .linePage, isWorried: isDisrupted)
+        } text: {
+            text
+        }
+    }
+}
+
+/// Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur, ou en gris tant qu'on n'en
+/// sait rien.
 struct LineStatusTitle: View {
     let sign: NetworkCuts.Sign?
     let title: String
+    var isKnown = true
 
     var body: some View {
         Label {
@@ -200,12 +222,12 @@ struct LineStatusTitle: View {
         if sign == .stopped { return "minus.circle.fill" }
         if sign == .disrupted { return "exclamationmark.triangle.fill" }
         if sign == .later { return "clock.fill" }
-        return "checkmark.circle.fill"
+        return isKnown ? "checkmark.circle.fill" : "questionmark.circle.fill"
     }
 
     private var color: Color {
         if sign == .stopped { return .appError }
-        if sign == nil { return .appSuccess }
+        if sign == nil { return isKnown ? .appSuccess : .secondary }
         return .appWarning
     }
 }
@@ -267,7 +289,7 @@ struct TCLAlertCard: View {
                 Spacer(minLength: 4)
                 if let debut = alert.debut {
                     Text(AlertDates.shared.startLabel(
-                        epochSeconds: Int64(debut.timeIntervalSince1970), nowEpochSeconds: now, timeZoneId: TimeZone.current.identifier
+                        epochSeconds: Int64(debut.timeIntervalSince1970), nowEpochSeconds: now
                     ))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -281,7 +303,7 @@ struct TCLAlertCard: View {
             }
             if let fin = alert.fin {
                 Label(
-                    AlertDates.shared.endLabel(epochSeconds: Int64(fin.timeIntervalSince1970), nowEpochSeconds: now, timeZoneId: TimeZone.current.identifier),
+                    AlertDates.shared.endLabel(epochSeconds: Int64(fin.timeIntervalSince1970), nowEpochSeconds: now),
                     systemImage: "clock"
                 )
                 .font(.caption)

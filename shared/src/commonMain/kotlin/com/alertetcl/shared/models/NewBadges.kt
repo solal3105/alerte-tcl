@@ -1,7 +1,7 @@
 package com.alertetcl.shared.models
 
+import com.alertetcl.shared.util.LYON_TIME
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 
 /**
@@ -13,7 +13,7 @@ object NewBadges {
 
     /** Fin de la pastille de la prévision Vélo'v : le 1er mars 2027 à minuit, heure de Lyon. */
     private val VELOV_FORECAST_END_EPOCH_MS =
-        LocalDateTime(2027, 3, 1, 0, 0).toInstant(TimeZone.of("Europe/Paris")).toEpochMilliseconds()
+        LocalDateTime(2027, 3, 1, 0, 0).toInstant(LYON_TIME).toEpochMilliseconds()
 
     /**
      * La pastille de la prévision Vélo'v, sur l'onglet Vélo'v : tant que sa carte n'a pas été ouverte

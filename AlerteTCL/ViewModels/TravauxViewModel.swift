@@ -1,158 +1,99 @@
-import Foundation
-import SwiftUI
-import MapKit
 import Combine
+import Foundation
+import MapKit
 
 @MainActor
 final class TravauxViewModel: ObservableObject {
-    @Published var travaux: [Travaux] = []
-    @Published var isLoading = false
-    @Published var error: String?
-    @Published var lastUpdate: Date?
-    @Published var currentZoomLevel: Double = 0.15
-    @Published var visibleRegion: MKCoordinateRegion?
-    
-    @Published var selectedNatureChantier: Set<TravauxNatureChantier> = Set(TravauxNatureChantier.allCases) {
-        didSet { updateClustersIfNeeded(force: true) }
+    @Published private(set) var travaux: [Travaux] = [] {
+        didSet { updateFilter() }
+    }
+    @Published private(set) var error: String?
+    private var lastUpdate: Date?
+    private var loadTask: Task<Void, Never>?
+    /// Ils ne sont pas encore là, et rien n'a échoué.
+    var isWaiting: Bool { lastUpdate == nil && error == nil }
+
+    @Published private(set) var selectedNatureChantier: Set<TravauxNatureChantier> = Set(TravauxNatureChantier.allCases) {
+        didSet { updateFilter() }
     }
     @Published var searchText: String = "" {
-        didSet { updateClustersIfNeeded(force: true) }
+        didSet { updateFilter() }
     }
-    
+
     private let cacheExpirationInterval: TimeInterval = 86400 // 24 heures
-    private let clusteringConfig = ClusteringEngine.Configuration.dense
-    /// Seuil de zoom au-delà duquel le clustering travaux s'active.
-    /// Valeur plus haute = clusters apparaissent seulement très dézoomé.
-    private let travauxClusteringZoomThreshold: Double = 0.10
-    
-    // MARK: - Computed Properties
-    
-    var filteredTravaux: [Travaux] {
-        var result = travaux
-        
-        // Filter by nature de chantier
-        result = result.filter { selectedNatureChantier.contains($0.natureChantier) }
-        
-        // Filter by search text
-        if !searchText.isEmpty {
-            result = result.filter {
-                $0.nom.localizedCaseInsensitiveContains(searchText) ||
-                $0.nomChantier.localizedCaseInsensitiveContains(searchText) ||
-                $0.commune.localizedCaseInsensitiveContains(searchText) ||
-                $0.intervenant.localizedCaseInsensitiveContains(searchText)
-            }
-        }
-        
-        return result
-    }
-    
+
+    // MARK: - Filtre
+
+    private(set) var filteredTravaux: [Travaux] = []
+
     var hasActiveFilters: Bool {
         selectedNatureChantier.count < TravauxNatureChantier.allCases.count ||
         !searchText.isEmpty
     }
-    
-    // MARK: - Viewport Filtering
-    
-    /// Travaux visibles dans la région actuelle (avec buffer très large)
-    var visibleTravaux: [Travaux] {
-        filteredTravaux.visibleIn(region: visibleRegion, buffer: .extraLarge)
-    }
-    
-    // MARK: - Clustering
-    
-    @Published private(set) var cachedClusters: [MapCluster<Travaux>] = []
-    @Published private(set) var cachedUnclusteredTravaux: [Travaux] = []
-    private var lastClusteringZoom: Double = 0
-    private var lastClusteringTravauxCount: Int = 0
-    
-    var shouldShowClusters: Bool {
-        // Cluster uniquement quand très dézoomé (> 0.10) ET minimum 20 markers
-        currentZoomLevel >= travauxClusteringZoomThreshold && visibleTravaux.count >= 20
-    }
-    
-    private func updateClustersIfNeeded(force: Bool = false) {
-        let zoomChanged = abs(currentZoomLevel - lastClusteringZoom) > 0.002
-        let travauxChanged = visibleTravaux.count != lastClusteringTravauxCount
 
-        guard force || zoomChanged || travauxChanged else { return }
-        
-        let result = ClusteringEngine.createClusters(from: visibleTravaux, zoomLevel: currentZoomLevel, config: clusteringConfig)
-        cachedClusters = result.clusters
-        cachedUnclusteredTravaux = result.unclustered
-        lastClusteringZoom = currentZoomLevel
-        lastClusteringTravauxCount = visibleTravaux.count
-        
-    }
-    
-    var clusters: [MapCluster<Travaux>] {
-        cachedClusters
-    }
-    
-    var unclusteredTravaux: [Travaux] {
-        cachedUnclusteredTravaux
-    }
-    
-    // MARK: - Display Limits
-    
-    private let maxDisplayMarkers = 1000
-    
-    var shouldShowTooManyMarkersWarning: Bool {
-        // Compter TOUS les travaux visibles (pas les markers)
-        return visibleTravaux.count > maxDisplayMarkers
-    }
-    
-    var displayClusters: [MapCluster<Travaux>] {
-        guard !shouldShowTooManyMarkersWarning && shouldShowClusters else { return [] }
-        return clusters
-    }
-    
-    var displayTravaux: [Travaux] {
-        guard !shouldShowTooManyMarkersWarning else { return [] }
-        // Si on ne doit pas clusterer, afficher tous les travaux visibles
-        return shouldShowClusters ? unclusteredTravaux : visibleTravaux
-    }
-    
-    /// Travaux qui ne sont PAS dans des clusters (pour afficher les polygones)
-    var nonClusteredTravaux: [Travaux] {
-        guard !shouldShowTooManyMarkersWarning else { return [] }
-        
-        if !shouldShowClusters {
-            // Pas de clustering = tous les travaux sont non-clusterés
-            return visibleTravaux
+    private func updateFilter() {
+        filteredTravaux = travaux.filter { travaux in
+            guard selectedNatureChantier.contains(travaux.natureChantier) else { return false }
+            return searchText.isEmpty || [travaux.nom, travaux.nomChantier, travaux.commune, travaux.intervenant].contains {
+                $0.localizedCaseInsensitiveContains(searchText)
+            }
         }
-        
-        // Récupérer tous les IDs des travaux dans les clusters
-        let clusteredIds = Set(cachedClusters.flatMap { $0.items.map { $0.id } })
-        
-        // Retourner les travaux visibles qui ne sont PAS dans les clusters
-        return visibleTravaux.filter { !clusteredIds.contains($0.id) }
+        updateDisplay()
     }
-    
-    func updateZoomLevel(_ span: MKCoordinateSpan) {
-        currentZoomLevel = span.latitudeDelta
-        updateClustersIfNeeded()
-    }
-    
-    func updateVisibleRegion(_ region: MKCoordinateRegion) {
+
+    // MARK: - Ce que la carte dessine
+
+    /// Les chantiers trop proches les uns des autres quand on les voit de très loin.
+    @Published private(set) var clusters: [MapCluster<Travaux>] = []
+    /// Ceux qui se montrent un par un.
+    @Published private(set) var displayTravaux: [Travaux] = []
+    /// Ceux dont on voit l'emprise, de près.
+    @Published private(set) var areas: [Travaux] = []
+    private var visibleRegion: MKCoordinateRegion?
+
+    /// Hauteur de carte (en degrés) à partir de laquelle les chantiers se regroupent, s'ils sont au moins vingt.
+    private let clusteringSpan = 0.10
+    /// Hauteur de carte (en degrés) en dessous de laquelle leur emprise se dessine, environ trois kilomètres.
+    private let areasSpan = 0.03
+
+    /// La carte s'est arrêtée là.
+    func show(_ region: MKCoordinateRegion) {
         visibleRegion = region
-        updateClustersIfNeeded()
+        updateDisplay()
     }
-    
-    // MARK: - Lifecycle
-    
+
+    private func updateDisplay() {
+        let span = visibleRegion?.span.latitudeDelta ?? areasSpan
+        if span >= clusteringSpan, filteredTravaux.count >= 20 {
+            (clusters, displayTravaux) = ClusteringEngine.createClusters(from: filteredTravaux, zoomLevel: span, config: .dense)
+        } else {
+            (clusters, displayTravaux) = ([], filteredTravaux)
+        }
+        areas = span < areasSpan ? filteredTravaux.visibleIn(region: visibleRegion, buffer: .extraLarge) : []
+    }
+
+    // MARK: - Chargement
+
+    /// Demande les chantiers tant qu'ils ne sont pas venus. Ceux du jour ne sont pas redemandés.
     func onAppear() {
-        // Charger les données en arrière-plan sans bloquer l'affichage.
-        // Pas de refresh auto : le cache travaux est journalier (24 h).
-        Task(priority: .userInitiated) { [weak self] in
-            await self?.loadTravaux()
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            await NetworkConfiguration.untilAnswered {
+                await self?.loadTravaux()
+                return self?.error == nil
+            }
         }
     }
-    
-    // MARK: - Data Loading
-    
-    func loadTravaux() async {
-        guard !isLoading else { return }
 
+    func onDisappear() { loadTask?.cancel() }
+
+    /// « Réessayer » : la panne s'efface le temps d'une nouvelle demande. Celles qui se répètent d'elles-mêmes la laissent à l'écran.
+    func retry() {
+        error = nil
+        onAppear()
+    }
+
+    private func loadTravaux() async {
         // Vérifier si le cache est encore valide (< 24h)
         if let lastUpdate = lastUpdate {
             let timeSinceLastUpdate = Date().timeIntervalSince(lastUpdate)
@@ -162,20 +103,16 @@ final class TravauxViewModel: ObservableObject {
             }
         }
         
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
-        
         do {
-            let fetchedTravaux = try await TravauxService.shared.fetchTravaux()
-            travaux = fetchedTravaux
+            let found = try await TravauxService.shared.fetchTravaux()
             lastUpdate = Date()
-            
-            // Forcer la mise à jour des clusters
-            updateClustersIfNeeded()
-            
+            error = nil
+            travaux = found
+
             AppLogger.debug("✅ TravauxViewModel: \(travaux.count) travaux chargés et mis en cache pour 24h")
         } catch {
+            // Arrêté en route parce qu'on a quitté la carte : ce n'est pas une panne
+            guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
             AppLogger.debug("⚠️ Erreur travaux (non-bloquante): \(error.localizedDescription)")
         }

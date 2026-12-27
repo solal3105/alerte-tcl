@@ -2,9 +2,8 @@ import Foundation
 import Shared
 
 /// La pastille « Nouveau » (`NewBadges`, module partagé) de l'onglet Vélo'v, tant que la règle partagée le
-/// veut (prévision Vélo'v disponible, barre d'heure de la carte pas encore vue). Réévaluée au lancement et
-/// à chaque retour au premier plan. La disponibilité de la prévision lue ici sert aussi à l'intro, dont
-/// les pages Vélo'v attendent un modèle (`Intro`).
+/// veut (prévision Vélo'v gardée sur le téléphone, barre d'heure de la carte pas encore vue). Réévaluée au lancement et
+/// à chaque retour au premier plan.
 @MainActor
 final class NewBadgesViewModel: ObservableObject {
     static let shared = NewBadgesViewModel()
@@ -14,23 +13,21 @@ final class NewBadgesViewModel: ObservableObject {
 
     /// Vrai une fois la prévision vue sur la carte des stations : gardé d'un lancement à l'autre.
     private static let velovForecastOpenedKey = "badge.velovForecastOpened"
-    /// Dernière réponse de la prévision : la règle est relue sans attendre quand la carte a été vue, et
-    /// l'intro choisit ses pages d'après elle.
-    private(set) var velovForecastAvailable = false
+    /// Dernière réponse de la prévision : la règle est relue sans attendre quand la carte a été vue.
+    private var velovForecastAvailable = false
 
     private init() {}
 
-    /// Au lancement : le modèle de prévision se charge (et se met à jour au besoin) pour que la
-    /// pastille puisse paraître, puis la règle est lue.
+    /// Quand les onglets arrivent : la prévision se met à jour au besoin, puis la règle est lue.
     func start() async {
-        VelovForecastService.companion.shared.warmUp()
+        VelovForecastService.companion.shared.keepUpToDate()
         await refresh()
     }
 
     /// Relit la disponibilité de la prévision, puis la règle.
     func refresh() async {
         let nowMs = Self.nowEpochMs
-        let available = (try? await VelovForecastService.companion.shared.isAvailable(originEpochMs: nowMs))?.boolValue ?? false
+        let available = (try? await VelovForecastService.companion.shared.isKept(nowEpochMs: nowMs))?.boolValue ?? false
         velovForecastAvailable = available
         evaluate(nowMs: nowMs)
     }

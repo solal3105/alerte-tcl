@@ -29,8 +29,8 @@ enum WidgetBoardRender {
 
     private static func prepareWorksMap() async {
         let sample = WidgetSamples.works
-        let light = await WorksMapSnapshot.render(center: WorksMapSnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: CGSize(width: 364, height: 200), scale: 2, dark: false, showUser: true)
-        let dark = await WorksMapSnapshot.render(center: WorksMapSnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: CGSize(width: 364, height: 200), scale: 2, dark: true, showUser: true)
+        let light = await WorksMapSnapshot.render(center: CitySnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: CGSize(width: 364, height: 200), scale: 2, dark: false, showUser: true)
+        let dark = await WorksMapSnapshot.render(center: CitySnapshot.lyonCenter, radiusMeters: 1000, shapes: WidgetSamples.worksShapes, size: CGSize(width: 364, height: 200), scale: 2, dark: true, showUser: true)
         works = WorksEntry(
             date: sample.date, status: .ready, works: sample.works, radiusMeters: sample.radiusMeters,
             hasLocation: true, mapLight: light, mapDark: dark, fetchedAt: sample.fetchedAt

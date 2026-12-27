@@ -19,19 +19,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -51,21 +48,22 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.alertetcl.android.data.FavoritesStore
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.MapTopBar
+import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.glass
-import com.alertetcl.android.ui.map.MapCircleFab
+import com.alertetcl.android.ui.map.LocateButton
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.MapDataErrorCard
+import com.alertetcl.android.ui.map.MapLoadingCard
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.mapStyleBuilder
-import com.alertetcl.android.ui.map.recenterOnUser
-import com.alertetcl.android.ui.map.rememberLocateUser
+import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberManagedMapView
+import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.rememberMapPart
 import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.models.VelovFilter
@@ -73,6 +71,7 @@ import com.alertetcl.shared.models.VelovForecast
 import com.alertetcl.shared.models.VelovPlace
 import com.alertetcl.shared.models.VelovTripSearch
 import com.alertetcl.shared.models.VelovTripZone
+import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.shared.viewmodels.VelovStationSelection
@@ -81,7 +80,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -141,13 +139,14 @@ fun VelovScreen() {
     val draft by trip.draft.collectAsState()
     val plan by trip.plan.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
+    val isLoading by vm.isLoading.collectAsState()
     var detailsOpen by remember { mutableStateOf(false) }
     // La zone du trajet que montrent la fiche et la carte ; un trajet cherché de nouveau repart du départ.
     var tripZone by remember { mutableStateOf(VelovTripZone.DEPARTURE) }
     LaunchedEffect(draft.searching) { if (draft.searching) tripZone = VelovTripZone.DEPARTURE }
 
-    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var mapStyle by remember { mutableStateOf<Style?>(null) }
+    var mapLibreMap by rememberMapPart<MapLibreMap>()
+    var mapStyle by rememberMapPart<Style>()
     val isDark = isSystemInDarkTheme()
     var here by remember { mutableStateOf<GeoLatLng?>(null) }
     val position = here?.let { VelovPlace.position(it) }
@@ -156,21 +155,13 @@ fun VelovScreen() {
     val mapHeight = remember { mutableFloatStateOf(0f) }
     val statusBarHeight = WindowInsets.statusBars.getTop(density)
 
-    // Relevé des stations : au premier affichage, toutes les minutes, et au retour au premier plan.
-    LaunchedEffect(Unit) {
-        vm.loadInRegion(LYON)
+    // Relevé des stations toutes les minutes. En arrivant, le dernier suffit s'il a moins d'une minute.
+    WhileShown {
+        vm.loadInRegion(LYON).join()
         while (true) {
-            delay(REFRESH_MS)
-            vm.loadInRegion(LYON, forceRefresh = true)
+            delay(PhoneNetwork.pauseMs(REFRESH_MS))
+            vm.loadInRegion(LYON, forceRefresh = true).join()
         }
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) vm.loadInRegion(LYON, forceRefresh = true)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Mode démo « velov… » : la carte est centrée sur la scène place Bellecour, puis la fiche d'une station
@@ -193,57 +184,45 @@ fun VelovScreen() {
     BackHandler(enabled = !draft.complete && selection != null) { vm.selectVelovStation(null) }
     LaunchedEffect(selection == null) { if (selection == null) detailsOpen = false }
 
-    val locateUser = rememberLocateUser(mapLibreMap)
+    val camera = rememberMapCamera()
     val mapView = rememberManagedMapView()
 
     Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { mapHeight.floatValue = it.size.height.toFloat() }) {
-        AndroidView(
-            factory = { _ ->
-                mapView.also { mv ->
-                    mv.getMapAsync { map ->
-                        map.uiSettings.isLogoEnabled = false
-                        map.uiSettings.isAttributionEnabled = false
-                        map.uiSettings.isCompassEnabled = false
-                        map.cameraPosition = CameraPosition.Builder().target(LatLng(45.764043, 4.835659)).zoom(13.0).build()
-                        map.addOnMapClickListener { latLng ->
-                            val screen = map.projection.toScreenLocation(latLng)
-                            val point = PointF(screen.x, screen.y)
-                            if (trip.draft.value.complete) {
-                                // Un trajet montré : seules les stations de la zone montrée se choisissent.
-                                val found = trip.plan.value?.trip ?: return@addOnMapClickListener false
-                                val hit = map.queryRenderedFeatures(point, TRIP_OPTIONS_LAYER).firstOrNull() ?: return@addOnMapClickListener false
-                                val id = hit.getNumberProperty("id")?.toInt()
-                                val zone = VelovTripZone.entries.firstOrNull { it.name == hit.getStringProperty("zone") }
-                                    ?: return@addOnMapClickListener false
-                                found.end(zone).options.firstOrNull { it.station.id == id }?.let { trip.choose(zone, it.station) }
-                                return@addOnMapClickListener true
-                            }
-                            val hit = map.queryRenderedFeatures(point, VELOV_LAYER, VELOV_DOT_LAYER).firstOrNull()
-                                ?: return@addOnMapClickListener false
-                            val id = hit.getNumberProperty("id")?.toInt()
-                            vm.velovStations.value.firstOrNull { it.id == id }?.let { vm.selectVelovStation(it) }
-                            true
-                        }
-                        mapLibreMap = map
-                    }
+        ManagedMapView(mapView) { map ->
+            openMap(context, map, camera, scope, cityZoom = 13.0)
+            map.addOnMapClickListener { latLng ->
+                val screen = map.projection.toScreenLocation(latLng)
+                val point = PointF(screen.x, screen.y)
+                if (trip.draft.value.complete) {
+                    // Un trajet montré : seules les stations de la zone montrée se choisissent.
+                    val found = trip.plan.value?.trip ?: return@addOnMapClickListener false
+                    val hit = map.queryRenderedFeatures(point, TRIP_OPTIONS_LAYER).firstOrNull() ?: return@addOnMapClickListener false
+                    val id = hit.getNumberProperty("id")?.toInt()
+                    val zone = VelovTripZone.entries.firstOrNull { it.name == hit.getStringProperty("zone") }
+                        ?: return@addOnMapClickListener false
+                    found.end(zone).options.firstOrNull { it.station.id == id }?.let { trip.choose(zone, it.station) }
+                    return@addOnMapClickListener true
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+                val hit = map.queryRenderedFeatures(point, VELOV_LAYER, VELOV_DOT_LAYER).firstOrNull()
+                    ?: return@addOnMapClickListener false
+                val id = hit.getNumberProperty("id")?.toInt()
+                vm.velovStations.value.firstOrNull { it.id == id }?.let { vm.selectVelovStation(it) }
+                true
+            }
+            mapLibreMap = map
+        }
 
-        // Style de la carte, à chaque changement de thème ; la carte s'ouvre sur la position quand elle est connue.
+        // Style de la carte, à chaque changement de thème.
         LaunchedEffect(mapLibreMap, isDark) {
             val map = mapLibreMap ?: return@LaunchedEffect
-            val opening = mapStyle == null
             mapStyle = null
             map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark)) { style ->
                 mapStyle = style
                 enableLocationComponent(context, map, style)
-                if (opening && demo == null) recenterOnUser(context, map, unlessMoved = true)
             }
         }
-        LaunchedEffect(mapLibreMap) {
-            val map = mapLibreMap ?: return@LaunchedEffect
+        WhileShown(mapLibreMap) {
+            val map = mapLibreMap ?: return@WhileShown
             while (true) {
                 here = map.knownPosition()
                 delay(POSITION_MS)
@@ -313,7 +292,7 @@ fun VelovScreen() {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            MapCircleFab(icon = Icons.Filled.MyLocation, contentDesc = "Ma position", onClick = locateUser)
+            LocateButton { mapLibreMap }
             AnimatedContent(
                 targetState = bottom,
                 transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut()) },
@@ -342,10 +321,11 @@ fun VelovScreen() {
             }
         }
 
+        if (isLoading && stations.isEmpty()) MapLoadingCard("Chargement des stations…", Modifier.align(Alignment.Center))
         errorMessage?.let { err ->
             MapDataErrorCard(
                 error = err,
-                onRetry = { vm.loadInRegion(LYON, forceRefresh = true) },
+                onRetry = { vm.retry(LYON) },
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -355,13 +335,8 @@ fun VelovScreen() {
 
     if (detailsOpen) {
         selection?.let { open ->
-            // Ouverte en entier, sans palier à mi-hauteur : le graphique de la prévision se voit dès
-            // l'ouverture. Seule la barre du bas est réservée : la fiche n'atteint jamais la barre d'état.
-            ModalBottomSheet(
-                onDismissRequest = { detailsOpen = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                contentWindowInsets = { WindowInsets.navigationBars }
-            ) {
+            // Ouverte en entier, sans palier à mi-hauteur : le graphique de la prévision se voit dès l'ouverture.
+            BottomSheet(onDismiss = { detailsOpen = false }, state = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                 VelovStationSheet(
                     selection = open,
                     filter = velovFilter,

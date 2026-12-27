@@ -1,6 +1,5 @@
 package com.alertetcl.shared.services
 
-import com.alertetcl.shared.models.DirectionMatching
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.LineRegistry
 import com.alertetcl.shared.models.LineTimetable
@@ -11,47 +10,53 @@ import com.alertetcl.shared.network.HttpClientProvider
 import com.alertetcl.shared.network.NetworkConfiguration
 import com.alertetcl.shared.network.safeDecode
 import com.alertetcl.shared.network.safeRequest
+import com.alertetcl.shared.network.within
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.Clock
+import kotlin.concurrent.Volatile
 
 /**
  * Fiches horaires théoriques servies par le proxy (/horaires/...), cf. horaires/README.md.
- * L'index est rafraîchi toutes les heures ; les fiches de ligne sont gardées en mémoire tant
- * que l'index ne change pas de génération.
+ * L'index est gardé sur le téléphone ([KeptIndex]) ; les fiches de ligne sont gardées en mémoire tant
+ * que l'index ne change pas.
  */
 class TimetableService {
     private val client = HttpClientProvider.client
     private val baseUrl = NetworkConfiguration.PROXY_BASE_URL + "/horaires"
 
     private val mutex = Mutex()
-    private var cachedIndex: TimetableIndex? = null
-
-    /** Dernier index reçu, sans requête (null avant le premier chargement). */
-    val currentIndex: TimetableIndex? get() = cachedIndex
-    private var indexFetchedAt = 0L
     private val lineCache = mutableMapOf<String, LineTimetable>()
 
-    @Throws(Exception::class)
-    suspend fun fetchIndex(): TimetableIndex {
-        mutex.withLock {
-            val cached = cachedIndex
-            if (cached != null && Clock.System.now().epochSeconds - indexFetchedAt < INDEX_VALIDITY_SECONDS) return cached
-        }
-        val index: TimetableIndex = fetchJson("$baseUrl/index.json")
+    private val kept = KeptIndex(onNew = ::use) { fetchJson("$baseUrl/index.json") }
+
+    /** Le dernier index connu, sans requête : celui du lancement précédent, puis celui du réseau (null au tout premier lancement). */
+    val index: StateFlow<TimetableIndex?> = kept.current
+
+    /** Variante sans flux, pour Swift. */
+    val currentIndex: TimetableIndex? get() = index.value
+
+    /** Reçoit chaque nouvel index, pour Swift qui ne suit pas [index]. */
+    @Volatile var onIndex: ((TimetableIndex) -> Unit)? = null
+
+    private suspend fun use(index: TimetableIndex) {
+        mutex.withLock { lineCache.clear() }
         LinePalette.apply(index)
         LineRegistry.apply(index)
-        mutex.withLock {
-            if (cachedIndex?.generatedAt != index.generatedAt) lineCache.clear()
-            cachedIndex = index
-            indexFetchedAt = Clock.System.now().epochSeconds
-        }
-        return index
+        onIndex?.invoke(index)
     }
+
+    /** L'index du réseau, sinon le dernier que le téléphone a gardé. */
+    @Throws(Exception::class)
+    suspend fun fetchIndex(): TimetableIndex = kept.get()
+
+    /** L'index du réseau, redemandé jusqu'à ce qu'il réponde : ce qu'attend une application ouverte dans le métro. */
+    @Throws(Exception::class)
+    suspend fun awaitIndex(): TimetableIndex = kept.await()
 
     /** Fiche d'une ligne dans un sens ("A" / "R"). [ApiError.NotFound] si la ligne n'a pas de fiche. */
     @Throws(Exception::class)
@@ -65,49 +70,21 @@ class TimetableService {
     }
 
     /**
-     * Fiche correspondant à une carte « ligne + destination » de la fiche d'un arrêt.
-     * Le sens est déduit des terminus GeoServer, sinon du nom de destination de l'index,
-     * sinon de l'arrêt lui-même (le sens qui le dessert). Null si la ligne n'a pas de fiche.
+     * Fiche correspondant à une carte « ligne + sens » de la fiche d'un arrêt ([PassageGroup]) : le sens [direction] de son quai, sinon
+     * celui que désigne [destination], sinon celui dont une course passe ici pour y aller ([LineTimetable.goingTo]). Null si la ligne n'a
+     * pas de fiche, ou qu'aucune ne connaît cette destination : mieux vaut aucun horaire que ceux de l'autre sens.
      */
-    /** Variante Swift : identifiants d'arrêts en liste. */
     @Throws(Exception::class)
-    suspend fun findForStopIds(
-        line: String,
-        destination: String,
-        stopIds: List<Int>,
-        stopName: String,
-        termini: Map<String, String>
-    ): LineTimetable? = findForStop(line, destination, stopIds.toSet(), stopName, termini)
-
-    @Throws(Exception::class)
-    suspend fun findForStop(
-        line: String,
-        destination: String,
-        stopIds: Set<Int>,
-        stopName: String,
-        termini: Map<String, String>
-    ): LineTimetable? {
+    suspend fun findForStop(line: String, direction: String?, destination: String, stopIds: List<Int>, stopName: String): LineTimetable? {
         val summary = fetchIndex().line(line) ?: return null
-        val available = summary.directions.map { it.dir }
-        if (available.isEmpty()) return null
-
-        DirectionMatching.resolveDirection(line, destination, termini)
-            ?.takeIf { it in available }
-            ?.let { return fetchLine(summary.line, it) }
-
-        summary.directions.singleOrNull { DirectionMatching.namesMatch(it.headsign, destination) }
-            ?.let { return fetchLine(summary.line, it.dir) }
-
-        if (available.size == 1) return fetchLine(summary.line, available[0])
-
-        val candidates = available.map { fetchLine(summary.line, it) }
-        return candidates.firstOrNull { it.stopIndexes(stopIds, stopName).isNotEmpty() } ?: candidates.first()
+        summary.directionOf(direction, destination)?.let { return fetchLine(summary.line, it) }
+        return LineTimetable.goingTo(destination, summary.directions.map { fetchLine(summary.line, it.dir) }, stopIds, stopName)
     }
 
     private suspend inline fun <reified T> fetchJson(url: String): T {
         val resp = safeRequest {
             client.get(url) {
-                timeout { requestTimeoutMillis = NetworkConfiguration.SHARED_TIMEOUT_SECONDS * 1000 }
+                timeout { within(NetworkConfiguration.SHARED_TIMEOUT_SECONDS) }
             }
         }
         when (resp.status) {
@@ -119,7 +96,6 @@ class TimetableService {
     }
 
     companion object {
-        private const val INDEX_VALIDITY_SECONDS = 3600L
         val shared = TimetableService()
     }
 }

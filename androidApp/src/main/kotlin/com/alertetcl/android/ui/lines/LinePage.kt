@@ -7,19 +7,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Info
@@ -39,7 +37,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,10 +54,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.alertetcl.android.notifications.rememberNotificationRequest
+import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.SheetHeader
+import com.alertetcl.android.ui.components.PictureAndText
+import com.alertetcl.android.ui.components.VehicleIllustration
+import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.cuts.CutLineBlock
 import com.alertetcl.android.ui.live.TimetableStart
 import com.alertetcl.android.ui.theme.Tokens
+import com.alertetcl.shared.design.VehicleDrawing
 import com.alertetcl.shared.models.AlertDates
 import com.alertetcl.shared.models.AlertSeverity
 import com.alertetcl.shared.models.LineRegistry
@@ -71,6 +74,8 @@ import com.alertetcl.shared.models.NetworkCut
 import com.alertetcl.shared.models.NetworkCuts
 import com.alertetcl.shared.models.NetworkCutsFile
 import com.alertetcl.shared.models.TCLAlert
+import com.alertetcl.shared.models.TrafficNews
+import com.alertetcl.shared.models.VehicleModel
 import com.alertetcl.shared.util.DemoShowcase
 
 // Page d'une ligne, ouverte de « Lignes et horaires », d'une ligne en pointillés touchée sur la carte ou
@@ -81,7 +86,7 @@ import com.alertetcl.shared.util.DemoShowcase
 @Composable
 internal fun LinePage(
     line: String,
-    alerts: List<TCLAlert>,
+    news: TrafficNews,
     file: NetworkCutsFile?,
     subscriptions: Map<String, LineSubscription>,
     following: LineFollowing,
@@ -89,17 +94,19 @@ internal fun LinePage(
     onTimetable: (TimetableStart) -> Unit,
     onShowCut: (NetworkCut) -> Unit
 ) {
-    val state = remember(file, alerts, line, nowEpoch) { LinesHub.state(file, alerts, line, nowEpoch) }
+    val state = remember(file, news, line, nowEpoch) { LinesHub.state(file, news, line, nowEpoch) }
     val blocks = remember(file, line, nowEpoch) { NetworkCuts.lineBlocks(file, line, nowEpoch) }
     // Une alerte déjà lue comme coupure est dans son bloc, avec son message.
-    val lineAlerts = remember(alerts, blocks, line, nowEpoch) { LinesHub.lineAlerts(alerts, line, blocks.map { it.cut.id }.toSet(), nowEpoch) }
+    val lineAlerts = remember(news, blocks, line, nowEpoch) { LinesHub.lineAlerts(news.alerts, line, blocks.map { it.cut.id }.toSet(), nowEpoch) }
     val transportLine = LineRegistry.line(line)
     val summary = rememberTimetableIndex()?.line(line)
+    val askNotifications = rememberNotificationRequest()
     var showOptions by remember { mutableStateOf(false) }
     if (DemoShowcase.current == "alertes-options") LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); showOptions = true }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp),
+        // En haut, la place du signe, qui dépasse du badge
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // En-tête : le badge avec son signe, le nom, les terminus et la cloche.
@@ -115,19 +122,22 @@ internal fun LinePage(
             }
             FollowButton(
                 followed = LineSubscriptions.isSubscribed(subscriptions, transportLine),
-                onFollow = { following.follow(line) },
+                onFollow = { following.follow(line); askNotifications() },
                 onChoose = { showOptions = true },
                 onUnfollow = { following.unfollow(line) }
             )
         }
-        if (blocks.none { it.phase == NetworkCuts.Phase.NOW }) {
-            LinesCard(shape = RoundedCornerShape(20.dp)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LineStatusTitle(state.sign, state.status)
-                    val quiet = state.sign == null || state.sign == NetworkCuts.Sign.LATER
+        val current = blocks.firstOrNull { it.phase == NetworkCuts.Phase.NOW }
+        if (current == null) {
+            LineNews(
+                line, isDisrupted = state.isDisrupted,
+                Modifier.padding(horizontal = 16.dp).openCard(RoundedCornerShape(20.dp), linesCardColor).padding(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LineStatusTitle(state.sign, state.status, state.isKnown)
                     Text(
                         LinesHub.calmText(state), fontSize = 16.sp,
-                        color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                        color = if (state.isDisrupted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -137,7 +147,7 @@ internal fun LinePage(
             val showOnMap = if (block.phase != NetworkCuts.Phase.NOW && NetworkCuts.previewCut(block.cut, nowEpoch) != null) {
                 { onShowCut(block.cut) }
             } else null
-            Box(Modifier.padding(horizontal = 16.dp)) { CutLineBlock(block, onShowOnMap = showOnMap) }
+            Box(Modifier.padding(horizontal = 16.dp)) { CutLineBlock(block, hasVehicle = block === current, onShowOnMap = showOnMap) }
         }
         lineAlerts.ongoing.forEach { TCLAlertCard(it, isUpcoming = false, nowEpoch = nowEpoch) }
         if (summary != null && summary.directions.isNotEmpty()) {
@@ -152,15 +162,15 @@ internal fun LinePage(
                 }
             }
         }
-        LinesSectionTitle("À venir")
-        if (lineAlerts.upcoming.isEmpty()) {
+        val nothingAhead = LinesHub.nothingAhead(state, blocks)
+        if (lineAlerts.upcoming.isNotEmpty() || nothingAhead != null) LinesSectionTitle("À venir")
+        if (lineAlerts.upcoming.isEmpty() && nothingAhead != null) {
             Text(
-                if (blocks.any { it.phase != NetworkCuts.Phase.NOW }) "TCL n'a rien annoncé d'autre pour cette ligne." else "TCL n'a rien annoncé pour cette ligne.",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp)
+                nothingAhead, fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp)
             )
-        } else {
-            lineAlerts.upcoming.forEach { TCLAlertCard(it, isUpcoming = true, nowEpoch = nowEpoch) }
         }
+        lineAlerts.upcoming.forEach { TCLAlertCard(it, isUpcoming = true, nowEpoch = nowEpoch) }
     }
     if (showOptions) {
         SubscriptionOptionsSheet(
@@ -210,18 +220,28 @@ private fun FollowButton(followed: Boolean, onFollow: () -> Unit, onChoose: () -
 
 // ── Briques ──────────────────────────────────────────────────────────────
 
-/** Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur. */
+/** Ce qui se passe sur une ligne et, à côté, son véhicule : content quand elle circule, embêté quand elle est perturbée. */
 @Composable
-internal fun LineStatusTitle(sign: NetworkCuts.Sign?, title: String) {
+internal fun LineNews(line: String, isDisrupted: Boolean, modifier: Modifier = Modifier, text: @Composable () -> Unit) {
+    PictureAndText(
+        modifier, isPictureLast = true,
+        picture = { VehicleIllustration(VehicleModel.ofLine(line), VehicleDrawing.Place.LINE_PAGE, isWorried = isDisrupted) },
+        text = text
+    )
+}
+
+/** Titre d'état d'une ligne ou d'une coupure : le pictogramme du signe de la coupure et le mot, en couleur, ou en gris tant qu'on n'en sait rien. */
+@Composable
+internal fun LineStatusTitle(sign: NetworkCuts.Sign?, title: String, isKnown: Boolean = true) {
     val icon: ImageVector = when (sign) {
         NetworkCuts.Sign.STOPPED -> Icons.Filled.RemoveCircle
         NetworkCuts.Sign.DISRUPTED -> Icons.Filled.Warning
         NetworkCuts.Sign.LATER -> Icons.Filled.Schedule
-        null -> Icons.Filled.CheckCircle
+        null -> if (isKnown) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.Help
     }
     val color = when (sign) {
         NetworkCuts.Sign.STOPPED -> Tokens.error
-        null -> Tokens.success
+        null -> if (isKnown) Tokens.success else MaterialTheme.colorScheme.onSurfaceVariant
         else -> Tokens.warning
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -288,12 +308,8 @@ private fun severityIcon(severity: AlertSeverity): ImageVector = when (severity)
 @Composable
 private fun SubscriptionOptionsSheet(line: String, initial: Set<AlertSeverity>, onSave: (Set<AlertSeverity>) -> Unit, onDismiss: () -> Unit) {
     var selected by remember(line) { mutableStateOf(initial) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        contentWindowInsets = { WindowInsets.systemBars }
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+    BottomSheet(onDismiss = onDismiss, state = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             SheetHeader(title = "Notifications", onClose = onDismiss)
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

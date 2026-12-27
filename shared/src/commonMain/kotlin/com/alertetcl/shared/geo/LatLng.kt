@@ -1,6 +1,7 @@
 package com.alertetcl.shared.geo
 
 import kotlinx.serialization.Serializable
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sqrt
 
@@ -30,13 +31,17 @@ data class LatLng(
     }
 }
 
+/** Ce que vaut un degré à Lyon, en mètres, vers le nord et vers l'est. */
+internal const val METERS_NORTH = 111_320.0
+internal val METERS_EAST = METERS_NORTH * cos(45.7575 * PI / 180)
+
 /**
  * Distance approximative en mètres entre deux coordonnées proches (< quelques km).
  * Utilise la projection plate. Précis < 1% à Lyon.
  */
 fun fastDistance2D(a: LatLng, b: LatLng): Double {
     val dLat = (b.latitude - a.latitude) * 111_320.0
-    val dLon = (b.longitude - a.longitude) * 111_320.0 * cos(a.latitude * kotlin.math.PI / 180.0)
+    val dLon = (b.longitude - a.longitude) * 111_320.0 * cos(a.latitude * PI / 180.0)
     return sqrt(dLat * dLat + dLon * dLon)
 }
 
@@ -58,7 +63,7 @@ data class GeoRegion(
     val minLongitude get() = center.longitude - longitudeDelta
     val maxLongitude get() = center.longitude + longitudeDelta
 
-    fun contains(point: LatLng): Boolean =
+    operator fun contains(point: LatLng): Boolean =
         point.latitude  in minLatitude..maxLatitude &&
         point.longitude in minLongitude..maxLongitude
 }

@@ -35,8 +35,8 @@ enum AlertsService {
         }
 
         func isOngoing(at now: Date) -> Bool {
-            if let end = fin.flatMap(AlertsService.parseDate), end < now { return false }
-            if let start = debut.flatMap(AlertsService.parseDate), start > now { return false }
+            if let end = fin.flatMap(FeedDate.moment), end < now { return false }
+            if let start = debut.flatMap(FeedDate.moment), start > now { return false }
             return true
         }
     }
@@ -56,21 +56,6 @@ enum AlertsService {
 
     private static let cacheKey = "alerts.network"
     private static let staleMaxAge: TimeInterval = 60 * 60
-
-    private static let formatters: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ssZ", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"].map { format in
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Europe/Paris")
-        f.dateFormat = format
-        return f
-    }
-
-    private static func parseDate(_ string: String) -> Date? {
-        for formatter in formatters {
-            if let date = formatter.date(from: string) { return date }
-        }
-        return nil
-    }
 
     /// L'état des lignes suivies : les perturbées parmi `subscribed`, et le nombre d'alertes majeures du réseau.
     static func traffic(subscribed: [String], now: Date = Date()) async -> Result? {

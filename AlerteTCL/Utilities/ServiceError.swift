@@ -1,4 +1,5 @@
 import Foundation
+import Shared
 
 enum ServiceError: LocalizedError {
     case invalidURL
@@ -9,6 +10,8 @@ enum ServiceError: LocalizedError {
     case httpError(Int)
     case decodingError(Error)
     case networkError(Error)
+    /// Le téléphone n'a pas de réseau : aucun serveur n'y est pour rien.
+    case offline
 
     var errorDescription: String? {
         switch self {
@@ -28,6 +31,8 @@ enum ServiceError: LocalizedError {
             return "Erreur de décodage: \(error.localizedDescription)"
         case .networkError(let error):
             return "Erreur réseau: \(error.localizedDescription)"
+        case .offline:
+            return ApiError.Offline.shared.message
         }
     }
 }

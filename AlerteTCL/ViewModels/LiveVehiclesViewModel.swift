@@ -8,16 +8,23 @@ import Shared
 @MainActor
 final class LiveVehiclesViewModel: ObservableObject {
     @Published var vehicles: [Vehicle] = []
-    /// Non-@Published: mis à jour à chaque fetch (30 s) mais relu à chaque tick
-    /// de l'`AnimationClock` (~15 fps) depuis `LiveMapView.mapContent`, donc
+    /// Non-@Published: mis à jour à chaque fetch (30 s) mais relu à chaque top
+    /// de l'`AnimationClock` par la carte, donc
     /// pas besoin de déclencher `objectWillChange` pour faire rafraîchir la vue.
     /// Eviter de publier ce dict (~1000 entrées) économise des invalidations SwiftUI.
     var animatedVehicles: [String: AnimatedVehicle] = [:]
-    @Published var busLines: [BusLine] = []
-    @Published var transitLines: [TransitLine] = []
-    @Published var isLoading = false
-    @Published var error: String?
-    @Published var lastUpdate: Date?
+    /// Les lignes de bus et leurs tracés.
+    private var busLines: [NetworkLine] = [] {
+        didSet { linesChanged() }
+    }
+    /// Le métro, les funiculaires, les trams et le Rhônexpress, avec leurs tracés.
+    private var transitLines: [NetworkLine] = [] {
+        didSet { linesChanged() }
+    }
+    /// Les lignes dont la carte dessine le tracé, du dessous vers le dessus.
+    @Published private(set) var shownLines: [NetworkLine] = []
+    @Published private(set) var error: String?
+    @Published private(set) var lastUpdate: Date?
     @Published var selectedVehicleType: VehicleType? {
         didSet {
             UserDefaults.standard.set(selectedVehicleType?.rawValue, forKey: PersistenceKey.selectedVehicleType)
@@ -35,40 +42,50 @@ final class LiveVehiclesViewModel: ObservableObject {
     /// Filtre « bus de cet arrêt » (ligne + sens) choisi depuis la fiche d'un arrêt.
     /// Volontairement non persisté : il disparaît à la fermeture de l'application.
     @Published private(set) var stopFocus: StopLineFocus? {
-        didSet { updateFilteredVehicles() }
+        didSet {
+            updateFilteredVehicles()
+            updateShownLines()
+        }
     }
     @Published var showBusTraces = false {
-        didSet { UserDefaults.standard.set(showBusTraces, forKey: PersistenceKey.showBusTraces) }
+        didSet { tracesChanged(showBusTraces, key: PersistenceKey.showBusTraces) }
     }
     @Published var showTramTraces = true {
-        didSet { UserDefaults.standard.set(showTramTraces, forKey: PersistenceKey.showTramTraces) }
+        didSet { tracesChanged(showTramTraces, key: PersistenceKey.showTramTraces) }
     }
     @Published var showMetroTraces = true {
-        didSet { UserDefaults.standard.set(showMetroTraces, forKey: PersistenceKey.showMetroTraces) }
+        didSet { tracesChanged(showMetroTraces, key: PersistenceKey.showMetroTraces) }
     }
-    /// Non-@Published : lu par les moteurs de clustering/viewport mais pas par
-    /// les Views SwiftUI (la carte est en UIKit). Publier ces deux propriétés
+    /// Non-@Published : lu par le filtre de l'écran mais pas par
+    /// les Views SwiftUI (la carte est en UIKit). Publier cette propriété
     /// invaliderait le body de `LiveMapView` à chaque mouvement de caméra
     /// (~60 Hz en glissement) et relancerait `updateUIView`.
-    var currentZoomLevel: Double = 0.15
     var visibleRegion: MKCoordinateRegion?
-    @Published var isInitialLoadComplete = false
-    @Published var isLive = false
+    /// La carte montre les rues : ses véhicules les suivent d'une position à la suivante, au lieu de glisser tout droit.
+    var showsStreets = false {
+        didSet { if showsStreets != oldValue { prepareStreets() } }
+    }
+    /// Les rues de chaque ligne affichée, préparées une fois.
+    private var streetRoutes: [String: StreetRoutes] = [:]
+    @Published private(set) var isLive = false
     /// Incrémenté quand la palette officielle des couleurs de lignes change : la carte
     /// régénère alors ses images de véhicules, d'arrêts et de tracés.
     @Published private(set) var paletteVersion = 0
     
-    // Cached computed properties for performance
-    // `filteredVehicles` est un état interne : les vues lisent `displayVehicles`.
-    // Inutile de déclencher une seconde publication par fetch.
-    private(set) var filteredVehicles: [Vehicle] = []
+    /// Ceux que montre la carte, et un peu autour ; les vues lisent `displayVehicles`.
+    @Published private(set) var filteredVehicles: [Vehicle] = []
     
     private var streamTask: Task<Void, Never>?
+    /// Les toutes premières positions, demandées avant que l'écran se dessine : au lancement, il occupe l'interface un bon moment.
+    private var firstBatch: Task<SIRILiteService.VehicleBatch, Error>? = Task.detached {
+        try await SIRILiteService.shared.fetchVehiclePositions()
+    }
+    /// La demande de positions en cours.
+    private var loading: Task<Void, Never>?
     private var regionUpdateTask: Task<Void, Never>?
     private var consecutiveErrors = 0
     /// Délai annoncé par le relais lors du dernier fetch réussi (rythme : `LivePolling`, module partagé).
     private var refreshInMs: Int64?
-    private var isFirstLoad = true
     
     private var cachedAvailableLines: [String] = []
     private var lastLineNames: Set<String> = []
@@ -112,7 +129,7 @@ final class LiveVehiclesViewModel: ObservableObject {
     /// et retire des filtres enregistrés les lignes qui n'existent plus (renumérotation du réseau).
     func loadLinePalette() async {
         do {
-            let index = try await TimetableService.companion.shared.fetchIndex()
+            let index = try await TimetableService.companion.shared.awaitIndex()
             let kept = MapFilterTexts.shared.keepKnownLines(selected: selectedLines, index: index)
             if kept != selectedLines {
                 AppLogger.debug("🧹 Filtres de lignes disparues du réseau retirés : \(selectedLines.subtracting(kept).sorted())")
@@ -140,21 +157,57 @@ final class LiveVehiclesViewModel: ObservableObject {
     }
     
     private func updateFilteredVehicles() {
-        var result = vehicles
-        
-        if let focus = stopFocus {
-            // Le filtre d'arrêt prime sur les autres : on veut voir ces bus, quels que soient les réglages.
-            result = result.filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }
-        } else {
-            result = result.filter(matchesUserFilters)
-        }
-        
-        // Filtrage viewport avec buffer standard
-        result = result.visibleIn(region: visibleRegion, buffer: .standard, coordinateProvider: { $0.coordinate })
-        
-        filteredVehicles = result
+        // Le filtre d'arrêt prime sur les autres : on veut voir ces bus, quels que soient les réglages.
+        let chosen = stopFocus == nil ? vehicles.filter(matchesUserFilters) : stopFocusVehicles
+        let shown = chosen.visibleIn(region: visibleRegion, buffer: .standard) { $0.coordinate }
+        if shown != filteredVehicles { filteredVehicles = shown }
+        prepareStreets()
     }
-    
+
+    /// Ceux qui roulent par les rues : tous ceux de l'écran quand la carte les montre, et de loin celui qu'on suit.
+    private var streetVehicles: [Vehicle] {
+        showsStreets ? filteredVehicles : filteredVehicles.filter { $0.id == stopFocus?.vehicleId }
+    }
+
+    /// D'autres lignes viennent d'arriver.
+    private func linesChanged() {
+        streetRoutes = [:]
+        prepareStreets()
+        updateShownLines()
+    }
+
+    /// Un réglage des tracés vient de changer.
+    private func tracesChanged(_ areShown: Bool, key: String) {
+        UserDefaults.standard.set(areShown, forKey: key)
+        updateShownLines()
+    }
+
+    /// Celle qu'on suit, seule, quels que soient les réglages ; sinon celles qu'ils laissent voir.
+    private func updateShownLines() {
+        let lines: [NetworkLine] = if let focus = stopFocus {
+            (busLines + transitLines).filter { focus.isLine(name: $0.name) }
+        } else {
+            (showBusTraces ? busLines : []) + transitLines.filter { $0.isTram ? showTramTraces : showMetroTraces }
+        }
+        if lines != shownLines { shownLines = lines }
+    }
+
+    /// Prépare, hors du fil de l'interface, les rues de leurs lignes : elles servent dès la position suivante.
+    private func prepareStreets() {
+        let lines = transitLines + busLines
+        for line in Set(streetVehicles.map(\.lineName)) where streetRoutes[line] == nil {
+            let straight = StreetRoutes(traces: [])
+            streetRoutes[line] = straight
+            Task {
+                let ready = await Task.detached(priority: .userInitiated) {
+                    StreetRoutes(name: line, lines: lines)
+                }.value
+                // D'autres tracés sont peut-être arrivés entre-temps
+                if streetRoutes[line] === straight { streetRoutes[line] = ready }
+            }
+        }
+    }
+
     /// Relu à chaque synchronisation de la carte : un véhicule peut franchir le délai
     /// d'obsolescence entre deux fetchs, il ne doit alors plus être redessiné.
     var displayVehicles: [Vehicle] { filteredVehicles.filter(\.isShownOnMap) }
@@ -211,14 +264,10 @@ final class LiveVehiclesViewModel: ObservableObject {
         return (favorites, others)
     }
     
-    func vehicleTypeForLine(_ line: String) -> VehicleType? {
-        vehicles.first { $0.lineName == line }?.vehicleType
-    }
-    
     func loadBusLines() async {
         do {
-            busLines = try await BusLineService.shared.fetchBusLines()
-            AppLogger.debug("✅ ViewModel: \(busLines.count) lignes C chargées")
+            busLines = try await BusLineService.companion.shared.fetchBusLines()
+            AppLogger.debug("✅ ViewModel: \(busLines.count) lignes de bus chargées")
         } catch {
             AppLogger.debug("❌ Erreur chargement lignes de bus: \(error)")
         }
@@ -226,36 +275,42 @@ final class LiveVehiclesViewModel: ObservableObject {
     
     func loadTransitLines() async {
         do {
-            transitLines = try await TransitLineService.shared.fetchTransitLines()
-            AppLogger.debug("✅ ViewModel: \(transitLines.count) lignes de transport chargées")
+            transitLines = try await TransitLineService.companion.shared.fetchTransitLines()
+            AppLogger.debug("✅ ViewModel: \(transitLines.count) lignes de métro et de tram chargées")
         } catch {
             AppLogger.debug("❌ Erreur chargement lignes de transport: \(error)")
         }
     }
     
+    /// Demande les positions ; qui les demande pendant qu'elles arrivent attend les mêmes.
     func loadVehicles() async {
-        guard !isLoading else { return }
-
-        isLoading = true
-        error = nil
-        consecutiveErrors = 0
-        defer { isLoading = false }
-
-        // Retry automatique réservé au premier chargement
-        let result = await withInitialRetry(attempts: isInitialLoadComplete ? 1 : 2) {
-            try await SIRILiteService.shared.fetchVehiclePositions()
+        if let loading { return await loading.value }
+        let request = Task {
+            await askForVehicles()
+            loading = nil
         }
+        loading = request
+        await request.value
+    }
 
-        // nil = annulation (vue quittée pendant le chargement) : rien à afficher
-        guard let result else { return }
-
+    /// La toute première fois, un échec se retente aussitôt et se dit ; ensuite, une panne passagère ne se dit qu'au troisième d'affilée.
+    private func askForVehicles() async {
+        let isFirst = lastUpdate == nil
+        let result = await withInitialRetry(attempts: isFirst ? 2 : 1) {
+            guard let batch = firstBatch else { return try await SIRILiteService.shared.fetchVehiclePositions() }
+            firstBatch = nil
+            return try await batch.value
+        }
         switch result {
         case .success(let batch):
             applyFetchedVehicles(batch)
-            isInitialLoadComplete = true
-        case .failure(let lastError):
-            // Toutes les tentatives ont échoué
-            self.error = (lastError as? ServiceError)?.errorDescription ?? lastError.localizedDescription
+        case .failure(let failure):
+            consecutiveErrors += 1
+            if isFirst || consecutiveErrors >= 3 {
+                error = (failure as? ServiceError)?.errorDescription ?? failure.localizedDescription
+            }
+        case nil:
+            break
         }
     }
 
@@ -276,12 +331,14 @@ final class LiveVehiclesViewModel: ObservableObject {
         let now = CACurrentMediaTime()
         // Lu une fois par cycle (évite N appels cross-process à UIAccessibility).
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let inTheStreets = Set(streetVehicles.map(\.id))
         var updated: [String: AnimatedVehicle] = [:]
         updated.reserveCapacity(newVehicles.count)
         
         for vehicle in newVehicles {
             if let existing = animatedVehicles[vehicle.id] {
-                existing.updateTarget(vehicle: vehicle, duration: 5.0, currentTime: now, reduceMotion: reduceMotion)
+                let streets = inTheStreets.contains(vehicle.id) ? streetRoutes[vehicle.lineName] : nil
+                existing.updateTarget(vehicle: vehicle, streets: streets, duration: 5.0, currentTime: now, reduceMotion: reduceMotion)
                 existing.lastSeenAt = Date()
                 existing.isActive = true
                 updated[vehicle.id] = existing
@@ -299,10 +356,6 @@ final class LiveVehiclesViewModel: ObservableObject {
         }
         
         animatedVehicles = updated
-        
-        if isFirstLoad {
-            isFirstLoad = false
-        }
     }
     
     /// Fusionne les véhicules fraîchement récupérés avec ceux en période de grâce
@@ -335,26 +388,24 @@ final class LiveVehiclesViewModel: ObservableObject {
     
     // MARK: - Live Data Stream
     
+    /// Demande les positions, puis chaque fois que le relais en a de nouvelles. De retour sur l'onglet ou dans l'application, celles d'avant
+    /// peuvent servir encore : rien ne part avant l'heure.
     func startLiveStream() {
-        // Si le stream tourne déjà, ne pas le redémarrer inutilement
-        // (évite le freeze de l'animationTask lors de transitions .inactive → .active)
         guard !isLive else { return }
         isLive = true
         consecutiveErrors = 0
-        error = nil
         streamTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                
-                let fetchStart = Date()
-                await self.fetchVehiclesQuietly()
-                let fetchDurationMs = Int64(Date().timeIntervalSince(fetchStart) * 1000)
-                let waitMs = LivePolling.shared.nextDelayMs(
-                    refreshInMs: self.refreshInMs.map { KotlinLong(value: $0) },
-                    fetchDurationMs: fetchDurationMs,
-                    consecutiveErrors: Int32(self.consecutiveErrors)
+            var waitMs = self?.resumeDelayMs ?? 0
+            while true {
+                await NetworkConfiguration.pause(milliseconds: waitMs)
+                guard let self, !Task.isCancelled else { return }
+                let start = Date()
+                await loadVehicles()
+                waitMs = LivePolling.shared.nextDelayMs(
+                    refreshInMs: refreshInMs.map { KotlinLong(value: $0) },
+                    fetchDurationMs: Self.milliseconds(since: start),
+                    consecutiveErrors: Int32(consecutiveErrors)
                 )
-                try? await Task.sleep(nanoseconds: UInt64(waitMs) * 1_000_000)
             }
         }
     }
@@ -365,31 +416,14 @@ final class LiveVehiclesViewModel: ObservableObject {
         isLive = false
     }
 
-    /// Appelé au retour en foreground : force un fetch immédiat
-    /// puis s'assure que le stream tourne.
-    /// Fonctionne que le stream ait été arrêté (background long) ou non (inactive court).
-    func resumeFromForeground() {
-        // Redémarrer le stream : startLiveStream débute toujours par un fetch
-        stopLiveStream()
-        startLiveStream()
+    private var resumeDelayMs: Int64 {
+        LivePolling.shared.resumeDelayMs(
+            refreshInMs: refreshInMs.map { KotlinLong(value: $0) },
+            ageMs: lastUpdate.map { KotlinLong(value: Self.milliseconds(since: $0)) }
+        )
     }
-    
-    private func fetchVehiclesQuietly() async {
-        do {
-            applyFetchedVehicles(try await SIRILiteService.shared.fetchVehiclePositions())
-        } catch {
-            consecutiveErrors += 1
-            // Only surface error after 3 consecutive failures (transient tolerance)
-            if consecutiveErrors >= 3 {
-                self.error = (error as? ServiceError)?.errorDescription ?? error.localizedDescription
-            }
-            AppLogger.debug("⚠️ Stream fetch error (\(consecutiveErrors)): \(error.localizedDescription)")
-        }
-    }
-    
-    func updateZoomLevel(_ span: MKCoordinateSpan) {
-        currentZoomLevel = span.latitudeDelta
-    }
+
+    private static func milliseconds(since date: Date) -> Int64 { Int64(Date().timeIntervalSince(date) * 1000) }
     
     /// Seuil de changement de région pour déclencher une mise à jour (évite micro-mouvements)
     private let regionChangeThreshold: Double = 0.0001
@@ -441,30 +475,22 @@ final class LiveVehiclesViewModel: ObservableObject {
         stopFocus = nil
     }
 
-    /// Nombre de véhicules concernés par le filtre d'arrêt, hors limitation à l'écran.
-    var stopFocusVehicleCount: Int {
-        guard let focus = stopFocus else { return 0 }
-        return vehicles.filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }.count
+    /// Les véhicules concernés par le filtre d'arrêt, où que soit la carte.
+    var stopFocusVehicles: [Vehicle] {
+        guard let focus = stopFocus else { return [] }
+        return vehicles.filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }
     }
 
-    /// Cadre l'arrêt et les véhicules concernés par le filtre d'arrêt (nil sans filtre).
-    func stopFocusRegion() -> MKCoordinateRegion? {
-        guard let focus = stopFocus else { return nil }
-        var coordinates = vehicles
-            .filter { focus.matches(lineName: $0.lineName, vehicleDirection: $0.direction) }
-            .map(\.coordinate)
-        coordinates.append(CLLocationCoordinate2D(latitude: focus.latitude, longitude: focus.longitude))
-        let latitudes = coordinates.map(\.latitude)
-        let longitudes = coordinates.map(\.longitude)
-        guard let minLat = latitudes.min(), let maxLat = latitudes.max(),
-              let minLon = longitudes.min(), let maxLon = longitudes.max() else { return nil }
-        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2)
-        // Marge autour des points, et un cadre minimal quand tout est concentré près de l'arrêt.
-        let span = MKCoordinateSpan(
-            latitudeDelta: max((maxLat - minLat) * 1.4, 0.012),
-            longitudeDelta: max((maxLon - minLon) * 1.4, 0.012)
-        )
-        return MKCoordinateRegion(center: center, span: span)
+    /// Les véhicules concernés par le filtre d'arrêt, et l'arrêt ; rien sans filtre.
+    var stopFocusPlaces: [CLLocationCoordinate2D] {
+        guard let focus = stopFocus else { return [] }
+        return stopFocusVehicles.map(\.coordinate) + [CLLocationCoordinate2D(latitude: focus.latitude, longitude: focus.longitude)]
+    }
+
+    /// La carte ne montre pas tout, ou montre plus que d'habitude.
+    var hasActiveFilters: Bool {
+        stopFocus != nil || selectedVehicleType != nil || selectedLine != nil || !selectedLines.isEmpty ||
+            showBusTraces || !showTramTraces || !showMetroTraces
     }
 
     func clearFilters() {

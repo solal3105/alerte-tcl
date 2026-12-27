@@ -85,9 +85,4 @@ final class WidgetBridge: ObservableObject {
             WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue)
         }
     }
-
-    /// Au passage en arrière-plan : l'écran d'accueil arrive, les passages doivent être du moment.
-    func reloadTimeSensitive() {
-        reload([.departures, .board, .traffic])
-    }
 }

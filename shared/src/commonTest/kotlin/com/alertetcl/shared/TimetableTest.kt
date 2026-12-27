@@ -1,18 +1,30 @@
 package com.alertetcl.shared
 
 import com.alertetcl.shared.models.DirectionMatching
+import com.alertetcl.shared.models.StopNotice
+import com.alertetcl.shared.models.LiveDepartures
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.LineTimetable
+import com.alertetcl.shared.models.Passage
+import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopLineFocus
+import com.alertetcl.shared.models.TimetableDay
+import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableKeys
+import com.alertetcl.shared.models.TimetableLineSummary
+import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTime
+import com.alertetcl.shared.models.TimetableTrip
+import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import com.alertetcl.shared.network.HttpClientProvider
+import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.json.jsonObject
 import com.alertetcl.shared.models.TransportMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,6 +45,15 @@ class TimetableTest {
     """.trimIndent()
 
     private val timetable: LineTimetable = HttpClientProvider.json.decodeFromString(LineTimetable.serializer(), sampleJson)
+
+    @Test
+    fun keepsEveryTripAsItIsWritten() {
+        val json = HttpClientProvider.json
+        val written = json.parseToJsonElement(sampleJson).jsonObject.getValue("trips")
+        assertEquals(written, json.encodeToJsonElement(TimetableTrips.serializer(), timetable.trips))
+        assertEquals(listOf(600, 612, 625, 650), timetable.calls(2).map { it.minutes })
+        assertEquals(emptyList(), timetable.calls(4))
+    }
 
     @Test
     fun decodeAndValidity() {
@@ -89,10 +110,26 @@ class TimetableTest {
     }
 
     @Test
+    fun aLoopLeavesFromTheStopWhereItEnds() {
+        // La 142 part de La Chaux et y revient, au même quai
+        val loop = LineTimetable(
+            line = "142", key = "142", dir = "A", validFrom = "2026-09-15", validTo = "2026-09-21",
+            stops = listOf(TimetableStop(1, "La Chaux"), TimetableStop(2, "Bourg")), patterns = listOf(listOf(0, 1, 0)),
+            services = listOf(listOf(0)), trips = TimetableTrips(listOf(TimetableTrip(p = 0, s = 0, t = intArrayOf(480, 490, 500))))
+        )
+        val departure = loop.departures(listOf(0), "2026-09-15").single()
+        assertEquals("08:00", departure.time)
+        assertFalse(departure.isTerminus)
+        assertEquals(480, loop.tripStartMinutes(departure))
+        assertEquals(true, loop.leavesFor("La Chaux", listOf(0)))
+    }
+
+    @Test
     fun stopLookupByIdThenByName() {
         assertEquals(listOf(1), timetable.stopIndexes(setOf(200, 999)))
         assertEquals(listOf(2), timetable.stopIndexes(setOf(999), "Part Dieu Vivier-Merle"))
         assertTrue(timetable.stopIndexes(setOf(999), "Inconnu").isEmpty())
+        assertTrue(timetable.stopIndexes(setOf(999), "Vaulx-en-Velin Hôtel de Ville").isEmpty(), "un autre arrêt de la même commune")
     }
 
     @Test
@@ -112,6 +149,18 @@ class TimetableTest {
         assertEquals(LocalDate(2026, 9, 15), TimetableTime.serviceDate(LocalDateTime(2026, 9, 15, 4, 0)))
         assertEquals(1440 + 90, TimetableTime.serviceMinutes(LocalDateTime(2026, 9, 15, 1, 30)))
         assertEquals(8 * 60 + 5, TimetableTime.serviceMinutes(LocalDateTime(2026, 9, 15, 8, 5)))
+    }
+
+    /** Le 25 octobre 2026 à 3 h, les pendules reculent d'une heure : la nuit du 24 est encore à l'heure d'été. */
+    @Test
+    fun instantsAreReadInLyonTime() {
+        fun epoch(utc: String) = Instant.parse(utc).epochSeconds
+        val night = 1440 + 70
+        assertEquals(epoch("2026-10-24T23:10:00Z"), TimetableTime.epochSeconds("2026-10-24", night))
+        assertEquals(epoch("2026-10-25T07:00:00Z"), TimetableTime.epochSeconds("2026-10-25", 8 * 60))
+        assertEquals("2026-10-24", TimetableTime.serviceDateIso(epoch("2026-10-24T23:10:00Z") * 1000))
+        assertEquals(night, TimetableTime.serviceMinutes(epoch("2026-10-24T23:10:00Z") * 1000))
+        assertEquals(8 * 60, TimetableTime.serviceMinutes(epoch("2026-10-25T07:00:00Z") * 1000))
     }
 
     @Test
@@ -149,6 +198,20 @@ class TimetableTest {
     }
 
     @Test
+    fun aShortRunKeepsTheDirectionOfItsPlatform() {
+        val t4 = TimetableLineSummary(
+            line = "T4", key = "T4",
+            directions = listOf(TimetableDirectionSummary("A", "La Doua - Gaston Berger"), TimetableDirectionSummary("R", "Hôpital Feyzin Vénissieux"))
+        )
+        // Une rame qui s'arrête avant le bout de sa ligne ne nomme aucun des deux sens : son quai le donne
+        assertNull(t4.directionOf(null, "Gare Part-Dieu Villette"))
+        assertEquals("R", t4.directionOf("R", "Gare Part-Dieu Villette"))
+        assertEquals("R", t4.directionOf(null, "Hôp. Feyzin Vénissieux"))
+        // Une ligne à un seul sens n'en a pas d'autre à donner
+        assertEquals("A", t4.copy(directions = t4.directions.take(1)).directionOf("R", "Gare Part-Dieu Villette"))
+    }
+
+    @Test
     fun paletteOverridesHeuristicColors() {
         LinePalette.reset()
         assertEquals("#E5E5EA", LineColors.backgroundHex("T2"), "sans palette : fond neutre, aucune charte en dur")
@@ -168,6 +231,9 @@ class TimetableTest {
         assertEquals("#6BA230", LineColors.routeStrokeHex("T2"))
         assertTrue(LineColors.needsBorder("TS"), "fond blanc : bordure")
         assertFalse(LineColors.needsBorder("T2"))
+        assertEquals(listOf("#6BA230", "#FFFFFF"), listOf(LineColors.headingHex("T2"), LineColors.dotHeadingHex("T2")))
+        assertEquals("#999999", LineColors.routeStrokeHex("TS"), "un trait blanc ne se verrait pas sur la carte")
+        assertEquals(listOf("#CFB254", "#CFB254"), listOf(LineColors.headingHex("TS"), LineColors.dotHeadingHex("TS")))
         assertEquals("#E5E5EA", LineColors.backgroundHex("T9"), "ligne absente de la palette : fond neutre")
 
         LinePalette.apply(index)
@@ -215,21 +281,42 @@ class TimetableTest {
     }
 
     @Test
-    fun livePassagesKeepOnlyTheLineAndDirectionOfTheTimetable() {
+    fun livePassagesKeepOnlyTheRunsThatLeaveInTheDirectionOfTheTimetable() {
         fun passage(line: String, direction: String, time: String, type: String = "E") =
-            com.alertetcl.shared.models.Passage(11518, line, direction, "5 min", "2026-09-15 $time", type)
-        val termini = mapOf("C12|A" to "Hôpital Feyzin Vénissieux", "C12|R" to "Gorge de Loup")
+            Passage(11518, line, direction, "5 min", "2026-09-15 $time", type)
+        // Vers Feyzin, des courses s'arrêtent à Bellecour et d'autres à Grange Blanche
+        val timetable = LineTimetable(
+            line = "C12", key = "C12", dir = "A", headsign = "Hôpital Feyzin Vénissieux", validFrom = "2026-09-14", validTo = "2026-12-01",
+            stops = listOf("Gorge de Loup", "Bellecour", "Grange Blanche", "Hôpital Feyzin Vénissieux").mapIndexed { id, name -> TimetableStop(id, name) },
+            patterns = listOf(listOf(0, 1, 2, 3), listOf(0, 1), listOf(0, 1, 2)),
+            services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
+            trips = TimetableTrips(listOf(TimetableTrip(p = 2, s = 0, t = intArrayOf(1300, 1312, 1320)), TimetableTrip(p = 0, s = 0, t = intArrayOf(1303, 1315, 1323, 1330))))
+        )
         val passages = listOf(
             passage("C12", "Gorge de Loup", "21:50:00"),
             passage("C12", "Hôp. Feyzin Vénissieux", "21:55:00"),
             passage("C25", "Saint-Genis 2", "21:52:00"),
             passage("C12", "Hôp. Feyzin Vénissieux", "21:55:00"),
-            passage("C12", "Hôp. Feyzin Vénissieux", "22:20:00", "T"),
+            passage("C12", "Bellecour", "21:51:00"),
+            passage("C12", "Grange Blanche", "21:52:00", "T"),
         )
-        val next = com.alertetcl.shared.models.TimetableLive.nextPassages(passages, "C12", "A", termini)
-        assertEquals(listOf("2026-09-15 21:55:00", "2026-09-15 22:20:00"), next.map { it.heurepassage })
-        // Ligne sans terminus connus : on garde ses passages sans vérifier le sens.
-        assertEquals(1, com.alertetcl.shared.models.TimetableLive.nextPassages(passages, "C25", "A", termini).size)
+        val bellecour = listOf(1)
+        val live = LiveDepartures.LOADING.refreshed(passages, timetable, bellecour)
+        val next = live.passages
+        assertEquals(listOf("Grange Blanche", "Hôp. Feyzin Vénissieux"), next.map { it.direction })
+        // La course plus courte dit où elle va, et la grille ne la donne pas pour passée
+        val now = TimetableTime.epochSeconds("2026-09-15", 1310) * 1000
+        val day = TimetableDay(timetable, bellecour, "2026-09-15")
+        val upcoming = day.upcoming(next, emptyList(), now)
+        assertEquals("prévu 21:52\u00A0· jusqu'à Grange Blanche", PassageTexts.rowDetail(upcoming[0], now))
+        assertEquals("21:55", PassageTexts.rowDetail(upcoming[1], now))
+        assertEquals(0, day.nextIndex(upcoming, now))
+        // Dans un tunnel, ils restent ; la page ne dit jamais que rien n'est annoncé quand elle n'a pas pu le lire
+        val underground = live.refreshed(null, timetable, bellecour)
+        assertEquals(next, underground.passages)
+        assertEquals(StopNotice.FAILED.title, underground.notice)
+        assertEquals(PassageTexts.NONE_ANNOUNCED, underground.refreshed(emptyList(), timetable, bellecour).notice)
+        assertTrue(LiveDepartures.LOADING.isLoading && !LiveDepartures.LOADING.refreshed(null, timetable, bellecour).isLoading)
     }
 
     @Test

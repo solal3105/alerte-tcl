@@ -334,12 +334,4 @@ enum ParkingState: String, Codable {
 
 // MARK: - Clusterable Conformance
 
-extension Parking: Clusterable {
-    var clusterColor: Color {
-        parkingType == .car ? availabilityColor : parkingType.color
-    }
-
-    var clusterIcon: String {
-        isParcRelais ? "car.fill" : parkingType.icon
-    }
-}
+extension Parking: Clusterable {}

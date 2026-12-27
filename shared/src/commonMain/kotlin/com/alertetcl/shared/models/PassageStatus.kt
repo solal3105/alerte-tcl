@@ -13,9 +13,7 @@ enum class PassagePhase {
     /** Suivi en direct, à plus d'une minute. */
     LIVE,
     /** Moins d'une minute, ou l'arrêt de l'usager est le prochain du véhicule, qui y est attendu sous trois minutes. */
-    APPROACHING,
-    /** Déjà passé : seule la grille horaire l'affiche, en grisé. */
-    DEPARTED;
+    APPROACHING;
 
     val isLive: Boolean get() = this == LIVE || this == APPROACHING
 }
@@ -42,8 +40,7 @@ data class PassageStatus(
     private fun remainingSeconds(nowEpochMs: Long): Long = arrivalEpoch - nowEpochMs / 1000
 
     /** Heure exacte « HH:mm ». */
-    fun time(timeZoneId: String = StopApproach.TIME_ZONE): String =
-        TimetableTime.format(TimetableTime.serviceMinutes(arrivalEpoch * 1000, timeZoneId))
+    fun time(): String = TimetableTime.format(TimetableTime.serviceMinutes(arrivalEpoch * 1000))
 
     /** Vrai quand le gros texte est une heure (départ lointain ou du lendemain) plutôt qu'un délai ou un mot. */
     fun headlineIsTime(nowEpochMs: Long): Boolean =
@@ -54,10 +51,9 @@ data class PassageStatus(
      * Le gros texte : un délai (« 4 min »), un mot (« À l'approche ») ou, pour un départ
      * à plus d'une heure, l'heure. Jamais une heure passée. « ~ » quand la position du véhicule date.
      */
-    fun headline(nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String = when (phase) {
+    fun headline(nowEpochMs: Long): String = when (phase) {
         PassagePhase.APPROACHING -> PassageTexts.APPROACHING
-        PassagePhase.DEPARTED -> PassageTexts.DEPARTED
-        PassagePhase.LIVE, PassagePhase.SCHEDULED -> if (headlineIsTime(nowEpochMs)) time(timeZoneId) else {
+        PassagePhase.LIVE, PassagePhase.SCHEDULED -> if (headlineIsTime(nowEpochMs)) time() else {
             val approximate = approach?.vehicle?.positionFreshness(nowEpochMs) == PositionFreshness.AGING
             "${if (approximate) "~" else ""}${max(1L, remainingSeconds(nowEpochMs) / 60)} min"
         }
@@ -67,27 +63,28 @@ data class PassageStatus(
      * La petite ligne sous le gros texte : l'heure exacte quand elle est à venir (« 22:54 », « prévu
      * 23:33 »), « demain » ou « prévu » quand le gros texte est déjà une heure, rien sinon.
      */
-    fun caption(nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String? = when {
+    fun caption(nowEpochMs: Long): String? = when {
         headlineIsTime(nowEpochMs) -> if (isTomorrow) PassageTexts.TOMORROW else if (phase == PassagePhase.SCHEDULED) PassageTexts.SCHEDULED else null
         remainingSeconds(nowEpochMs) < 0 -> null
-        phase == PassagePhase.SCHEDULED -> "${PassageTexts.SCHEDULED} ${time(timeZoneId)}"
-        else -> time(timeZoneId)
+        phase == PassagePhase.SCHEDULED -> "${PassageTexts.SCHEDULED} ${time()}"
+        else -> time()
     }
 
+    /** « jusqu'à Debourg » pour une course qui s'arrête avant le terminus, « vers St Germain Gare » pour une course de l'autre branche. */
+    internal val destinationNote: String? get() = shortDestination?.let { if (isBranch) "vers $it" else "jusqu'à $it" }
+
     /** Heure courte pour « Ensuite » : « 23:35 », « demain 05:12 ». */
-    fun shortTime(timeZoneId: String = StopApproach.TIME_ZONE): String =
-        if (isTomorrow) "${PassageTexts.TOMORROW} ${time(timeZoneId)}" else time(timeZoneId)
+    fun shortTime(): String = if (isTomorrow) "${PassageTexts.TOMORROW} ${time()}" else time()
 
     /**
      * Où est le véhicule par rapport à l'arrêt de l'usager, compté depuis le dernier arrêt qu'il a
-     * atteint, le seul que TCL donne : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant »,
-     * « Dernier arrêt atteint : Choulans, encore 2 arrêts avant le vôtre ». Null sans véhicule reconnu.
+     * atteint : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant », « Dernier arrêt atteint :
+     * Choulans, encore 2 arrêts avant le vôtre ». Null sans véhicule reconnu.
      */
     val location: String? get() {
         val approach = approach ?: return null
-        val last = approach.lastStopName?.takeIf { it.isNotBlank() && it.toIntOrNull() == null }
-            ?: return PassageTexts.remaining(approach.stopsBefore).replaceFirstChar { it.uppercase() }
-        return "${VehicleTexts.lastStop(last)}, ${PassageTexts.remaining(approach.stopsBefore)}"
+        val remaining = PassageTexts.remaining(approach.stopsBefore)
+        return approach.lastStopName?.let { "${VehicleTexts.LAST_STOP} : $it, $remaining" } ?: remaining.replaceFirstChar { it.uppercase() }
     }
 }
 
@@ -97,12 +94,12 @@ object PassageTexts {
     const val MINUTES_UNTIL_SECONDS = 3600L
 
     const val APPROACHING = "À l'approche"
-    const val DEPARTED = "Passé"
     const val SCHEDULED = "prévu"
     const val TOMORROW = "demain"
     const val LAST_OF_DAY = "Dernier passage"
     const val THEN = "Ensuite"
     const val LAST = "dernier"
+    const val READING_TIMETABLE = "Chargement des horaires…"
     const val NONE_ANNOUNCED = "Aucun passage annoncé pour l'instant."
     const val NONE_PLANNED = "Aucun passage prévu aujourd'hui ni demain."
 
@@ -113,31 +110,25 @@ object PassageTexts {
         else -> "encore $stopsBefore arrêts avant le vôtre"
     }
 
-    /** Un sens sans passage : rien de prévu quand la fiche horaire est connue, sinon rien d'annoncé. */
-    fun noPassage(timetableKnown: Boolean): String = if (timetableKnown) NONE_PLANNED else NONE_ANNOUNCED
-
     /**
-     * La petite ligne à côté du gros texte d'une carte : l'heure exacte, « jusqu'à Debourg » pour une
-     * course qui s'arrête avant le terminus, « vers St Germain Gare » pour une course de l'autre branche,
-     * « Dernier passage ». Null quand il n'y a rien à ajouter.
+     * La petite ligne à côté du gros texte d'une carte : l'heure exacte, où va la course si elle ne va pas
+     * au terminus, « Dernier passage ». Null quand il n'y a rien à ajouter.
      */
-    fun headlineDetail(board: LineBoard, nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String? {
+    fun headlineDetail(board: LineBoard, nowEpochMs: Long): String? {
         val first = board.first ?: return null
-        return listOfNotNull(
-            first.caption(nowEpochMs, timeZoneId),
-            first.shortDestination?.let { if (first.isBranch) "vers $it" else "jusqu'à $it" },
-            LAST_OF_DAY.takeIf { board.firstIsLast }
-        ).joinToString(" · ").ifEmpty { null }
+        return joined(first.caption(nowEpochMs), first.destinationNote, LAST_OF_DAY.takeIf { board.firstIsLast })
     }
 
-    /** Un passage de la liste « En direct » d'une fiche horaire : l'heure exacte, puis où est le véhicule. */
-    fun rowDetail(status: PassageStatus, nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): String? =
-        listOfNotNull(status.caption(nowEpochMs, timeZoneId), status.location).joinToString(" · ").ifEmpty { null }
+    /** Un passage de la liste « En direct » d'une fiche horaire : l'heure exacte, où va la course si elle ne va pas au terminus, où est le véhicule. */
+    fun rowDetail(status: PassageStatus, nowEpochMs: Long): String? = joined(status.caption(nowEpochMs), status.destinationNote, status.location)
+
+    /** Sur une ligne ou deux : avec une espace insécable, le point ne commence jamais la seconde. */
+    private fun joined(vararg parts: String?): String? = parts.filterNotNull().joinToString("\u00A0· ").ifEmpty { null }
 
     /** « Ensuite 23:35 · dernier 00:12 », « Dernier 00:12 », null quand il n'y a rien après le premier passage. */
-    fun thenLine(board: LineBoard, timeZoneId: String = StopApproach.TIME_ZONE): String? {
-        val last = board.lastDeparture?.let { "$LAST ${it.shortTime(timeZoneId)}" }
+    fun thenLine(board: LineBoard): String? {
+        val last = board.lastDeparture?.let { "$LAST ${it.shortTime()}" }
         if (board.following.isEmpty()) return last?.replaceFirstChar { it.uppercase() }
-        return "$THEN ${(board.following.map { it.shortTime(timeZoneId) } + listOfNotNull(last)).joinToString(" · ")}"
+        return "$THEN ${(board.following.map { it.shortTime() } + listOfNotNull(last)).joinToString(" · ")}"
     }
 }

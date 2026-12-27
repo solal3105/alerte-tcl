@@ -26,6 +26,21 @@ struct LineColorHelper {
         styles.style(of: ligne).border
     }
 
+    /// Couleur du trait d'une ligne, sur une carte ou un schéma.
+    static func strokeColor(for ligne: String) -> Color {
+        styles.style(of: ligne).stroke
+    }
+
+    /// Couleur de la flèche qui dit, au bord d'un véhicule, où il va.
+    static func headingColor(for ligne: String) -> Color {
+        styles.style(of: ligne).heading
+    }
+
+    /// Couleur de la même flèche, posée de loin sur le point du véhicule.
+    static func dotHeadingColor(for ligne: String) -> Color {
+        styles.style(of: ligne).dotHeading
+    }
+
     /// Nouvelle palette : les couleurs sont relues au prochain dessin.
     static func forgetColors() {
         styles.removeAll()
@@ -39,6 +54,9 @@ private final class LineStyles: @unchecked Sendable {
         let background: Color
         let text: Color
         let border: Bool
+        let stroke: Color
+        let heading: Color
+        let dotHeading: Color
     }
 
     private let lock = NSLock()
@@ -50,7 +68,10 @@ private final class LineStyles: @unchecked Sendable {
             let style = Style(
                 background: Color(hex: LineColors.shared.backgroundHex(line: line)),
                 text: Color(hex: LineColors.shared.textHex(line: line)),
-                border: LineColors.shared.needsBorder(line: line)
+                border: LineColors.shared.needsBorder(line: line),
+                stroke: Color(hex: LineColors.shared.routeStrokeHex(line: line)),
+                heading: Color(hex: LineColors.shared.headingHex(line: line)),
+                dotHeading: Color(hex: LineColors.shared.dotHeadingHex(line: line))
             )
             styles[line] = style
             return style

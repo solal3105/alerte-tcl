@@ -72,7 +72,7 @@ struct TrafficWidgetView: View {
                     .padding(.bottom, 4)
                 ForEach(Array(entry.disrupted.prefix(3).enumerated()), id: \.element.id) { index, line in
                     if index > 0 { WidgetRule() }
-                    Link(destination: WidgetLink.traffic.url) { disruptedRow(line) }
+                    Link(destination: WidgetLink.line(line.line).url) { disruptedRow(line) }
                         .tint(.primary)
                         .frame(maxHeight: .infinity)
                 }

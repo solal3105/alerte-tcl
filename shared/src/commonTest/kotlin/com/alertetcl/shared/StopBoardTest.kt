@@ -8,8 +8,10 @@ import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.StopApproach
 import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.StopInfo
+import com.alertetcl.shared.models.TimetableDay
 import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTrip
+import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
 import kotlin.test.Test
@@ -30,7 +32,7 @@ class StopBoardTest {
         stops = listOf(TimetableStop(10, "Perrache"), TimetableStop(11, "Bellecour"), TimetableStop(13, "Guillotière"), TimetableStop(14, "Saxe")),
         patterns = listOf(listOf(0, 1, 2, 3)),
         services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
-        trips = listOf(TimetableTrip(p = 0, s = 0, t = listOf(845, 850, 854, 860)), TimetableTrip(p = 0, s = 0, t = listOf(875, 880, 884, 890)))
+        trips = TimetableTrips(listOf(TimetableTrip(p = 0, s = 0, t = intArrayOf(845, 850, 854, 860)), TimetableTrip(p = 0, s = 0, t = intArrayOf(875, 880, 884, 890))))
     )
     private val guillotiere = listOf(2)
     private val stopNames = mapOf(10 to "Perrache", 11 to "Bellecour", 13 to "Guillotière", 14 to "Saxe")
@@ -41,8 +43,7 @@ class StopBoardTest {
     private fun bus(lastStopId: Int, aimedAtSec: Long, recordedAtSec: Long, delay: Int = 0) = Vehicle(
         id = "bus", latitude = 45.75, longitude = 4.83, bearing = 0.0, lineRef = "", lineName = "C12", vehicleType = VehicleType.BUS,
         destination = "Saxe", direction = "A", delay = delay, recordedAtEpoch = recordedAtSec,
-        lastStop = StopInfo(id = "ActIV:StopArea:SP:$lastStopId:SYTRAL", stopRef = "ActIV:StopArea:SP:$lastStopId:SYTRAL",
-            stopName = stopNames[lastStopId], aimedArrivalTimeEpoch = aimedAtSec)
+        knownStop = StopInfo("ActIV:StopArea:SP:$lastStopId:SYTRAL", stopNames[lastStopId], aimedAtSec)
     )
 
     private fun approaching(vehicle: Vehicle, nowMs: Long) =
@@ -63,8 +64,8 @@ class StopBoardTest {
         assertEquals("14:14", first.caption(now))
         assertEquals("Dernier arrêt atteint : Bellecour, le vôtre est le suivant", first.location)
         assertEquals("14:14", PassageTexts.headlineDetail(board, now))
-        assertEquals("14:14 · Dernier arrêt atteint : Bellecour, le vôtre est le suivant", PassageTexts.rowDetail(first, now))
-        assertEquals("Dernier arrêt atteint : Bellecour", first.approach?.vehicle?.lastStopLine)
+        assertEquals("14:14\u00A0· Dernier arrêt atteint : Bellecour, le vôtre est le suivant", PassageTexts.rowDetail(first, now))
+        assertEquals("Dernier arrêt atteint : Bellecour", first.approach?.vehicle?.knownStop?.line)
         assertNull(first.approach?.vehicle?.stalenessLine(now))
         // Le bus reconnu a pris l'annonce de 14:17 : il n'est compté qu'une fois.
         assertTrue(board.following.none { it.approach != null })
@@ -101,7 +102,7 @@ class StopBoardTest {
             val now = at(minutes)
             val bus = bus(13, t0Sec + 14 * 60, recordedAtSec = now / 1000 - 10)
             assertTrue(approaching(bus, now).isEmpty())
-            assertEquals("Dernier arrêt atteint : Guillotière", bus.lastStopLine)
+            assertEquals("Dernier arrêt atteint : Guillotière", bus.knownStop?.line)
         }
     }
 
@@ -139,7 +140,7 @@ class StopBoardTest {
             TimetableStop(4, "Chemin de Montluzin"), TimetableStop(5, "St Germain Gare")),
         patterns = listOf(listOf(0, 1, 2), listOf(0, 1, 3, 4)),
         services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
-        trips = listOf(TimetableTrip(p = 1, s = 0, t = listOf(850, 855, 865, 870)), TimetableTrip(p = 0, s = 0, t = listOf(870, 875, 885)))
+        trips = TimetableTrips(listOf(TimetableTrip(p = 1, s = 0, t = intArrayOf(850, 855, 865, 870)), TimetableTrip(p = 0, s = 0, t = intArrayOf(870, 875, 885))))
     )
 
     @Test
@@ -152,7 +153,7 @@ class StopBoardTest {
         )
         assertEquals("Limonest Cimetière", trunk.terminus)
         assertEquals("St Germain Gare", trunk.first?.shortDestination)
-        assertEquals("14:15 · vers St Germain Gare", PassageTexts.headlineDetail(trunk, now))
+        assertEquals("14:15\u00A0· vers St Germain Gare", PassageTexts.headlineDetail(trunk, now))
         val branch = StopBoard.board(
             PassageGroup("121", "A", "Limonest Cimetière", 4, listOf(p(4, "St Germain Gare", "14:25:00"))),
             emptyList(), branches, listOf(3), now
@@ -169,7 +170,7 @@ class StopBoardTest {
             stops = listOf(TimetableStop(1, "Jean Macé"), TimetableStop(2, "Debourg"), TimetableStop(3, "Gare d'Oullins")),
             patterns = listOf(listOf(0, 1, 2), listOf(0, 1)),
             services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
-            trips = listOf(TimetableTrip(p = 0, s = 0, t = listOf(850, 853, 856)), TimetableTrip(p = 1, s = 0, t = listOf(860, 863)))
+            trips = TimetableTrips(listOf(TimetableTrip(p = 0, s = 0, t = intArrayOf(850, 853, 856)), TimetableTrip(p = 1, s = 0, t = intArrayOf(860, 863))))
         )
         assertFalse(metro.isBranch("Debourg", "Gare d'Oullins"))
         assertTrue(branches.isBranch("St Germain Gare", "Limonest Cimetière"))
@@ -223,7 +224,7 @@ class StopBoardTest {
         val late = at(40.0)
         val lastBoard = StopBoard.board(group(emptyList()), emptyList(), timetable, guillotiere, late)
         assertTrue(lastBoard.firstIsLast)
-        assertEquals("prévu 14:44 · Dernier passage", PassageTexts.headlineDetail(lastBoard, late))
+        assertEquals("prévu 14:44\u00A0· Dernier passage", PassageTexts.headlineDetail(lastBoard, late))
         assertEquals("Ensuite demain 14:14 · demain 14:44", PassageTexts.thenLine(lastBoard))
     }
 
@@ -232,32 +233,21 @@ class StopBoardTest {
         val empty = StopBoard.board(group(emptyList()), emptyList(), null, emptyList(), at(0.0))
         assertNull(empty.first)
         assertNull(PassageTexts.headlineDetail(empty, at(0.0)))
-        assertEquals(PassageTexts.NONE_ANNOUNCED, PassageTexts.noPassage(timetableKnown = false))
-        assertEquals(PassageTexts.NONE_PLANNED, PassageTexts.noPassage(timetableKnown = true))
-    }
-
-    @Test
-    fun theEndOfTheLineOnlyArrives() {
-        assertTrue(StopBoard.isArrivalOnly(timetable, listOf(14), "Saxe"))
-        assertFalse(StopBoard.isArrivalOnly(timetable, listOf(13), "Guillotière"))
-        assertFalse(StopBoard.isArrivalOnly(timetable, listOf(999), "Ailleurs"))
     }
 
     @Test
     fun theGridGreysOnlyWhatHasReallyGone() {
+        val day = TimetableDay(timetable, guillotiere, "2026-09-15")
         // 14:15 : le bus de 14:14 a deux minutes de retard, il n'est pas passé.
         val now = at(15.0)
-        val departures = timetable.departures(guillotiere, "2026-09-15")
-        val upcoming = StopBoard.upcoming(listOf(passage("14:16:00")), emptyList(), timetable, guillotiere, now)
-        val grid = StopBoard.grid(departures, upcoming, now)
-        assertEquals(0, grid.nextIndex)
-        assertEquals(PassagePhase.LIVE, grid.phaseOf(0))
-        assertEquals(PassagePhase.SCHEDULED, grid.phaseOf(1))
+        assertEquals(0, day.nextIndex(StopBoard.upcoming(listOf(passage("14:16:00")), emptyList(), timetable, guillotiere, now), now))
 
         // 14:30, plus rien d'annoncé pour 14:14 : il est passé.
         val later = at(30.0)
-        val gone = StopBoard.grid(departures, StopBoard.upcoming(emptyList(), emptyList(), timetable, guillotiere, later), later)
-        assertEquals(PassagePhase.DEPARTED, gone.phaseOf(0))
-        assertEquals(1, gone.nextIndex)
+        assertEquals(1, day.nextIndex(StopBoard.upcoming(emptyList(), emptyList(), timetable, guillotiere, later), later))
+
+        // Après le dernier départ, le premier du lendemain ne ranime pas la grille du jour.
+        val night = at(60.0)
+        assertEquals(-1, day.nextIndex(StopBoard.upcoming(emptyList(), emptyList(), timetable, guillotiere, night), night))
     }
 }

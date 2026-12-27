@@ -43,7 +43,10 @@ struct VelovTripSearchView: View {
                         }
                     }
                 }
-                if let message {
+                if message == search.NOTHING_FOUND {
+                    NothingFound(text: search.NOTHING_FOUND)
+                        .listRowBackground(Color.clear)
+                } else if let message {
                     Section {
                         Text(message)
                             .font(.subheadline)

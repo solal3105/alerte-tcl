@@ -27,20 +27,27 @@ private func scheduleAlertRefresh() {
 @main
 struct AlerteTCLApp: App {
     @StateObject private var viewModel = AlertViewModel()
-    @AppStorage("hasShownNotificationPrompt") private var hasShownNotificationPrompt = false
-    @AppStorage("hasShownLocationPrompt") private var hasShownLocationPrompt = false
-    /// Révision de l'intro déjà vue (`Intro`, module partagé) : elle reparaît après une mise à jour du contenu.
-    @AppStorage("intro.seenRevision") private var introSeenRevision = 0
-    @State private var showNotificationPrompt = false
-    @State private var showLocationPrompt = false
-    @State private var showIntro = false
-    /// La prévision Vélo'v était-elle disponible quand l'intro a été ouverte : ses pages en dépendent.
-    @State private var introForecast = false
-    /// Lien profond reçu (widgets) ; ContentView le route vers le bon onglet.
+    @ObservedObject private var notifications = NotificationService.shared
+    /// Révision de l'accueil déjà vue (`Intro`, module partagé) : il reparaît après une mise à jour du contenu.
+    private static let introSeenKey = "intro.seenRevision"
+    /// Les écrans de l'accueil, à montrer avant la carte ; aucun s'il a déjà été vu.
+    @State private var introSteps: [IntroStep]
+    /// La carte se charge à la fin de l'accueil, pour être prête quand il la découvre.
+    @State private var isAppReady: Bool
+    /// Lien reçu d'un widget ou d'une notification ; ContentView le route vers le bon onglet.
     @State private var deepLink: WidgetLink?
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        SharedMemory.shared.cleanWithoutWaiting()
+        NotificationService.shared.listen()
+        let steps = Intro.shared.steps(
+            seenRevision: Int32(UserDefaults.standard.integer(forKey: Self.introSeenKey)),
+            asksPosition: LocationService.shared.authorizationStatus == .notDetermined
+        )
+        _introSteps = State(initialValue: steps)
+        _isAppReady = State(initialValue: steps.isEmpty)
+        IosBundleSetup.shared.install()
         // Couleurs officielles des lignes : rechargées avant tout accès réseau, puis
         // conservées dans le conteneur partagé à chaque mise à jour de l'index des fiches horaires.
         LinePalette.shared.restore(encoded: AppGroup.paletteStorage.string(forKey: AppGroup.linePaletteKey))
@@ -54,8 +61,6 @@ struct AlerteTCLApp: App {
         Task { @MainActor in
             WidgetBridge.shared.publishTheme()
             WidgetBridge.shared.publishSubscriptions(SubscriptionService.shared.subscribedLineIds)
-            // À chaque lancement, les widgets repartent des données du moment (et d'une nouvelle version de l'app).
-            WidgetBridge.shared.reload(WidgetKind.allCases)
         }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: alertRefreshIdentifier,
@@ -72,7 +77,7 @@ struct AlerteTCLApp: App {
     
     var body: some Scene {
         WindowGroup {
-            ContentView(deepLink: $deepLink)
+            screens
                 .task {
                     #if DEBUG
                     if WidgetBoardRender.isRequested { await WidgetBoardRender.renderAll() }
@@ -90,69 +95,36 @@ struct AlerteTCLApp: App {
                     #endif
                 }
                 .environmentObject(viewModel)
-                .task {
-                    // L'intro passe avant les autorisations : elle dit à quoi servent la position et les alertes.
-                    // Elle attend la lecture de la prévision Vélo'v, dont les pages ne paraissent qu'avec un modèle.
-                    let badges = NewBadgesViewModel.shared
-                    await badges.start()
-                    introForecast = badges.velovForecastAvailable
-                    if Intro.shared.shouldShow(seenRevision: Int32(introSeenRevision), forecastAvailable: introForecast) {
-                        showIntro = true
-                    } else {
-                        askForPermissions()
-                    }
-                }
                 .onOpenURL { url in
                     handleDeepLink(url)
                 }
+                .onChange(of: notifications.touchedLink, initial: true) { _, link in
+                    guard let link else { return }
+                    deepLink = link
+                    notifications.forgetTouchedLink()
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { scheduleAlertRefresh() }
-                    // L'écran d'accueil arrive : les widgets de passages repartent de l'heure exacte.
-                    if phase == .background { WidgetBridge.shared.reloadTimeSensitive() }
-                }
-                .fullScreenCover(isPresented: $showIntro, onDismiss: askForPermissions) {
-                    IntroView(atLaunch: true, seenRevision: Int32(introSeenRevision), forecastAvailable: introForecast) {
-                        let reached = Int(Intro.shared.reachedRevision(forecastAvailable: introForecast))
-                        introSeenRevision = max(introSeenRevision, reached)
-                        showIntro = false
-                    }
-                }
-                .sheet(isPresented: $showLocationPrompt) {
-                    LocationPermissionView()
-                        .onDisappear {
-                            if !hasShownNotificationPrompt {
-                                Task {
-                                    try? await Task.sleep(for: .milliseconds(500))
-                                    await MainActor.run {
-                                        showNotificationPrompt = true
-                                        hasShownNotificationPrompt = true
-                                    }
-                                }
-                            }
-                        }
-                }
-                .sheet(isPresented: $showNotificationPrompt) {
-                    NotificationPermissionView()
+                    // L'écran d'accueil arrive : les widgets repartent des données du moment, et d'une nouvelle version de l'application.
+                    // Au lancement, personne ne les voit, et ils le ralentiraient.
+                    if phase == .background { WidgetBridge.shared.reload(WidgetKind.allCases) }
                 }
         }
     }
 
-    /// Demande la position, puis les notifications, une seule fois chacune, une seconde après l'affichage.
-    private func askForPermissions() {
-        if !hasShownLocationPrompt {
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                await MainActor.run {
-                    showLocationPrompt = true
-                    hasShownLocationPrompt = true
-                }
+    /// La carte et ses onglets, et l'accueil posé dessus tant qu'il n'a pas été vu. Un lien reçu attend qu'il soit fini.
+    private var screens: some View {
+        ZStack {
+            if isAppReady {
+                ContentView(alerts: viewModel, deepLink: introSteps.isEmpty ? $deepLink : .constant(nil), isCovered: !introSteps.isEmpty)
+                    // Le modèle de prévision pèse plusieurs Mo : lui aussi attend la fin de l'accueil
+                    .task { await NewBadgesViewModel.shared.start() }
+                    .accessibilityHidden(!introSteps.isEmpty)
             }
-        } else if !hasShownNotificationPrompt {
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                await MainActor.run {
-                    showNotificationPrompt = true
-                    hasShownNotificationPrompt = true
+            if !introSteps.isEmpty {
+                IntroView(steps: introSteps, onLastStep: { isAppReady = true }) {
+                    UserDefaults.standard.set(Int(Intro.shared.REVISION), forKey: Self.introSeenKey)
+                    introSteps = []
                 }
             }
         }

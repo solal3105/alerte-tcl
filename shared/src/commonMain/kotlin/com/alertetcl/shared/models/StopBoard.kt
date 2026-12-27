@@ -18,20 +18,6 @@ data class LineBoard(
     val terminus: String = group.terminus
 )
 
-/** La grille du jour lue avec l'état des passages : ce qui est passé, le départ suivi, le reste. */
-data class TimetableGridState(
-    /** Rang du prochain départ dans la grille, -1 quand la journée est finie. */
-    val nextIndex: Int,
-    /** État du prochain départ quand il est suivi en direct ou annoncé. */
-    val next: PassageStatus?
-) {
-    fun phaseOf(index: Int): PassagePhase = when {
-        nextIndex < 0 || index < nextIndex -> PassagePhase.DEPARTED
-        index == nextIndex -> next?.phase ?: PassagePhase.SCHEDULED
-        else -> PassagePhase.SCHEDULED
-    }
-}
-
 /**
  * Les prochains passages d'un sens à un arrêt, en croisant trois sources qui ne se rafraîchissent pas
  * au même rythme : les annonces TCL de l'arrêt, les positions des véhicules ([StopApproach]) et la fiche
@@ -67,25 +53,19 @@ object StopBoard {
         timetable: LineTimetable?,
         stopIndexes: List<Int>,
         nowEpochMs: Long,
-        cutWindows: List<CutWindow> = emptyList(),
-        timeZoneId: String = StopApproach.TIME_ZONE
+        cutWindows: List<CutWindow> = emptyList()
     ): LineBoard {
         val terminus = timetable?.terminusFrom(stopIndexes) ?: group.terminus
-        val upcoming = upcoming(group.passages, approaching, timetable, stopIndexes, nowEpochMs, cutWindows, timeZoneId, limit = 4) {
-            group.shortDestination(it, terminus)
-        }.map { status ->
-            val destination = status.shortDestination
-            if (destination != null && timetable?.isBranch(destination, terminus) == true) status.copy(isBranch = true) else status
-        }
+        val upcoming = upcoming(group.passages, approaching, timetable, stopIndexes, nowEpochMs, cutWindows, limit = 4, terminus)
         val first = upcoming.firstOrNull()
-        val today = TimetableTime.serviceDateIso(nowEpochMs, timeZoneId)
-        val last = timetable?.let { scheduled(it, stopIndexes, today, cutWindows, timeZoneId) }?.lastOrNull()
-        val lastEpoch = last?.let { TimetableTime.epochSeconds(today, it.minutes, timeZoneId) }
+        val today = TimetableTime.serviceDateIso(nowEpochMs)
+        val last = timetable?.let { scheduled(it, stopIndexes, today, cutWindows) }?.lastOrNull()
+        val lastEpoch = last?.let { TimetableTime.epochSeconds(today, it.minutes) }
         val isLast = { status: PassageStatus -> last != null && !status.isTomorrow && status.scheduledMinutes == last.minutes }
         val firstIsLast = first != null && isLast(first)
         val showLast = last != null && lastEpoch != null && !firstIsLast && lastEpoch >= nowEpochMs / 1000 &&
             (lastEpoch - nowEpochMs / 1000 <= LAST_DEPARTURE_HORIZON_SECONDS || upcoming.take(3).any(isLast))
-        val lastStatus = if (!showLast || last == null || lastEpoch == null) null
+        val lastStatus = if (!showLast) null
             else upcoming.firstOrNull(isLast) ?: PassageStatus(PassagePhase.SCHEDULED, lastEpoch, last.minutes, null, null)
         return LineBoard(
             group = group,
@@ -101,7 +81,8 @@ object StopBoard {
     /**
      * Passages à venir, les plus proches d'abord, chacun avec son état. Les annonces TCL passées de plus
      * de [ANNOUNCED_GRACE_SECONDS] disparaissent ; un véhicule « À l'approche » de l'arrêt de l'usager
-     * reste affiché même si TCL ne l'annonce plus ; la fiche horaire complète jusqu'à [limit].
+     * reste affiché même si TCL ne l'annonce plus ; la fiche horaire complète jusqu'à [limit]. Une course
+     * qui ne va pas à [terminus] dit où elle va, qu'elle soit annoncée ou seulement prévue.
      */
     fun upcoming(
         passages: List<Passage>,
@@ -110,15 +91,19 @@ object StopBoard {
         stopIndexes: List<Int>,
         nowEpochMs: Long,
         cutWindows: List<CutWindow> = emptyList(),
-        timeZoneId: String = StopApproach.TIME_ZONE,
         limit: Int = 3,
-        shortDestination: (Passage) -> String? = { null }
+        terminus: String? = null
     ): List<PassageStatus> {
         val nowSec = nowEpochMs / 1000
-        val today = TimetableTime.serviceDateIso(nowEpochMs, timeZoneId)
-        val todays = timetable?.let { scheduled(it, stopIndexes, today, cutWindows, timeZoneId) }.orEmpty()
+        val today = TimetableTime.serviceDateIso(nowEpochMs)
+        val todays = timetable?.let { scheduled(it, stopIndexes, today, cutWindows) }.orEmpty()
         val cut = { epoch: Long -> cutWindows.any { it.contains(epoch) } }
         val claimed = HashSet<Int>()
+        fun status(phase: PassagePhase, arrival: Long, scheduled: Int?, approach: ApproachingVehicle?, destination: String, isTomorrow: Boolean = false): PassageStatus {
+            val elsewhere = destination.takeUnless { terminus == null || DirectionMatching.namesMatch(it, terminus) }
+            val isBranch = terminus != null && elsewhere != null && timetable?.isBranch(elsewhere, terminus) == true
+            return PassageStatus(phase, arrival, scheduled, approach, elsewhere, isTomorrow, isBranch)
+        }
 
         // Chaque véhicule en approche, du plus proche au plus lointain, prend l'annonce TCL qui lui
         // correspond ; les véhicules d'un même sens arrivent dans l'ordre. Sans course reconnue, seul un
@@ -147,10 +132,10 @@ object StopBoard {
             val arrival = approach?.estimatedArrivalEpoch ?: epoch
             val phase = phase(approach, live = approach != null || passage.isRealTime, arrival, nowSec) ?: return@forEachIndexed
             val scheduled = approach?.scheduledMinutes?.also { claim(todays, claimed, it) }
-                ?: scheduledFor(todays, claimed, epoch, timeZoneId)
+                ?: scheduledFor(todays, claimed, epoch)
             // Une annonce théorique de TCL pendant une coupure, sans course de la fiche qui roule encore : elle n'aura pas lieu.
             if (approach == null && !passage.isRealTime && scheduled == null && cut(epoch)) return@forEachIndexed
-            result.add(PassageStatus(phase, arrival, scheduled, approach, shortDestination(passage)))
+            result.add(status(phase, arrival, scheduled, approach, passage.direction))
         }
         // Un véhicule que TCL n'annonce plus mais dont l'arrêt de l'usager est le prochain : « À l'approche »,
         // jamais un délai à lui.
@@ -164,38 +149,20 @@ object StopBoard {
         // La fiche horaire prend la suite des annonces : après la dernière course connue, puis le lendemain.
         if (timetable != null && result.size < limit) {
             val after = result.mapNotNull { it.scheduledMinutes }.maxOrNull()
-                ?: result.maxOfOrNull { TimetableTime.serviceMinutes(it.arrivalEpoch * 1000, timeZoneId) }
+                ?: result.maxOfOrNull { TimetableTime.serviceMinutes(it.arrivalEpoch * 1000) }
             todays.forEachIndexed { index, d ->
                 if (result.size >= limit || index in claimed || (after != null && d.minutes <= after)) return@forEachIndexed
-                val epoch = TimetableTime.epochSeconds(today, d.minutes, timeZoneId)
-                if (epoch >= nowSec) result.add(PassageStatus(PassagePhase.SCHEDULED, epoch, d.minutes, null, null))
+                val epoch = TimetableTime.epochSeconds(today, d.minutes)
+                if (epoch >= nowSec) result.add(status(PassagePhase.SCHEDULED, epoch, d.minutes, null, d.terminus))
             }
             if (result.size < limit) {
                 val tomorrow = TimetableTime.addDays(today, 1)
-                scheduled(timetable, stopIndexes, tomorrow, cutWindows, timeZoneId).take(limit - result.size).forEach { d ->
-                    result.add(PassageStatus(PassagePhase.SCHEDULED, TimetableTime.epochSeconds(tomorrow, d.minutes, timeZoneId), d.minutes, null, null, isTomorrow = true))
+                scheduled(timetable, stopIndexes, tomorrow, cutWindows).take(limit - result.size).forEach { d ->
+                    result.add(status(PassagePhase.SCHEDULED, TimetableTime.epochSeconds(tomorrow, d.minutes), d.minutes, null, d.terminus, isTomorrow = true))
                 }
             }
         }
         return result.sortedWith(compareBy({ rank(it.phase) }, { it.arrivalEpoch })).take(limit)
-    }
-
-    /**
-     * Vrai quand ce sens ne fait qu'arriver à l'arrêt (terminus) : la fiche d'arrêt ne l'affiche pas,
-     * personne n'y monte. Faux tant que la fiche ne connaît pas l'arrêt.
-     */
-    fun isArrivalOnly(timetable: LineTimetable, stopIds: List<Int>, stopName: String?): Boolean =
-        timetable.isArrivalOnly(timetable.stopIndexes(stopIds.toSet(), stopName))
-
-    /** La grille du jour [departures] (journée de service en cours) lue avec les passages à venir [upcoming]. */
-    fun grid(departures: List<TimetableDeparture>, upcoming: List<PassageStatus>, nowEpochMs: Long, timeZoneId: String = StopApproach.TIME_ZONE): TimetableGridState {
-        val first = upcoming.firstOrNull { !it.isTomorrow }
-        // Sans passage rattaché à la fiche, un départ ne se grise qu'avec la marge d'une annonce dépassée.
-        val threshold = first?.scheduledMinutes
-            ?: (TimetableTime.serviceMinutes(nowEpochMs, timeZoneId) - (ANNOUNCED_GRACE_SECONDS / 60).toInt())
-        val nextIndex = departures.indexOfFirst { it.minutes >= threshold }
-        val next = first?.takeIf { nextIndex >= 0 && it.scheduledMinutes == departures[nextIndex].minutes }
-        return TimetableGridState(nextIndex, next)
     }
 
     /** État d'un passage à l'instant [nowSec], null quand il est passé. */
@@ -219,9 +186,9 @@ object StopBoard {
      * Départs prévus de la journée [isoDate] à l'arrêt, sans ceux des courses qui partent de leur terminus
      * pendant une coupure : une coupure « dès 21 h 20 » laisse finir les courses parties avant.
      */
-    private fun scheduled(timetable: LineTimetable, stopIndexes: List<Int>, isoDate: String, cutWindows: List<CutWindow>, timeZoneId: String): List<TimetableDeparture> =
+    private fun scheduled(timetable: LineTimetable, stopIndexes: List<Int>, isoDate: String, cutWindows: List<CutWindow>): List<TimetableDeparture> =
         timetable.departures(stopIndexes, isoDate).filter { d ->
-            !d.isTerminus && cutWindows.none { it.contains(TimetableTime.epochSeconds(isoDate, timetable.tripStartMinutes(d), timeZoneId)) }
+            !d.isTerminus && cutWindows.none { it.contains(TimetableTime.epochSeconds(isoDate, timetable.tripStartMinutes(d))) }
         }
 
     private fun rank(phase: PassagePhase): Int = if (phase == PassagePhase.APPROACHING) 0 else 1
@@ -231,8 +198,8 @@ object StopBoard {
     }
 
     /** Course de la fiche la plus proche d'une annonce TCL (en retard de [LATE_MINUTES] au plus), réservée pour ne servir qu'une fois. */
-    private fun scheduledFor(todays: List<TimetableDeparture>, claimed: MutableSet<Int>, epoch: Long, timeZoneId: String): Int? {
-        val minutes = TimetableTime.serviceMinutes(epoch * 1000, timeZoneId)
+    private fun scheduledFor(todays: List<TimetableDeparture>, claimed: MutableSet<Int>, epoch: Long): Int? {
+        val minutes = TimetableTime.serviceMinutes(epoch * 1000)
         val index = todays.indices
             .filter { it !in claimed && todays[it].minutes in (minutes - LATE_MINUTES)..(minutes + EARLY_MINUTES) }
             .minByOrNull { abs(todays[it].minutes - minutes) }
