@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.Process
 import android.os.SystemClock
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -111,8 +114,6 @@ internal fun rememberManagedMapView(): MapView {
             // Un onglet quitté arrête sa carte aussitôt, mais une carte qui n'est prête qu'après se met en marche d'elle-même : son point
             // bleu tournait encore une fois la carte fermée, ce qui fermait l'application
             mapView.onStop()
-            // Compose retient la vue d'écrans déjà quittés, et la carte ses images et ses tracés avec elle : elle les rend en partant
-            mapView.getMapAsync { it.setStyle(Style.Builder()) }
             mapView.onDestroy()
         }
     }
@@ -126,6 +127,30 @@ internal fun rememberManagedMapView(): MapView {
         }
     }
     return mapView
+}
+
+/**
+ * Pose [mapView] à l'écran, et donne sa carte à [onReady] une fois prête. Compose retient la vue des derniers écrans quittés : ce cadre,
+ * vidé en partant, et non la carte avec tout ce qu'elle avait chargé.
+ */
+@Composable
+internal fun ManagedMapView(mapView: MapView, onReady: (MapLibreMap) -> Unit) {
+    AndroidView(
+        factory = { context -> FrameLayout(context).apply { addView(mapView) }.also { mapView.getMapAsync(onReady) } },
+        modifier = Modifier.fillMaxSize(),
+        onRelease = FrameLayout::removeAllViews
+    )
+}
+
+/**
+ * Ce qu'un écran tient de sa carte : elle-même, son style. Il l'oublie en partant : Compose retient aussi les boutons des derniers écrans
+ * quittés, et tout ce qu'ils connaissent.
+ */
+@Composable
+internal fun <T : Any> rememberMapPart(): MutableState<T?> {
+    val part = remember { mutableStateOf<T?>(null) }
+    DisposableEffect(Unit) { onDispose { part.value = null } }
+    return part
 }
 
 // ── Localisation ────────────────────────────────────────────────────────────

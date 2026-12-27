@@ -47,10 +47,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.components.PictureAndText
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.film.FilmView
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.lastUserPlace
 import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openStill
@@ -143,24 +143,17 @@ private fun MapBackdrop() {
     }
     val center = MapOpening.pictureCenter(here)
     val mapView = rememberManagedMapView()
-    AndroidView(
-        factory = {
-            mapView.also { mv ->
-                // Une seule fois, et pas s'il lui manque un morceau : elle reste alors vivante, et se complète d'elle-même
-                var canBeTaken = true
-                mv.addOnTileActionListener { action, _, _, _, _, _, _ -> if (action == TileOperation.Error) canBeTaken = false }
-                mv.getMapAsync { map ->
-                    openStill(map, center)
-                    map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark))
-                    mv.addOnDidBecomeIdleListener {
-                        if (canBeTaken) map.snapshot { cityPicture = CityPicture(isDark, center, it.asImageBitmap()) }
-                        canBeTaken = false
-                    }
-                }
-            }
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+    ManagedMapView(mapView) { map ->
+        // Une seule fois, et pas s'il lui manque un morceau : elle reste alors vivante, et se complète d'elle-même
+        var canBeTaken = true
+        mapView.addOnTileActionListener { action, _, _, _, _, _, _ -> if (action == TileOperation.Error) canBeTaken = false }
+        openStill(map, center)
+        map.setStyle(mapStyleBuilder(isSatellite = false, isDark = isDark))
+        mapView.addOnDidBecomeIdleListener {
+            if (canBeTaken) map.snapshot { cityPicture = CityPicture(isDark, center, it.asImageBitmap()) }
+            canBeTaken = false
+        }
+    }
 }
 
 /** Une tuile : la mascotte en situation ([CityTile.film]), et ce qu'on trouve derrière. */

@@ -270,10 +270,12 @@ Sur Android, une carte où rien ne bouge ne doit rien redessiner : elle s'est lo
 sont renvoyés que s'ils ont avancé, ses noms ne se fondent que quand elle bouge (MapLibre les replace à chaque envoi), et le point
 bleu ne suit que les changements de cap qui se voient (`SteadyCompass`).
 Les badges des arrêts se dessinent un à un, quand la carte les demande (`OnStyleImageMissingListener`) : préparés d'avance, ceux de tout
-le réseau occupaient 70 Mo à chaque ouverture de l'onglet, pour les quelques dizaines qu'on voit. Une carte quittée se vide avant de se
-fermer (`rememberManagedMapView`) : Compose garde un moment la vue des derniers écrans quittés, et chacune gardait toutes ses images.
-Elle s'arrête aussi à ce moment-là, même si l'onglet l'avait déjà arrêtée en le quittant : une carte qui n'est prête qu'après se met en
-marche d'elle-même, et son point bleu fermait l'application en tournant sur une carte fermée.
+le réseau occupaient 70 Mo à chaque ouverture de l'onglet, pour les quelques dizaines qu'on voit. Compose retient les vues et les boutons
+des derniers écrans quittés, ceux de la carte Transport pendant toute la visite. Une carte se pose donc dans un cadre qu'elle quitte avec
+son écran (`ManagedMapView`), et ce que l'écran tient d'elle, il l'oublie en partant (`rememberMapPart`) : sinon tout ce qu'elle avait
+chargé restait en mémoire (85 Mo pour une carte sur l'émulateur). Avant de se fermer, elle s'arrête (`rememberManagedMapView`), même si
+l'onglet l'avait déjà arrêtée en le quittant : une carte qui n'est prête qu'après se met en marche d'elle-même, et son point bleu fermait
+l'application en tournant sur une carte fermée.
 
 Une carte s'ouvre là où l'on est sans passer par la ville (`MapOpening`, module partagé, testé ; `opensOnUser` sur iOS, `openMap` sur
 Android) : partir de la ville puis plonger sur nous lui faisait dessiner tout le chemin au moment où le téléphone a le plus à faire. Sur

@@ -73,12 +73,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.models.Travaux
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.map.LocateButton
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.MapLoadingCard
@@ -87,6 +87,7 @@ import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.rememberMapPart
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
 import com.alertetcl.shared.design.MapStyle
@@ -142,8 +143,8 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     val errorMsg by vm.errorMessage.collectAsState()
     var selected by remember { mutableStateOf<Travaux?>(null) }
 
-    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var mapStyle by remember { mutableStateOf<Style?>(null) }
+    var mapLibreMap by rememberMapPart<MapLibreMap>()
+    var mapStyle by rememberMapPart<Style>()
     val isDark = isSystemInDarkTheme()
     var isSatellite by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -172,31 +173,24 @@ fun TravauxScreen(header: @Composable () -> Unit) {
     val mapView = rememberManagedMapView()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AndroidView(
-            factory = { _ ->
-                mapView.also { mv ->
-                    mv.getMapAsync { map ->
-                        mapLibreMap = map
-                        openMap(context, map, camera, scope, cityZoom = 12.5)
-                        map.addOnMapClickListener { latLng ->
-                            val screen = map.projection.toScreenLocation(latLng)
-                            val pt = PointF(screen.x, screen.y)
-                            val hits = map.queryRenderedFeatures(pt, MARKERS_LAYER)
-                            if (hits.isNotEmpty()) {
-                                val id = hits[0].getStringProperty("id")
-                                selected = travauxRef.value.find { it.id == id }
-                                true
-                            } else false
-                        }
-                        map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
-                            mapStyle = style
-                            enableLocationComponent(context, map, style)
-                        }
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+        ManagedMapView(mapView) { map ->
+            mapLibreMap = map
+            openMap(context, map, camera, scope, cityZoom = 12.5)
+            map.addOnMapClickListener { latLng ->
+                val screen = map.projection.toScreenLocation(latLng)
+                val pt = PointF(screen.x, screen.y)
+                val hits = map.queryRenderedFeatures(pt, MARKERS_LAYER)
+                if (hits.isNotEmpty()) {
+                    val id = hits[0].getStringProperty("id")
+                    selected = travauxRef.value.find { it.id == id }
+                    true
+                } else false
+            }
+            map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
+                mapStyle = style
+                enableLocationComponent(context, map, style)
+            }
+        }
 
         // Switch base style on satellite toggle
         LaunchedEffect(isSatellite, isDark) {
@@ -227,7 +221,7 @@ fun TravauxScreen(header: @Composable () -> Unit) {
         ) {
             MapCircleFab(icon = Icons.Filled.Public, contentDesc = "Vue satellite", active = isSatellite, onClick = { isSatellite = !isSatellite })
             MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
-            LocateButton(mapLibreMap)
+            LocateButton { mapLibreMap }
         }
     }
 

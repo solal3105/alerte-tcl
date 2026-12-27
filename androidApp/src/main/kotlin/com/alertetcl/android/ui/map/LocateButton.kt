@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.alertetcl.shared.models.LocationRefusal
@@ -29,15 +28,14 @@ import org.maplibre.android.maps.MapLibreMap
  * plus, ou que sa localisation est coupée, il le dit et mène au réglage : un bouton qui ne fait rien a l'air cassé.
  */
 @Composable
-internal fun LocateButton(map: MapLibreMap?) {
+internal fun LocateButton(map: () -> MapLibreMap?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val currentMap by rememberUpdatedState(map)
     var refusal by remember { mutableStateOf<LocationRefusal?>(null) }
     var wasAskedAgain by remember { mutableStateOf(false) }
 
     fun locate() {
-        if (isPhoneLocated(context)) currentMap?.let { scope.launch { centerOnUser(context, it) } } else refusal = LocationRefusal.PHONE
+        if (isPhoneLocated(context)) map()?.let { scope.launch { centerOnUser(context, it) } } else refusal = LocationRefusal.PHONE
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {

@@ -49,13 +49,13 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.data.FavoritesStore
 import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.glass
 import com.alertetcl.android.ui.map.LocateButton
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.MapLoadingCard
 import com.alertetcl.android.ui.map.enableLocationComponent
@@ -63,6 +63,7 @@ import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.rememberMapPart
 import com.alertetcl.shared.geo.GeoRegion
 import com.alertetcl.shared.models.ParkingType
 import com.alertetcl.shared.models.VelovFilter
@@ -144,8 +145,8 @@ fun VelovScreen() {
     var tripZone by remember { mutableStateOf(VelovTripZone.DEPARTURE) }
     LaunchedEffect(draft.searching) { if (draft.searching) tripZone = VelovTripZone.DEPARTURE }
 
-    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var mapStyle by remember { mutableStateOf<Style?>(null) }
+    var mapLibreMap by rememberMapPart<MapLibreMap>()
+    var mapStyle by rememberMapPart<Style>()
     val isDark = isSystemInDarkTheme()
     var here by remember { mutableStateOf<GeoLatLng?>(null) }
     val position = here?.let { VelovPlace.position(it) }
@@ -187,36 +188,29 @@ fun VelovScreen() {
     val mapView = rememberManagedMapView()
 
     Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { mapHeight.floatValue = it.size.height.toFloat() }) {
-        AndroidView(
-            factory = { _ ->
-                mapView.also { mv ->
-                    mv.getMapAsync { map ->
-                        openMap(context, map, camera, scope, cityZoom = 13.0)
-                        map.addOnMapClickListener { latLng ->
-                            val screen = map.projection.toScreenLocation(latLng)
-                            val point = PointF(screen.x, screen.y)
-                            if (trip.draft.value.complete) {
-                                // Un trajet montré : seules les stations de la zone montrée se choisissent.
-                                val found = trip.plan.value?.trip ?: return@addOnMapClickListener false
-                                val hit = map.queryRenderedFeatures(point, TRIP_OPTIONS_LAYER).firstOrNull() ?: return@addOnMapClickListener false
-                                val id = hit.getNumberProperty("id")?.toInt()
-                                val zone = VelovTripZone.entries.firstOrNull { it.name == hit.getStringProperty("zone") }
-                                    ?: return@addOnMapClickListener false
-                                found.end(zone).options.firstOrNull { it.station.id == id }?.let { trip.choose(zone, it.station) }
-                                return@addOnMapClickListener true
-                            }
-                            val hit = map.queryRenderedFeatures(point, VELOV_LAYER, VELOV_DOT_LAYER).firstOrNull()
-                                ?: return@addOnMapClickListener false
-                            val id = hit.getNumberProperty("id")?.toInt()
-                            vm.velovStations.value.firstOrNull { it.id == id }?.let { vm.selectVelovStation(it) }
-                            true
-                        }
-                        mapLibreMap = map
-                    }
+        ManagedMapView(mapView) { map ->
+            openMap(context, map, camera, scope, cityZoom = 13.0)
+            map.addOnMapClickListener { latLng ->
+                val screen = map.projection.toScreenLocation(latLng)
+                val point = PointF(screen.x, screen.y)
+                if (trip.draft.value.complete) {
+                    // Un trajet montré : seules les stations de la zone montrée se choisissent.
+                    val found = trip.plan.value?.trip ?: return@addOnMapClickListener false
+                    val hit = map.queryRenderedFeatures(point, TRIP_OPTIONS_LAYER).firstOrNull() ?: return@addOnMapClickListener false
+                    val id = hit.getNumberProperty("id")?.toInt()
+                    val zone = VelovTripZone.entries.firstOrNull { it.name == hit.getStringProperty("zone") }
+                        ?: return@addOnMapClickListener false
+                    found.end(zone).options.firstOrNull { it.station.id == id }?.let { trip.choose(zone, it.station) }
+                    return@addOnMapClickListener true
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+                val hit = map.queryRenderedFeatures(point, VELOV_LAYER, VELOV_DOT_LAYER).firstOrNull()
+                    ?: return@addOnMapClickListener false
+                val id = hit.getNumberProperty("id")?.toInt()
+                vm.velovStations.value.firstOrNull { it.id == id }?.let { vm.selectVelovStation(it) }
+                true
+            }
+            mapLibreMap = map
+        }
 
         // Style de la carte, à chaque changement de thème.
         LaunchedEffect(mapLibreMap, isDark) {
@@ -298,7 +292,7 @@ fun VelovScreen() {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            LocateButton(mapLibreMap)
+            LocateButton { mapLibreMap }
             AnimatedContent(
                 targetState = bottom,
                 transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut()) },

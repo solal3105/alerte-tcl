@@ -99,7 +99,6 @@ import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.DemoShowcase
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus

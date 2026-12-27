@@ -53,7 +53,6 @@ import com.alertetcl.shared.models.LineBoard
 import com.alertetcl.android.ui.cuts.CutNoticeRow
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.NetworkCuts
-import com.alertetcl.shared.models.PassagePhase
 import com.alertetcl.shared.models.PassageStatus
 import com.alertetcl.shared.models.PassageTexts
 import com.alertetcl.shared.models.TransportMode

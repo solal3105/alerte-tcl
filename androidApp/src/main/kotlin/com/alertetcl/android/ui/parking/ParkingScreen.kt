@@ -73,7 +73,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -89,6 +88,7 @@ import com.alertetcl.shared.viewmodels.ParkingViewModel
 import com.alertetcl.android.ui.components.MapTopBar
 import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.map.LocateButton
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.MapDataErrorCard
 import com.alertetcl.android.ui.map.enableLocationComponent
@@ -96,6 +96,7 @@ import com.alertetcl.android.ui.map.mapStyleBuilder
 import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.rememberMapPart
 import com.alertetcl.android.ui.openUrl
 import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.design.AppColors
@@ -140,8 +141,8 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     val isLoading by vm.isLoading.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
 
-    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var mapStyle by remember { mutableStateOf<Style?>(null) }
+    var mapLibreMap by rememberMapPart<MapLibreMap>()
+    var mapStyle by rememberMapPart<Style>()
     val isDark = isSystemInDarkTheme()
     var isSatellite by rememberSaveable { mutableStateOf(false) }
 
@@ -177,46 +178,39 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
     val mapView = rememberManagedMapView()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AndroidView(
-            factory = { _ ->
-                mapView.also { mv ->
-                    mv.getMapAsync { map ->
-                        mapLibreMap = map
-                        openMap(context, map, camera, scope, cityZoom = 13.0)
-                        map.addOnCameraIdleListener {
-                            val cam = map.cameraPosition
-                            val zoom = cam.zoom
-                            val target = cam.target
-                            if (target != null) {
-                                val deltaLat = 0.6 / 2.0.pow(zoom - 8.0)
-                                val region = GeoRegion(
-                                    center = GeoLatLng(target.latitude, target.longitude),
-                                    latitudeDelta = deltaLat, longitudeDelta = deltaLat
-                                )
-                                currentRegion.value = region
-                                vm.loadInRegion(region)
-                            }
-                        }
-                        map.addOnMapClickListener { latLng ->
-                            val screen = map.projection.toScreenLocation(latLng)
-                            val pt = PointF(screen.x, screen.y)
-                            val hits = map.queryRenderedFeatures(pt, PARKING_LAYER)
-                            if (hits.isNotEmpty()) {
-                                val id = hits[0].getStringProperty("id")
-                                selectedParking = parkingsRef.value.find { it.id == id }
-                                return@addOnMapClickListener true
-                            }
-                            false
-                        }
-                        map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
-                            mapStyle = style
-                            enableLocationComponent(context, map, style)
-                        }
-                    }
+        ManagedMapView(mapView) { map ->
+            mapLibreMap = map
+            openMap(context, map, camera, scope, cityZoom = 13.0)
+            map.addOnCameraIdleListener {
+                val cam = map.cameraPosition
+                val zoom = cam.zoom
+                val target = cam.target
+                if (target != null) {
+                    val deltaLat = 0.6 / 2.0.pow(zoom - 8.0)
+                    val region = GeoRegion(
+                        center = GeoLatLng(target.latitude, target.longitude),
+                        latitudeDelta = deltaLat, longitudeDelta = deltaLat
+                    )
+                    currentRegion.value = region
+                    vm.loadInRegion(region)
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+            }
+            map.addOnMapClickListener { latLng ->
+                val screen = map.projection.toScreenLocation(latLng)
+                val pt = PointF(screen.x, screen.y)
+                val hits = map.queryRenderedFeatures(pt, PARKING_LAYER)
+                if (hits.isNotEmpty()) {
+                    val id = hits[0].getStringProperty("id")
+                    selectedParking = parkingsRef.value.find { it.id == id }
+                    return@addOnMapClickListener true
+                }
+                false
+            }
+            map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
+                mapStyle = style
+                enableLocationComponent(context, map, style)
+            }
+        }
 
         // Switch base style on satellite toggle
         LaunchedEffect(isSatellite, isDark) {
@@ -252,7 +246,7 @@ fun ParkingScreen(type: ParkingType, header: @Composable () -> Unit) {
                 val hasActiveFilters = !showParcRelais || !showRealtimeParkings
                 MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
             }
-            LocateButton(mapLibreMap)
+            LocateButton { mapLibreMap }
         }
 
         // Grand Lyon ne répond pas : une carte au centre, comme sur iOS.

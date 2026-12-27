@@ -130,9 +130,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.map.LocateButton
+import com.alertetcl.android.ui.map.ManagedMapView
 import com.alertetcl.android.ui.map.MapCircleFab
 import com.alertetcl.android.ui.map.enableLocationComponent
 import com.alertetcl.android.ui.map.hasLocationPermission
@@ -141,6 +141,7 @@ import com.alertetcl.android.ui.map.openMap
 import com.alertetcl.android.ui.map.openOnUser
 import com.alertetcl.android.ui.map.rememberManagedMapView
 import com.alertetcl.android.ui.map.rememberMapCamera
+import com.alertetcl.android.ui.map.rememberMapPart
 import com.alertetcl.android.ui.map.showUserDot
 import com.alertetcl.shared.models.DataOutage
 import com.alertetcl.shared.models.LineColors
@@ -380,8 +381,8 @@ fun LiveMapScreen(
     }
 
     // MapLibre state
-    var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var mapStyle    by remember { mutableStateOf<Style?>(null) }
+    var mapLibreMap by rememberMapPart<MapLibreMap>()
+    var mapStyle    by rememberMapPart<Style>()
     // Sérialise les appels GL init (addSource/addLayer) — évite la saturation du GL thread au démarrage
     val glInitMutex        = remember { Mutex() }
     val vehiclesLayerReady = remember { mutableStateOf(false) }
@@ -498,63 +499,56 @@ fun LiveMapScreen(
     Box(modifier = Modifier.fillMaxSize()) {
 
         // Map
-        AndroidView(
-            factory = { _ ->
-                mapView.also { mv ->
-                    mv.getMapAsync { map ->
-                        mapLibreMap = map
-                        map.uiSettings.isRotateGesturesEnabled = false
-                        openMap(context, map, camera, scope, cityZoom = 12.5)
-                        // Mode démo : cadrer la scène simulée au zoom des étiquettes d'âge
-                        if (DemoShowcase.isActive) {
-                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(DemoShowcase.CENTER_LAT, DemoShowcase.CENTER_LON), 16.2))
-                        }
-                        map.addOnCameraIdleListener { mapCamera = readMapCamera(map) }
-                        map.addOnCameraMoveListener { mapWakes.trySend(Unit) }
-                        map.addOnMapClickListener { latLng ->
-                            val screen = map.projection.toScreenLocation(latLng)
-                            val pt = PointF(screen.x, screen.y)
-                            // Le marqueur touché est celui du dessus : un véhicule, puis un arrêt, puis une ligne coupée.
-                            // L'image de celui qu'on suit déborde de lui : c'est alors le plus proche du doigt.
-                            val touched = map.queryRenderedFeatures(pt, VEHICLES_LAYER, FOLLOWED_LAYER).minByOrNull { vehicle ->
-                                val place = vehicle.geometry() as Point
-                                val at = map.projection.toScreenLocation(LatLng(place.latitude(), place.longitude()))
-                                hypot(at.x - pt.x, at.y - pt.y)
-                            }
-                            if (touched != null) {
-                                val id = touched.getStringProperty("id")
-                                // Toucher un véhicule filtre la carte sur sa ligne ; la fiche s'ouvre depuis le bandeau. Celui
-                                // qu'on suit déjà réagit.
-                                if (id == followedVehicle.value?.withoutMarker) followedVehicle.value?.touch()
-                                else vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
-                                return@addOnMapClickListener true
-                            }
-                            val sf = map.queryRenderedFeatures(pt, STOPS_LAYER, STOPS_BADGE_LAYER)
-                            if (sf.isNotEmpty()) {
-                                val sid = sf[0].getStringProperty("id")
-                                selectedStop.value = mergedStopsRef.value.find { it.id == sid }
-                                return@addOnMapClickListener true
-                            }
-                            // Ligne en pointillés (coupée en ce moment), touchée à un doigt près : sa page.
-                            val reach = CUT_TAP_REACH_DP * mv.resources.displayMetrics.density
-                            map.queryRenderedFeatures(RectF(pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach), CUT_ROUTES_LAYER)
-                                .firstOrNull()?.getStringProperty("line")
-                                ?.let { line ->
-                                    linesRoot = LinesPage.Line(line)
-                                    return@addOnMapClickListener true
-                                }
-                            false
-                        }
-                        map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
-                            mapStyle = style
-                            mapCamera = readMapCamera(map)
-                            showUserLocation()
-                        }
-                    }
+        ManagedMapView(mapView) { map ->
+            mapLibreMap = map
+            map.uiSettings.isRotateGesturesEnabled = false
+            openMap(context, map, camera, scope, cityZoom = 12.5)
+            // Mode démo : cadrer la scène simulée au zoom des étiquettes d'âge
+            if (DemoShowcase.isActive) {
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(DemoShowcase.CENTER_LAT, DemoShowcase.CENTER_LON), 16.2))
+            }
+            map.addOnCameraIdleListener { mapCamera = readMapCamera(map) }
+            map.addOnCameraMoveListener { mapWakes.trySend(Unit) }
+            map.addOnMapClickListener { latLng ->
+                val screen = map.projection.toScreenLocation(latLng)
+                val pt = PointF(screen.x, screen.y)
+                // Le marqueur touché est celui du dessus : un véhicule, puis un arrêt, puis une ligne coupée.
+                // L'image de celui qu'on suit déborde de lui : c'est alors le plus proche du doigt.
+                val touched = map.queryRenderedFeatures(pt, VEHICLES_LAYER, FOLLOWED_LAYER).minByOrNull { vehicle ->
+                    val place = vehicle.geometry() as Point
+                    val at = map.projection.toScreenLocation(LatLng(place.latitude(), place.longitude()))
+                    hypot(at.x - pt.x, at.y - pt.y)
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+                if (touched != null) {
+                    val id = touched.getStringProperty("id")
+                    // Toucher un véhicule filtre la carte sur sa ligne ; la fiche s'ouvre depuis le bandeau. Celui
+                    // qu'on suit déjà réagit.
+                    if (id == followedVehicle.value?.withoutMarker) followedVehicle.value?.touch()
+                    else vehicles.firstOrNull { it.id == id }?.let { vm.focusOnStop(StopLineFocus.forVehicle(it)) }
+                    return@addOnMapClickListener true
+                }
+                val sf = map.queryRenderedFeatures(pt, STOPS_LAYER, STOPS_BADGE_LAYER)
+                if (sf.isNotEmpty()) {
+                    val sid = sf[0].getStringProperty("id")
+                    selectedStop.value = mergedStopsRef.value.find { it.id == sid }
+                    return@addOnMapClickListener true
+                }
+                // Ligne en pointillés (coupée en ce moment), touchée à un doigt près : sa page.
+                val reach = CUT_TAP_REACH_DP * mapView.resources.displayMetrics.density
+                map.queryRenderedFeatures(RectF(pt.x - reach, pt.y - reach, pt.x + reach, pt.y + reach), CUT_ROUTES_LAYER)
+                    .firstOrNull()?.getStringProperty("line")
+                    ?.let { line ->
+                        linesRoot = LinesPage.Line(line)
+                        return@addOnMapClickListener true
+                    }
+                false
+            }
+            map.setStyle(mapStyleBuilder(isSatellite, isDark)) { style ->
+                mapStyle = style
+                mapCamera = readMapCamera(map)
+                showUserLocation()
+            }
+        }
 
         // Switch base style when satellite toggled (re-applies layers via mapStyle observer)
         LaunchedEffect(isSatellite, isDark) {
@@ -655,7 +649,7 @@ fun LiveMapScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MapCircleFab(icon = Icons.Filled.FilterList, contentDesc = "Filtres", active = hasActiveFilters, onClick = { showFilterSheet = true })
-            LocateButton(mapLibreMap)
+            LocateButton { mapLibreMap }
         }
     }
 
