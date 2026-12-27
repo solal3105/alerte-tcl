@@ -38,11 +38,6 @@ object AppColors {
     val error = ThemedColor("#D32F2F", "#EF5350")
     val info: ThemedColor get() = accent
 
-    /** Fraîcheur d'une position temps réel : récente, vieillissante, obsolète. */
-    val fresh: ThemedColor get() = success
-    val aging: ThemedColor get() = warning
-    val stale: ThemedColor get() = error
-
     /** Étoile des favoris. */
     val favorite = ThemedColor("#F9A825", "#FFD54F")
 

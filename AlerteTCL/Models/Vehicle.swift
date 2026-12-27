@@ -24,12 +24,6 @@ struct Vehicle: Identifiable, Hashable {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
     
-    /// Ponctualité en une phrase (« 2 min de retard », « À l'heure »), règles du module partagé.
-    var delayText: String { VehicleTexts.shared.punctuality(delaySeconds: Int32(delay)) }
-
-    /// Retard ou avance d'au moins une minute : la ponctualité s'écrit alors en orange.
-    var isOffSchedule: Bool { VehicleTexts.shared.isOffSchedule(delaySeconds: Int32(delay)) }
-
     /// Numéro de parc extrait du VehicleRef SIRI (ex. "ActIV:Vehicle:Bus:1512:LOC" → "1512").
     var fleetNumber: String? {
         let parts = id.split(separator: ":")
@@ -37,33 +31,11 @@ struct Vehicle: Identifiable, Hashable {
         return String(parts[3])
     }
 
-    /// Âge de la dernière position transmise par TCL (RecordedAtTime SIRI), en secondes.
-    var positionAge: TimeInterval? {
-        recordedAt.map { max(0, Date().timeIntervalSince($0)) }
-    }
-
-    /// Fraîcheur de la position, pour l'affichage (couleur de l'étiquette et de la fiche).
-    /// Le flux SIRI TCL republie chaque véhicule toutes les ~15-60 s ; passé le délai
-    /// partagé `hideAfterSeconds` sans nouvelle position, elle est obsolète : le véhicule
-    /// quitte la carte et sa fiche, si elle est ouverte, le signale.
-    enum PositionFreshness {
-        case fresh   // < 45 s
-        case aging   // 45 s – 90 s
-        case stale   // ≥ 90 s, plus dessiné sur la carte
-    }
-
     /// Délai (module partagé) sans nouvelle position au-delà duquel un véhicule disparaît de la carte.
-    static let hideAfterSeconds = TimeInterval(Shared.Vehicle.companion.HIDE_AFTER_SECONDS)
+    private static let hideAfterSeconds = TimeInterval(Shared.Vehicle.companion.HIDE_AFTER_SECONDS)
 
-    var positionFreshness: PositionFreshness {
-        guard let age = positionAge else { return .fresh }
-        if age < 45 { return .fresh }
-        if age < Self.hideAfterSeconds { return .aging }
-        return .stale
-    }
-
-    /// False dès que la position est obsolète : le véhicule n'est plus dessiné sur la carte.
-    var isShownOnMap: Bool { positionFreshness != .stale }
+    /// Faux quand TCL n'a rien envoyé depuis trop longtemps : il quitte la carte, et sa fiche, si elle est ouverte, le dit.
+    var isShownOnMap: Bool { recordedAt.map { Date().timeIntervalSince($0) < Self.hideAfterSeconds } ?? true }
 
     /// Version Kotlin du véhicule, pour les règles partagées (« où est mon bus », filtre au clic).
     var shared: Shared.Vehicle {
@@ -73,16 +45,6 @@ struct Vehicle: Identifiable, Hashable {
             recordedAtEpoch: recordedAt.map { KotlinLong(value: Int64($0.timeIntervalSince1970)) },
             knownStop: knownStop
         )
-    }
-
-    /// Formate un âge en texte court ("12 s", "1 min 30", "4 min").
-    static func formattedAge(_ seconds: TimeInterval) -> String {
-        let s = Int(seconds)
-        if s < 60 { return "\(s) s" }
-        let m = s / 60
-        let r = s % 60
-        if m >= 5 || r == 0 { return "\(m) min" }
-        return "\(m) min \(String(format: "%02d", r))"
     }
 }
 

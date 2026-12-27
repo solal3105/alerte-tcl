@@ -81,7 +81,7 @@ data class Vehicle(
         recordedAtEpoch?.let { (nowEpochMs / 1000 - it).coerceAtLeast(0) }
 
     /**
-     * Fraîcheur de la position, pour l'affichage (couleur de l'étiquette et de la fiche).
+     * Fraîcheur de la position.
      * Le flux SIRI TCL republie chaque véhicule toutes les ~15-60 s ; passé
      * [HIDE_AFTER_SECONDS] sans nouvelle position, elle est obsolète : le véhicule
      * quitte la carte et sa fiche, si elle est ouverte, le signale.
@@ -119,13 +119,4 @@ data class Vehicle(
     }
 }
 
-enum class PositionFreshness {
-    FRESH, AGING, STALE;
-
-    /** Couleur d'état associée (jetons partagés, variantes claire et sombre). */
-    val color: com.alertetcl.shared.design.ThemedColor get() = when (this) {
-        FRESH -> com.alertetcl.shared.design.AppColors.fresh
-        AGING -> com.alertetcl.shared.design.AppColors.aging
-        STALE -> com.alertetcl.shared.design.AppColors.stale
-    }
-}
+enum class PositionFreshness { FRESH, AGING, STALE }

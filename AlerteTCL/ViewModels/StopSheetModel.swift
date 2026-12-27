@@ -5,7 +5,7 @@ import Shared
 /// `StopSheetAnswers` (module partagé) et publie ce qu'il faut en montrer.
 @MainActor
 final class StopSheetModel: ObservableObject {
-    @Published private(set) var sheet: StopSheet
+    @Published private(set) var sheet: Shared.StopSheet
     private let stop: MergedStop
     private let stopIds: [KotlinInt]
     private let answers: StopSheetAnswers
