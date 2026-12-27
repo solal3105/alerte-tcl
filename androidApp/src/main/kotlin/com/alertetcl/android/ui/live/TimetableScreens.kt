@@ -91,7 +91,6 @@ import com.alertetcl.shared.models.TimetableDeparture
 import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableTime
 import com.alertetcl.shared.network.PhoneNetwork
-import com.alertetcl.shared.services.LineTermini
 import com.alertetcl.shared.services.TimetableService
 import com.alertetcl.shared.util.AppLogger
 import com.alertetcl.shared.util.DemoShowcase
@@ -229,7 +228,7 @@ private fun ResolvingScreen(request: TimetableStart.ForStop, onResolved: (LineTi
         try {
             val timetable = with(request) { TimetableService.shared.findForStop(line, directionCode, destination, stopIds, stopName) }
             if (timetable == null) {
-                message = "La ligne ${request.line} n'a pas de fiche horaire publiée."
+                message = TimetableTexts.unpublished(request.line, request.destination)
                 return@LaunchedEffect
             }
             val indexes = timetable.stopIndexes(request.stopIds.toSet(), request.stopName)
@@ -354,7 +353,7 @@ private fun StopTimesScreen(
         StopApproach.approaching(vehicles, timetable, stopIds, stopName, System.currentTimeMillis())
     }
     val upcoming = remember(live, approaching, nowMs) {
-        StopBoard.upcoming(live.orEmpty(), approaching, timetable, stopIndexes, nowMs)
+        TimetableLive.upcoming(live.orEmpty(), approaching, timetable, stopIndexes, nowMs)
     }
     val grid = remember(departures, upcoming, isServiceDay) { if (isServiceDay) StopBoard.grid(departures, upcoming, nowMs) else null }
     val next = grid?.nextIndex?.let { departures.getOrNull(it) }
@@ -379,10 +378,9 @@ private fun StopTimesScreen(
 
     if (isServiceDay) {
         WhileShown(stopIds) {
-            val termini = runCatching { LineTermini.all() }.getOrDefault(emptyMap())
             while (true) {
                 val all = stopIds.flatMap { id -> runCatching { TransitStopService.shared.fetchPassagesForStop(id) }.getOrDefault(emptyList()) }
-                live = TimetableLive.nextPassages(all, timetable.line, timetable.dir, termini)
+                live = TimetableLive.nextPassages(all, timetable, stopIndexes)
                 delay(PhoneNetwork.pauseMs(30_000))
             }
         }
@@ -516,7 +514,7 @@ private fun LiveSection(live: List<PassageStatus>?, nowMs: Long) {
                             PassageHeadline(status, nowMs, fontSize = 17.sp)
                             PassageTexts.rowDetail(status, nowMs)?.let {
                                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

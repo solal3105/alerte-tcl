@@ -35,6 +35,9 @@ data class TransitStop(
          */
         fun isDisplayedLine(name: String): Boolean = !name.trim().uppercase().startsWith("JD")
 
+        /** Le Navigône s'appelle « N1 » pour les voyageurs et dans les fiches horaires, mais « NAVI1 » dans les arrêts et les passages de Grand Lyon. */
+        internal fun withPublicNames(lines: String): String = lines.replace("NAVI", "N")
+
         /** Les lignes d'une [desserte], hors lignes scolaires (voir [isDisplayedLine]). */
         internal fun linesOf(desserte: String): Set<String> =
             desserte.split(",").map { it.substringBefore(":").trim() }.filterTo(LinkedHashSet()) { it.isNotEmpty() && isDisplayedLine(it) }

@@ -317,7 +317,7 @@ struct StopTimetableView: View {
                     stopIds: TimetableFormat.kotlinInts(request.stopIds),
                     stopName: request.stopName
                 ) else {
-                    unavailableMessage = "La ligne \(request.line) n'a pas de fiche horaire publiée."
+                    unavailableMessage = TimetableTexts.shared.unpublished(line: request.line, destination: request.destination)
                     return
                 }
                 let indexes = found.stopIndexesForIds(stopIds: TimetableFormat.kotlinInts(request.stopIds), stopName: request.stopName).map { $0.intValue }
@@ -465,10 +465,9 @@ private struct TimetableDayList: View {
 
     /// Passages à venir à l'instant `nowMs`, dans le même état que sur la fiche d'arrêt.
     private func upcoming(at nowMs: Int64) -> [PassageStatus] {
-        StopBoard.shared.upcoming(
+        TimetableLive.shared.upcoming(
             passages: livePassages, approaching: approaching, timetable: timetable,
-            stopIndexes: TimetableFormat.kotlinInts(stopIndexes), nowEpochMs: nowMs, cutWindows: [],
-            limit: 3, shortDestination: { _ in nil }
+            stopIndexes: TimetableFormat.kotlinInts(stopIndexes), nowEpochMs: nowMs
         )
     }
 
@@ -618,7 +617,7 @@ private struct TimetableDayList: View {
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             Spacer(minLength: 0)
         }
@@ -629,7 +628,6 @@ private struct TimetableDayList: View {
 
     /// Recharge les passages en direct toutes les 30 secondes tant que la journée en cours est affichée.
     private func refreshLive() async {
-        let termini = (try? await LineTermini.shared.all()) ?? [:]
         while !Task.isCancelled {
             if model.isServiceDay {
                 var all: [Shared.Passage] = []
@@ -638,7 +636,7 @@ private struct TimetableDayList: View {
                         all.append(contentsOf: passages)
                     }
                 }
-                livePassages = TimetableLive.shared.nextPassages(passages: all, line: timetable.line, direction: timetable.dir, termini: termini, limit: 3)
+                livePassages = TimetableLive.shared.nextPassages(passages: all, timetable: timetable, stopIndexes: TimetableFormat.kotlinInts(stopIndexes))
                 liveLoaded = true
             }
             await NetworkConfiguration.pause(milliseconds: 30_000)

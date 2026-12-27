@@ -70,14 +70,14 @@ class TimetableService {
 
     /**
      * Fiche correspondant à une carte « ligne + sens » de la fiche d'un arrêt ([PassageGroup]) : le sens [direction] de son quai, sinon
-     * celui que désigne [destination], sinon le premier qui dessert l'arrêt. Null si la ligne n'a pas de fiche.
+     * celui que désigne [destination], sinon celui dont une course passe ici pour y aller ([LineTimetable.goingTo]). Null si la ligne n'a
+     * pas de fiche, ou qu'aucune ne connaît cette destination : mieux vaut aucun horaire que ceux de l'autre sens.
      */
     @Throws(Exception::class)
     suspend fun findForStop(line: String, direction: String?, destination: String, stopIds: List<Int>, stopName: String): LineTimetable? {
         val summary = fetchIndex().line(line) ?: return null
         summary.directionOf(direction, destination)?.let { return fetchLine(summary.line, it) }
-        val candidates = summary.directions.map { fetchLine(summary.line, it.dir) }
-        return candidates.firstOrNull { it.stopIndexes(stopIds.toSet(), stopName).isNotEmpty() } ?: candidates.firstOrNull()
+        return LineTimetable.goingTo(destination, summary.directions.map { fetchLine(summary.line, it.dir) }, stopIds, stopName)
     }
 
     private suspend inline fun <reified T> fetchJson(url: String): T {

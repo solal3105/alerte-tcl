@@ -42,7 +42,8 @@ object StopApproach {
 
     /**
      * Véhicules de la ligne et du sens de [timetable] qui vont encore desservir l'arrêt ([stopIds] :
-     * identifiants GeoServer de l'arrêt physique, [stopName] en secours), les plus proches d'abord.
+     * identifiants GeoServer de l'arrêt physique, [stopName] en secours), les plus proches d'abord. Celui
+     * dont la course finit à l'arrêt n'en est pas : personne n'y monte.
      */
     fun approaching(
         vehicles: List<Vehicle>,
@@ -89,7 +90,7 @@ object StopApproach {
         for (departure in candidates) {
             val calls = timetable.calls(departure.tripIndex, departure.shiftMinutes)
             val lastCall = calls.firstOrNull { it.stopIndex == departure.stopIndex && it.minutes == departure.minutes } ?: continue
-            val target = calls.drop(lastCall.position + 1).firstOrNull { it.stopIndex in targets } ?: continue
+            val target = calls.drop(lastCall.position + 1).dropLast(1).firstOrNull { it.stopIndex in targets } ?: continue
             val eta = aimedEpoch + (target.minutes - lastCall.minutes) * 60L + vehicle.delay
             return ApproachingVehicle(vehicle, target.position - lastCall.position - 1, lastCall.stop.name, target.minutes, eta, waitingAtStart = lastCall.position == 0)
         }
@@ -98,7 +99,7 @@ object StopApproach {
 
     /**
      * Course inconnue : on compte les arrêts sur l'ordre du sens (quais regroupés), sans heure. Seulement
-     * quand toutes les courses passant par le dernier arrêt desservent ensuite l'arrêt demandé : sur une
+     * quand toutes les courses passant par le dernier arrêt repartent ensuite de l'arrêt demandé : sur une
      * ligne à branches (121), un bus de l'autre branche n'y viendra pas.
      */
     private fun fromStopOrder(
@@ -114,7 +115,7 @@ object StopApproach {
         val serving = timetable.patterns.filter { pattern -> pattern.any { it in lastIndexes } }
         val allReach = serving.all { pattern ->
             val from = pattern.indexOfFirst { it in lastIndexes }
-            pattern.drop(from + 1).any { it in targets }
+            pattern.drop(from + 1).dropLast(1).any { it in targets }
         }
         if (!allReach) return null
         return ApproachingVehicle(vehicle, targetGroup - lastGroup - 1, groups[lastGroup].name, null, null, waitingAtStart = timetable.isDepartureOnly(lastIndexes))

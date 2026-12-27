@@ -100,9 +100,10 @@ enum WidgetLinePalette {
         return decoded
     }()
 
-    /// Même clé que `TimetableKeys.keyFor` : majuscules, lettres et chiffres ASCII seulement.
+    /// Même clé que `TimetableKeys.keyFor` : majuscules, lettres et chiffres ASCII seulement. Les passages de Grand Lyon appellent « NAVI1 » le
+    /// Navigône N1.
     static func key(for line: String) -> String {
-        String(line.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) })
+        String(line.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }).replacingOccurrences(of: "NAVI", with: "N")
     }
 
     static func background(for line: String) -> Color {

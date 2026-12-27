@@ -4,12 +4,18 @@ import com.alertetcl.shared.models.DirectionMatching
 import com.alertetcl.shared.models.LineColors
 import com.alertetcl.shared.models.LinePalette
 import com.alertetcl.shared.models.LineTimetable
+import com.alertetcl.shared.models.Passage
+import com.alertetcl.shared.models.PassageTexts
+import com.alertetcl.shared.models.StopBoard
 import com.alertetcl.shared.models.StopLineFocus
 import com.alertetcl.shared.models.TimetableDirectionSummary
 import com.alertetcl.shared.models.TimetableIndex
 import com.alertetcl.shared.models.TimetableKeys
 import com.alertetcl.shared.models.TimetableLineSummary
+import com.alertetcl.shared.models.TimetableLive
+import com.alertetcl.shared.models.TimetableStop
 import com.alertetcl.shared.models.TimetableTime
+import com.alertetcl.shared.models.TimetableTrip
 import com.alertetcl.shared.models.TimetableTrips
 import com.alertetcl.shared.models.Vehicle
 import com.alertetcl.shared.models.VehicleType
@@ -100,6 +106,21 @@ class TimetableTest {
         assertTrue(atTerminus[0].isTerminus)
         val atPartialTerminus = timetable.departures(listOf(2), LocalDate(2026, 9, 15))
         assertEquals(listOf(false, true, true), atPartialTerminus.map { it.isTerminus })
+    }
+
+    @Test
+    fun aLoopLeavesFromTheStopWhereItEnds() {
+        // La 142 part de La Chaux et y revient, au même quai
+        val loop = LineTimetable(
+            line = "142", key = "142", dir = "A", validFrom = "2026-09-15", validTo = "2026-09-21",
+            stops = listOf(TimetableStop(1, "La Chaux"), TimetableStop(2, "Bourg")), patterns = listOf(listOf(0, 1, 0)),
+            services = listOf(listOf(0)), trips = TimetableTrips(listOf(TimetableTrip(p = 0, s = 0, t = intArrayOf(480, 490, 500))))
+        )
+        val departure = loop.departures(listOf(0), "2026-09-15").single()
+        assertEquals("08:00", departure.time)
+        assertFalse(departure.isTerminus)
+        assertEquals(480, loop.tripStartMinutes(departure))
+        assertEquals(true, loop.leavesFor("La Chaux", listOf(0)))
     }
 
     @Test
@@ -259,21 +280,34 @@ class TimetableTest {
     }
 
     @Test
-    fun livePassagesKeepOnlyTheLineAndDirectionOfTheTimetable() {
+    fun livePassagesKeepOnlyTheRunsThatLeaveInTheDirectionOfTheTimetable() {
         fun passage(line: String, direction: String, time: String, type: String = "E") =
-            com.alertetcl.shared.models.Passage(11518, line, direction, "5 min", "2026-09-15 $time", type)
-        val termini = mapOf("C12|A" to "Hôpital Feyzin Vénissieux", "C12|R" to "Gorge de Loup")
+            Passage(11518, line, direction, "5 min", "2026-09-15 $time", type)
+        // Vers Feyzin, des courses s'arrêtent à Bellecour et d'autres à Grange Blanche
+        val timetable = LineTimetable(
+            line = "C12", key = "C12", dir = "A", headsign = "Hôpital Feyzin Vénissieux", validFrom = "2026-09-14", validTo = "2026-12-01",
+            stops = listOf("Gorge de Loup", "Bellecour", "Grange Blanche", "Hôpital Feyzin Vénissieux").mapIndexed { id, name -> TimetableStop(id, name) },
+            patterns = listOf(listOf(0, 1, 2, 3), listOf(0, 1), listOf(0, 1, 2)),
+            services = listOf(listOf(0, 1, 2, 3, 4, 5, 6)),
+            trips = TimetableTrips(listOf(TimetableTrip(p = 2, s = 0, t = intArrayOf(1300, 1312, 1320)), TimetableTrip(p = 0, s = 0, t = intArrayOf(1303, 1315, 1323, 1330))))
+        )
         val passages = listOf(
             passage("C12", "Gorge de Loup", "21:50:00"),
             passage("C12", "Hôp. Feyzin Vénissieux", "21:55:00"),
             passage("C25", "Saint-Genis 2", "21:52:00"),
             passage("C12", "Hôp. Feyzin Vénissieux", "21:55:00"),
-            passage("C12", "Hôp. Feyzin Vénissieux", "22:20:00", "T"),
+            passage("C12", "Bellecour", "21:51:00"),
+            passage("C12", "Grange Blanche", "21:52:00", "T"),
         )
-        val next = com.alertetcl.shared.models.TimetableLive.nextPassages(passages, "C12", "A", termini)
-        assertEquals(listOf("2026-09-15 21:55:00", "2026-09-15 22:20:00"), next.map { it.heurepassage })
-        // Ligne sans terminus connus : on garde ses passages sans vérifier le sens.
-        assertEquals(1, com.alertetcl.shared.models.TimetableLive.nextPassages(passages, "C25", "A", termini).size)
+        val bellecour = listOf(1)
+        val next = TimetableLive.nextPassages(passages, timetable, bellecour)
+        assertEquals(listOf("Grange Blanche", "Hôp. Feyzin Vénissieux"), next.map { it.direction })
+        // La course plus courte dit où elle va, et la grille ne la donne pas pour passée
+        val now = TimetableTime.epochSeconds("2026-09-15", 1310) * 1000
+        val upcoming = TimetableLive.upcoming(next, emptyList(), timetable, bellecour, now)
+        assertEquals("prévu 21:52\u00A0· jusqu'à Grange Blanche", PassageTexts.rowDetail(upcoming[0], now))
+        assertEquals("21:55", PassageTexts.rowDetail(upcoming[1], now))
+        assertEquals(0, StopBoard.grid(timetable.departures(bellecour, "2026-09-15"), upcoming, now).nextIndex)
     }
 
     @Test

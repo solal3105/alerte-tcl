@@ -73,6 +73,9 @@ data class PassageStatus(
         else -> time()
     }
 
+    /** « jusqu'à Debourg » pour une course qui s'arrête avant le terminus, « vers St Germain Gare » pour une course de l'autre branche. */
+    internal val destinationNote: String? get() = shortDestination?.let { if (isBranch) "vers $it" else "jusqu'à $it" }
+
     /** Heure courte pour « Ensuite » : « 23:35 », « demain 05:12 ». */
     fun shortTime(): String = if (isTomorrow) "${PassageTexts.TOMORROW} ${time()}" else time()
 
@@ -113,22 +116,19 @@ object PassageTexts {
     }
 
     /**
-     * La petite ligne à côté du gros texte d'une carte : l'heure exacte, « jusqu'à Debourg » pour une
-     * course qui s'arrête avant le terminus, « vers St Germain Gare » pour une course de l'autre branche,
-     * « Dernier passage ». Null quand il n'y a rien à ajouter.
+     * La petite ligne à côté du gros texte d'une carte : l'heure exacte, où va la course si elle ne va pas
+     * au terminus, « Dernier passage ». Null quand il n'y a rien à ajouter.
      */
     fun headlineDetail(board: LineBoard, nowEpochMs: Long): String? {
         val first = board.first ?: return null
-        return listOfNotNull(
-            first.caption(nowEpochMs),
-            first.shortDestination?.let { if (first.isBranch) "vers $it" else "jusqu'à $it" },
-            LAST_OF_DAY.takeIf { board.firstIsLast }
-        ).joinToString(" · ").ifEmpty { null }
+        return joined(first.caption(nowEpochMs), first.destinationNote, LAST_OF_DAY.takeIf { board.firstIsLast })
     }
 
-    /** Un passage de la liste « En direct » d'une fiche horaire : l'heure exacte, puis où est le véhicule. */
-    fun rowDetail(status: PassageStatus, nowEpochMs: Long): String? =
-        listOfNotNull(status.caption(nowEpochMs), status.location).joinToString(" · ").ifEmpty { null }
+    /** Un passage de la liste « En direct » d'une fiche horaire : l'heure exacte, où va la course si elle ne va pas au terminus, où est le véhicule. */
+    fun rowDetail(status: PassageStatus, nowEpochMs: Long): String? = joined(status.caption(nowEpochMs), status.destinationNote, status.location)
+
+    /** Sur une ligne ou deux : avec une espace insécable, le point ne commence jamais la seconde. */
+    private fun joined(vararg parts: String?): String? = parts.filterNotNull().joinToString("\u00A0· ").ifEmpty { null }
 
     /** « Ensuite 23:35 · dernier 00:12 », « Dernier 00:12 », null quand il n'y a rien après le premier passage. */
     fun thenLine(board: LineBoard): String? {

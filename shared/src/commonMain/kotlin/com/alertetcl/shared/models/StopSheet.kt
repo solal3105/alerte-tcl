@@ -41,6 +41,12 @@ internal class StopDirection(val timetable: LineTimetable?, private val stopIds:
     /** Les courses ne font qu'arriver ici : personne n'y monte. */
     val isArrivalOnly: Boolean = timetable?.isArrivalOnly(stopIndexes) == true
 
+    /** Par destination annoncée, si la course finit ici. */
+    private val ending = mutableMapOf<String, Boolean>()
+
+    /** Une course annoncée vers [destination] finit ici, au milieu d'autres qui en repartent ou non : personne n'y monte. */
+    fun endsHere(destination: String): Boolean = ending.getOrPut(destination) { timetable?.leavesFor(destination, stopIndexes) == false }
+
     fun approaching(vehicles: List<Vehicle>, nowEpochMs: Long): List<ApproachingVehicle> =
         timetable?.let { StopApproach.approaching(vehicles, it, stopIds, stopName, nowEpochMs) }.orEmpty()
 }
@@ -64,6 +70,9 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
     private val directions = mutableMapOf<String, StopDirection>()
     private val asked = mutableSetOf<String>()
     private val failed = mutableSetOf<String>()
+
+    /** Le sens des courses que ni leur quai ni leur destination ne disent, lu dans leur fiche horaire. */
+    private val learned = mutableMapOf<String, String>()
 
     /** Les véhicules du réseau, par clé de fiche horaire. */
     private var vehicles = emptyMap<String, List<Vehicle>>()
@@ -115,9 +124,16 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
         return missing
     }
 
-    /** [timetable] manque quand la ligne n'a pas de fiche horaire. */
+    /**
+     * [timetable] manque quand la ligne n'a pas de fiche horaire. Celle d'une course au sens inconnu, plus courte que sa ligne à un quai qui
+     * sert les deux sens, dit lequel est le sien : elle rejoint sa carte.
+     */
     fun timetableAnswered(key: String, timetable: LineTimetable?) {
         directions[key] = StopDirection(timetable, stopIds, stopName)
+        if (timetable != null && groups().any { it.key == key && it.directionCode == null }) {
+            learned[key] = timetable.dir
+            groups = null
+        }
     }
 
     fun timetableFailed(key: String) {
@@ -135,7 +151,7 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
      * nuit, un quai qui tarde ne les retient pas. Les autres cartes suivent, chacune à sa place.
      */
     fun sheet(): StopSheet {
-        val groups = groups()
+        val groups = groups().map(::leaving)
         val shown = groups.filter(::isShown)
         val pending = stopIds.filter { it !in passages && it !in silent }
         val notice = when {
@@ -169,9 +185,15 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
     }
 
     /**
-     * Un sens qui ne fait qu'arriver ici n'est pas montré. Tant que sa fiche horaire n'est pas lue, son terminus le laisse deviner : mieux
-     * vaut une carte qui vient un instant plus tard qu'une carte qui s'en va.
+     * Le sens sans les courses qui finissent ici, que TCL annonce comme les autres. Tant que sa fiche horaire n'est pas lue, leur
+     * destination, au nom de l'arrêt, les laisse deviner : mieux vaut un passage qui vient un instant plus tard qu'un passage qui s'en va.
      */
+    private fun leaving(group: PassageGroup): PassageGroup {
+        val direction = directions[group.key]
+        return group.copy(passages = group.passages.filterNot { direction?.endsHere(it.direction) ?: DirectionMatching.namesMatch(it.direction, stopName) })
+    }
+
+    /** Un sens qui ne fait qu'arriver ici n'est pas montré, et son terminus le laisse deviner de la même façon. */
     private fun isShown(group: PassageGroup): Boolean {
         val direction = directions[group.key]
         return when {
@@ -182,5 +204,5 @@ class StopSheetAnswers(private val stopName: String, private val dessertes: Map<
     }
 
     private fun groups(): List<PassageGroup> = groups
-        ?: StopPassages.group(passages.values.flatten().sortedBy { it.heurepassage }, dessertes, termini.orEmpty()).also { groups = it }
+        ?: StopPassages.group(passages.values.flatten().sortedBy { it.heurepassage }, dessertes, termini.orEmpty(), learned).also { groups = it }
 }

@@ -70,12 +70,7 @@ object StopBoard {
         cutWindows: List<CutWindow> = emptyList()
     ): LineBoard {
         val terminus = timetable?.terminusFrom(stopIndexes) ?: group.terminus
-        val upcoming = upcoming(group.passages, approaching, timetable, stopIndexes, nowEpochMs, cutWindows, limit = 4) {
-            group.shortDestination(it, terminus)
-        }.map { status ->
-            val destination = status.shortDestination
-            if (destination != null && timetable?.isBranch(destination, terminus) == true) status.copy(isBranch = true) else status
-        }
+        val upcoming = upcoming(group.passages, approaching, timetable, stopIndexes, nowEpochMs, cutWindows, limit = 4, terminus)
         val first = upcoming.firstOrNull()
         val today = TimetableTime.serviceDateIso(nowEpochMs)
         val last = timetable?.let { scheduled(it, stopIndexes, today, cutWindows) }?.lastOrNull()
@@ -100,7 +95,8 @@ object StopBoard {
     /**
      * Passages à venir, les plus proches d'abord, chacun avec son état. Les annonces TCL passées de plus
      * de [ANNOUNCED_GRACE_SECONDS] disparaissent ; un véhicule « À l'approche » de l'arrêt de l'usager
-     * reste affiché même si TCL ne l'annonce plus ; la fiche horaire complète jusqu'à [limit].
+     * reste affiché même si TCL ne l'annonce plus ; la fiche horaire complète jusqu'à [limit]. Une course
+     * qui ne va pas à [terminus] dit où elle va, qu'elle soit annoncée ou seulement prévue.
      */
     fun upcoming(
         passages: List<Passage>,
@@ -110,13 +106,18 @@ object StopBoard {
         nowEpochMs: Long,
         cutWindows: List<CutWindow> = emptyList(),
         limit: Int = 3,
-        shortDestination: (Passage) -> String? = { null }
+        terminus: String? = null
     ): List<PassageStatus> {
         val nowSec = nowEpochMs / 1000
         val today = TimetableTime.serviceDateIso(nowEpochMs)
         val todays = timetable?.let { scheduled(it, stopIndexes, today, cutWindows) }.orEmpty()
         val cut = { epoch: Long -> cutWindows.any { it.contains(epoch) } }
         val claimed = HashSet<Int>()
+        fun status(phase: PassagePhase, arrival: Long, scheduled: Int?, approach: ApproachingVehicle?, destination: String, isTomorrow: Boolean = false): PassageStatus {
+            val elsewhere = destination.takeUnless { terminus == null || DirectionMatching.namesMatch(it, terminus) }
+            val isBranch = terminus != null && elsewhere != null && timetable?.isBranch(elsewhere, terminus) == true
+            return PassageStatus(phase, arrival, scheduled, approach, elsewhere, isTomorrow, isBranch)
+        }
 
         // Chaque véhicule en approche, du plus proche au plus lointain, prend l'annonce TCL qui lui
         // correspond ; les véhicules d'un même sens arrivent dans l'ordre. Sans course reconnue, seul un
@@ -148,7 +149,7 @@ object StopBoard {
                 ?: scheduledFor(todays, claimed, epoch)
             // Une annonce théorique de TCL pendant une coupure, sans course de la fiche qui roule encore : elle n'aura pas lieu.
             if (approach == null && !passage.isRealTime && scheduled == null && cut(epoch)) return@forEachIndexed
-            result.add(PassageStatus(phase, arrival, scheduled, approach, shortDestination(passage)))
+            result.add(status(phase, arrival, scheduled, approach, passage.direction))
         }
         // Un véhicule que TCL n'annonce plus mais dont l'arrêt de l'usager est le prochain : « À l'approche »,
         // jamais un délai à lui.
@@ -166,12 +167,12 @@ object StopBoard {
             todays.forEachIndexed { index, d ->
                 if (result.size >= limit || index in claimed || (after != null && d.minutes <= after)) return@forEachIndexed
                 val epoch = TimetableTime.epochSeconds(today, d.minutes)
-                if (epoch >= nowSec) result.add(PassageStatus(PassagePhase.SCHEDULED, epoch, d.minutes, null, null))
+                if (epoch >= nowSec) result.add(status(PassagePhase.SCHEDULED, epoch, d.minutes, null, d.terminus))
             }
             if (result.size < limit) {
                 val tomorrow = TimetableTime.addDays(today, 1)
                 scheduled(timetable, stopIndexes, tomorrow, cutWindows).take(limit - result.size).forEach { d ->
-                    result.add(PassageStatus(PassagePhase.SCHEDULED, TimetableTime.epochSeconds(tomorrow, d.minutes), d.minutes, null, null, isTomorrow = true))
+                    result.add(status(PassagePhase.SCHEDULED, TimetableTime.epochSeconds(tomorrow, d.minutes), d.minutes, null, d.terminus, isTomorrow = true))
                 }
             }
         }

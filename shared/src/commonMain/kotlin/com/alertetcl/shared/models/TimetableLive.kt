@@ -1,24 +1,23 @@
 package com.alertetcl.shared.models
 
-/**
- * Passages en direct à afficher en tête d'une fiche horaire : ceux de la même ligne dans le même
- * sens, dédoublonnés et triés, les plus proches d'abord. Si les terminus de la ligne sont inconnus,
- * le sens ne peut pas être vérifié et tous les passages de la ligne sont conservés.
- */
+/** La section « En direct » de la fiche horaire d'un arrêt, dans le même état que sur la fiche de l'arrêt. */
 object TimetableLive {
-    fun nextPassages(
-        passages: List<Passage>,
-        line: String,
-        direction: String,
-        termini: Map<String, String>,
-        limit: Int = 3
-    ): List<Passage> {
-        val directionKnown = termini.containsKey("$line|A") || termini.containsKey("$line|R")
-        return passages
-            .filter { it.ligne.equals(line, ignoreCase = true) }
-            .filter { !directionKnown || DirectionMatching.resolveDirection(line, it.direction, termini) == direction }
+    /**
+     * Les plus proches des passages annoncés dont la course part de l'arrêt dans le sens de [timetable], même si elle s'arrête avant le
+     * terminus : la grille compte aussi celles-là. Un quai qui sert les deux sens annonce également ceux de l'autre, écartés ici.
+     */
+    fun nextPassages(passages: List<Passage>, timetable: LineTimetable, stopIndexes: List<Int>): List<Passage> =
+        passages
+            .filter { it.ligne.equals(timetable.line, ignoreCase = true) && timetable.leavesFor(it.direction, stopIndexes) == true }
             .distinctBy { "${it.heurepassage}|${it.direction}" }
             .sortedBy { it.heurepassage }
-            .take(limit)
-    }
+            .take(SHOWN)
+
+    fun upcoming(passages: List<Passage>, approaching: List<ApproachingVehicle>, timetable: LineTimetable, stopIndexes: List<Int>, nowEpochMs: Long): List<PassageStatus> =
+        StopBoard.upcoming(
+            passages, approaching, timetable, stopIndexes, nowEpochMs,
+            limit = SHOWN, terminus = timetable.terminusFrom(stopIndexes) ?: timetable.headsign
+        )
+
+    private const val SHOWN = 3
 }

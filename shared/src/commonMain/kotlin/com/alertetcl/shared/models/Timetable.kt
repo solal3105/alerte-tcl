@@ -167,11 +167,14 @@ data class LineTimetable(
     val validFromDate: LocalDate by lazy { LocalDate.parse(validFrom) }
     val validToDate: LocalDate by lazy { LocalDate.parse(validTo) }
 
-    /** Position de chaque arrêt dans chaque motif (null si le motif ne le dessert pas). */
+    /** Position de chaque arrêt dans chaque motif (null si le motif ne le dessert pas). Une boucle finit là d'où elle part : c'est son départ qui compte. */
     private val positionInPattern: List<Map<Int, Int>> by lazy {
-        patterns.map { pattern -> pattern.withIndex().associate { (pos, stopIndex) -> stopIndex to pos } }
+        patterns.map { pattern -> pattern.withIndex().reversed().associate { (pos, stopIndex) -> stopIndex to pos } }
     }
     private val serviceDays: List<Set<Int>> by lazy { services.map { it.toSet() } }
+
+    /** Là où finissent les courses de ce sens, terminus partiels compris. */
+    private val ends: List<String> by lazy { patterns.map { stops[it.last()].name }.distinct() }
 
     /** Décalage de [date] par rapport au premier jour couvert, ou null hors période. */
     fun dayOffset(date: LocalDate): Int? {
@@ -219,8 +222,25 @@ data class LineTimetable(
      */
     fun isArrivalOnly(stopIndexes: Collection<Int>): Boolean {
         val used = patterns.filter { pattern -> pattern.any { it in stopIndexes } }
-        return used.isNotEmpty() && used.all { pattern -> pattern.indices.filter { pattern[it] in stopIndexes }.all { it == pattern.lastIndex } }
+        return used.isNotEmpty() && used.none { it.leaves(stopIndexes) }
     }
+
+    /**
+     * Une course que TCL annonce à l'arrêt vers [destination] en repart-elle ? Non quand elle y finit : TCL l'annonce comme les autres,
+     * mais personne n'y monte. Null quand aucune course de ce sens ne passe ici pour aller là.
+     */
+    fun leavesFor(destination: String, stopIndexes: Collection<Int>): Boolean? {
+        val named = endsNamed(destination)
+        val used = patterns.filter { pattern -> stops[pattern.last()].name in named && pattern.any { it in stopIndexes } }
+        return if (used.isEmpty()) null else used.any { it.leaves(stopIndexes) }
+    }
+
+    /** Une course de ce tracé repart de l'arrêt : il n'en est pas que le terminus. */
+    private fun List<Int>.leaves(stopIndexes: Collection<Int>): Boolean = dropLast(1).any { it in stopIndexes }
+
+    /** Les terminus de ce sens que désigne [destination], écrite à la façon de TCL : le même nom, sinon le plus approchant. */
+    private fun endsNamed(destination: String): List<String> =
+        ends.filter { DirectionMatching.sameName(it, destination) }.ifEmpty { ends.filter { DirectionMatching.namesMatch(it, destination) } }
 
     /**
      * Vrai quand l'arrêt n'est que le point de départ de ce sens : un véhicule qui y est encore n'a pas
@@ -236,7 +256,7 @@ data class LineTimetable(
      * branche (la 121 vers Saint-Germain), c'est lui et non le terminus général du sens qui fait le titre.
      */
     fun terminusFrom(stopIndexes: Collection<Int>): String? =
-        patterns.filter { pattern -> pattern.dropLast(1).any { it in stopIndexes } }
+        patterns.filter { it.leaves(stopIndexes) }
             .map { stops[it.last()].name }
             .distinct()
             .singleOrNull()
@@ -247,11 +267,10 @@ data class LineTimetable(
      * desservi en route (Debourg sur le métro B), ou quand la fiche ne connaît pas les deux noms.
      */
     fun isBranch(destination: String, terminus: String): Boolean {
-        val endsAt = { name: String -> patterns.filter { DirectionMatching.namesMatch(stops[it.last()].name, name) } }
-        val toDestination = endsAt(destination)
-        val toTerminus = endsAt(terminus)
-        return toDestination.isNotEmpty() && toTerminus.isNotEmpty() &&
-            toTerminus.none { pattern -> pattern.any { DirectionMatching.namesMatch(stops[it].name, destination) } }
+        val destinations = endsNamed(destination)
+        val ends = endsNamed(terminus)
+        return destinations.isNotEmpty() && ends.isNotEmpty() &&
+            patterns.none { pattern -> stops[pattern.last()].name in ends && pattern.any { stops[it].name in destinations } }
     }
 
     /** Variante Swift : journée de service au format `yyyy-MM-dd`. */
@@ -331,6 +350,19 @@ data class LineTimetable(
         val pattern = patterns.getOrNull(trips.pattern(tripIndex)) ?: return emptyList()
         return pattern.mapIndexed { pos, stopIndex -> TimetableCall(pos, stopIndex, stops[stopIndex], trips.time(tripIndex, pos) + shiftMinutes) }
     }
+
+    companion object {
+        /**
+         * Des deux sens d'une ligne, celui dont une course passe à l'arrêt pour aller à [destination], de préférence une qui en repart :
+         * à un quai qui sert les deux, c'est ce qui dit le sens d'une course plus courte que la ligne. Null quand aucun ne la connaît.
+         */
+        fun goingTo(destination: String, directions: List<LineTimetable>, stopIds: List<Int>, stopName: String): LineTimetable? {
+            val known = directions.mapNotNull { direction ->
+                direction.leavesFor(destination, direction.stopIndexes(stopIds.toSet(), stopName))?.let { leaves -> direction to leaves }
+            }
+            return (known.firstOrNull { (_, leaves) -> leaves } ?: known.firstOrNull())?.first
+        }
+    }
 }
 
 /** Textes des fiches horaires, identiques sur les deux plateformes. */
@@ -339,4 +371,7 @@ object TimetableTexts {
     fun staleNotice(validToLong: String): String =
         "Ces horaires ne sont plus à jour : ils étaient valables jusqu'au $validToLong. " +
             "Les nouvelles fiches n'ont pas encore pu être chargées ; fiez-vous aux prochains passages affichés à l'arrêt."
+
+    /** Quand la ligne n'a pas de fiche horaire, ou qu'aucune ne connaît cette destination. */
+    fun unpublished(line: String, destination: String): String = "Aucune fiche horaire n'est publiée pour la ligne $line vers $destination."
 }

@@ -108,10 +108,30 @@ class StopApproachTest {
     }
 
     @Test
+    fun aBusThatEndsItsRunHereIsNotComing() {
+        // Une course de 14:07 s'arrête à Guillotière : on y descend, on n'y monte pas. Celle de 14:05 va jusqu'à Saxe.
+        val shorter = timetable.copy(
+            patterns = timetable.patterns + listOf(listOf(0, 1, 3)),
+            trips = TimetableTrips(listOf(TimetableTrip(p = 0, s = 0, t = intArrayOf(845, 850, 854, 860)), TimetableTrip(p = 2, s = 0, t = intArrayOf(847, 852, 856))))
+        )
+        val ending = vehicle("bus-14", lastStopId = 11, aimedAtSec = nowSec + 12 * 60)
+        val going = vehicle("bus-15", lastStopId = 11, aimedAtSec = nowSec + 10 * 60)
+        assertEquals(listOf("bus-15"), StopApproach.approaching(listOf(ending, going), shorter, listOf(13), "Guillotière", nowMs).map { it.vehicle.id })
+        // Sans course reconnue, rien ne dit laquelle des deux il fait
+        val unknown = vehicle("bus-16", lastStopId = 11, aimedAtSec = nowSec + 30 * 60)
+        assertTrue(StopApproach.approaching(listOf(unknown), shorter, listOf(13), "Guillotière", nowMs).isEmpty())
+        // Et personne n'est en route pour repartir du terminus
+        assertTrue(StopApproach.approaching(listOf(going), timetable, listOf(14), "Saxe", nowMs).isEmpty())
+    }
+
+    @Test
     fun aBusOfAnotherBranchIsNotComingEvenWithoutARecognisedTrip() {
-        // Motif 0 : Perrache → Bellecour (quai 11) ; motif 1 : Perrache → Bellecour (quai 12). Un bus au quai 11
-        // à une heure inconnue ne vient pas au quai 12 d'une autre branche… mais va bien à Guillotière.
-        val branchy = timetable.copy(patterns = listOf(listOf(0, 1, 4), listOf(0, 2, 3)))
+        // La ligne se sépare après Bellecour : par Saxe jusqu'à Part-Dieu, ou par Guillotière jusqu'à Jean Macé. Un bus vu au quai 11,
+        // sur la première branche, à une heure inconnue, ne vient pas à Guillotière mais passe bien à Saxe.
+        val branchy = timetable.copy(
+            stops = timetable.stops + listOf(TimetableStop(15, "Part-Dieu"), TimetableStop(16, "Jean Macé")),
+            patterns = listOf(listOf(0, 1, 4, 5), listOf(0, 2, 3, 6))
+        )
         val bus = vehicle("bus-13", lastStopId = 11, aimedAtSec = nowSec + 7 * 60)
         assertTrue(StopApproach.approaching(listOf(bus), branchy, listOf(13), "Guillotière", nowMs).isEmpty())
         assertEquals(listOf("bus-13"), StopApproach.approaching(listOf(bus), branchy, listOf(14), "Saxe", nowMs).map { it.vehicle.id })

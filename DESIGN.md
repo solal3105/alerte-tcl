@@ -104,8 +104,9 @@ titre, ou celui de la branche quand toutes les courses de l'arrêt y vont, liens
 - le gros texte est un délai (« 4 min »), un mot (« À l'approche ») ou, au-delà d'une
   heure, l'heure ; jamais une heure passée. L'heure exacte suit en petit, « jusqu'à Debourg » pour une
   course qui s'arrête avant, « vers St Germain Gare » pour une course de l'autre branche (121),
-  « Dernier passage » le cas échéant ; un bus encore garé au départ de sa course n'est rattaché à
-  aucun passage (il n'est pas parti : l'annonce TCL fait foi) ;
+  annoncée ou seulement prévue, « Dernier passage » le cas échéant, sur deux lignes s'il le faut : où
+  s'arrête une course se lit toujours en entier. Un bus encore garé au départ de sa course n'est rattaché
+  à aucun passage (il n'est pas parti : l'annonce TCL fait foi) ;
 - devant, la source : point vert qui pulse pour le direct, horloge grise pour l'horaire prévu ;
 - quand le véhicule est reconnu, une mini-ligne (les derniers arrêts avant le vôtre, le dessin de
   profil du véhicule dessus) et une phrase : « Dernier arrêt atteint : Génovéfains, le vôtre est le suivant · À l'heure », « Dernier
@@ -131,14 +132,16 @@ su, et ce qui est affiché ne s'en va pas :
 - un quai qui répond ne change que ses propres passages, et un quai que le réseau lâche garde les derniers ;
 - un sens sans passage dit « Chargement des horaires… » tant que son quai ou sa fiche horaire n'a pas répondu, puis « Aucun passage
   prévu aujourd'hui ni demain. », ou « Aucun passage annoncé pour l'instant. » si la ligne n'en a pas ;
-- un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché. Tant que sa fiche horaire n'est pas lue, son terminus, au nom
-  de l'arrêt, le laisse deviner : une carte peut venir un instant plus tard, jamais s'en aller ;
+- un sens qui ne fait qu'arriver à cet arrêt (terminus) n'est pas affiché, ni une course qui y finit au milieu d'autres qui en
+  repartent : TCL annonce les arrivées comme les départs, mais personne n'y monte (`leavesFor`). Tant que la fiche horaire n'est pas lue,
+  leur destination, au nom de l'arrêt, les laisse deviner : une carte ou un passage peut venir un instant plus tard, jamais s'en aller ;
 - quand il n'y a aucun sens à montrer, la fiche dit pourquoi (`StopNotice`) : on ne fait qu'arriver à cet arrêt, aucun passage n'est
   annoncé, ou le réseau manque, avec « Réessayer ».
 
 Dans la grille horaire du jour, le départ suivi porte le même état : un départ ne se grise qu'une fois
 le bus passé (le premier passage à venir est rattaché à sa course), à défaut deux minutes après son
-heure, et la section « En direct » écrit les passages avec le même gros texte. Le bandeau d'un véhicule
+heure, et la section « En direct » écrit les passages avec le même gros texte, ceux des courses plus
+courtes que la ligne compris : la grille les compte aussi. Le bandeau d'un véhicule
 touché sur la carte dit « Dernier arrêt atteint : Génovéfains · À l'heure », et sa fiche reprend
 « Dernier arrêt atteint » avec le nom seul : ni heure ni « dans N min », l'horaire prévu de cet arrêt
 ne dit pas quand le véhicule y est passé (remarque de Solal du 4 octobre 2026). Le bandeau se retire

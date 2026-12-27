@@ -104,21 +104,40 @@ class StopSheetTest {
         assertEquals(listOf("Perrache"), answers.sheet().ends)
         answers.timetableAnswered("C12|A", toSaxe)
         assertEquals(listOf("Perrache"), answers.sheet().ends)
-        // Sauf si TCL y annonce un passage
+        // Pas même quand TCL y annonce une arrivée, qu'il écrit comme un départ
         answers.quayAnswered(14, listOf(passage(14, "Saxe")))
-        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+        assertEquals(listOf("Perrache"), answers.sheet().ends)
+    }
+
+    @Test
+    fun aRunThatEndsHereIsNotADeparture() {
+        // Des courses vers Saxe s'arrêtent à Guillotière, au milieu d'autres qui vont jusqu'au bout
+        val shorter = timetable("A", toSaxe.stops).copy(patterns = listOf(listOf(0, 1, 2), listOf(0, 1)))
+        val answers = StopSheetAnswers("Guillotière", mapOf(13 to "C12:A"))
+        answers.terminiAnswered(termini)
+        answers.quayAnswered(13, listOf(passage(13, "Guillotière", "14:04:00"), passage(13, "Saxe")))
+        // Son nom la trahit déjà, avant que la fiche horaire soit lue
+        assertEquals(mapOf("Saxe" to listOf("14:10:00")), answers.sheet().times())
+        answers.timetableAnswered("C12|A", shorter)
+        assertEquals(mapOf("Saxe" to listOf("14:10:00")), answers.sheet().times())
+        // Quand toutes les courses annoncées finissent ici, les horaires prévus prennent la suite
+        answers.quayAnswered(13, listOf(passage(13, "Guillotière", "14:04:00")))
+        assertEquals(mapOf("Saxe" to emptyList()), answers.sheet().times())
+        assertEquals(listOf(PassageTexts.NONE_PLANNED), answers.sheet().rows.map { it.noPassage })
     }
 
     @Test
     fun aLoopThatComesBackHereWaitsForItsTimetable() {
         // Elle finit à l'arrêt, mais elle en part aussi : seule sa fiche horaire le dit
         val answers = saxe().atNight(14, 24)
+        answers.quayAnswered(14, listOf(passage(14, "Saxe")))
         answers.timetableAnswered("C12|R", toPerrache)
+        assertEquals(listOf("Perrache"), answers.sheet().ends)
         answers.timetableAnswered("C12|A", timetable("A", listOf(TimetableStop(14, "Saxe"), TimetableStop(10, "Perrache")), pattern = listOf(0, 1, 0)))
-        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+        assertEquals(mapOf("Saxe" to listOf("14:10:00"), "Perrache" to emptyList()), answers.sheet().times())
         // Pareil quand la ligne n'a pas de fiche horaire : rien ne dit qu'on n'y monte pas
         answers.timetableAnswered("C12|A", null)
-        assertEquals(listOf("Saxe", "Perrache"), answers.sheet().ends)
+        assertEquals(mapOf("Saxe" to listOf("14:10:00"), "Perrache" to emptyList()), answers.sheet().times())
     }
 
     @Test
@@ -191,6 +210,25 @@ class StopSheetTest {
         assertTrue(answers.timetablesToAsk().isEmpty())
         answers.terminiAnswered(termini)
         assertEquals(listOf("C12|A", "C12|R"), answers.timetablesToAsk().map { it.key })
+    }
+
+    @Test
+    fun aShorterRunAtATwoWayQuayJoinsItsDirection() {
+        // Ni le quai ni la destination ne disent son sens : TCL annonce une course qui s'arrête à Liberté, avant Saxe
+        val stops = listOf(TimetableStop(10, "Perrache"), TimetableStop(13, "Guillotière"), TimetableStop(15, "Liberté"), TimetableStop(14, "Saxe"))
+        val shorter = timetable("A", stops).copy(patterns = listOf(listOf(0, 1, 2, 3), listOf(0, 1, 2)))
+        val answers = StopSheetAnswers("Guillotière", mapOf(13 to "C12:A,C12:R"))
+        answers.terminiAnswered(termini)
+        answers.quayAnswered(13, listOf(passage(13, "Liberté", "14:04:00"), passage(13, "Saxe")))
+        assertEquals(listOf("C12|A", "C12|R", "C12|liberte"), answers.timetablesToAsk().map { it.key })
+        val found = LineTimetable.goingTo("Liberté", listOf(toPerrache, shorter), listOf(13), "Guillotière")
+        assertEquals("A", found?.dir)
+        answers.timetableAnswered("C12|liberte", found)
+        assertEquals(mapOf("Saxe" to listOf("14:04:00", "14:10:00"), "Perrache" to emptyList()), answers.sheet().times())
+        // À Liberté, où elle finit, la même course n'est pas un départ
+        assertEquals(false, found?.leavesFor("Liberté", listOf(2)))
+        // Et une destination qu'aucune fiche ne connaît ne reçoit pas les horaires d'un sens pris au hasard
+        assertNull(LineTimetable.goingTo("Ailleurs", listOf(toPerrache, shorter), listOf(13), "Guillotière"))
     }
 
     @Test

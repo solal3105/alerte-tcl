@@ -97,14 +97,14 @@ struct LineBoardCard: View {
                 iconButton("calendar", label: "Tous les horaires", action: onShowTimetable)
             }
             if let first = board.first {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .lastTextBaseline, spacing: 10) {
                     PassageHeadline(status: first, nowMs: nowMs, size: 30)
                         .layoutPriority(1)
                     if let detail = PassageTexts.shared.headlineDetail(board: board, nowEpochMs: nowMs) {
                         Text(detail)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
                 if let approach = first.approach {

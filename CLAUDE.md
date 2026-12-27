@@ -112,6 +112,9 @@ Les véhicules l'attendaient à chaque lancement : un dixième de seconde d'ordi
 téléphone, comme les terminus des bus (`/bus-termini`) que la fiche d'un arrêt attend : `KeptTable`, testé, redemandé au bout de deux
 jours, et une réponse incomplète ne fait oublier aucun code déjà connu.
 
+Le Navigône N1 a deux autres noms chez Grand Lyon : « 7601 » dans le flux SIRI, « NAVI1 » dans les arrêts et les passages
+(`TransitStop.withPublicNames`, à la lecture).
+
 Note : SYTRAL n'implémente pas LinesDiscovery. Les seuls services SIRI disponibles sont :
 - VehicleMonitoring (positions temps réel)
 - EstimatedTimetables (horaires estimés)
@@ -162,6 +165,9 @@ du 30 septembre 2026). Règles dans `DESIGN.md` (« Prochains passages d'un arr�
 La fiche d'un arrêt attend des dizaines de réponses, dans n'importe quel ordre : `StopSheetAnswers` (module partagé, testé) les reçoit
 et dit quoi montrer. Ne pas refaire ce tri dans une vue : sur Android, chaque quai qui répondait interrompait la lecture des fiches
 horaires, et la fiche écrivait « aucun passage » avant de les avoir lues.
+TCL annonce les arrivées comme des départs : une course qui finit à l'arrêt n'y est pas montrée (`LineTimetable.leavesFor`), et à un quai
+qui sert les deux sens, c'est la fiche horaire qui dit celui d'une course plus courte que sa ligne (`goingTo`). Un nom d'arrêt ne suffit
+pas à le savoir : des boucles repartent de là où elles finissent.
 `StopApproach` (module partagé) croise les positions SIRI (dernier arrêt atteint, jamais le prochain ; heure
 prévue ; retard) avec la fiche horaire du sens pour donner, à un arrêt, le nombre d'arrêts restants et une arrivée estimée
 (horaire prévu de la course corrigé du retard). L'âge de la position reste affiché. Le suivi d'un bus

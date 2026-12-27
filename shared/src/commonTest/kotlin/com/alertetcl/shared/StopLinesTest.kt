@@ -28,6 +28,13 @@ class StopLinesTest {
     }
 
     @Test
+    fun theRiverShuttleHasOneName() {
+        // « NAVI1 » dans les arrêts et les passages de Grand Lyon, « N1 » pour les voyageurs et dans les fiches horaires
+        assertEquals("N1:R,N1:A", TransitStop.withPublicNames("NAVI1:R,NAVI1:A"))
+        assertEquals("C12", TransitStop.withPublicNames("C12"))
+    }
+
+    @Test
     fun aStopServedBySchoolLinesOnlyIsNotOnTheMap() {
         assertTrue(StopMergingEngine.merge(listOf(quay(1, "JD125:R"), quay(2, ""))).isEmpty())
     }

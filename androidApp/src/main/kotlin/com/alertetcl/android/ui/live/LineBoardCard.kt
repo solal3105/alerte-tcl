@@ -107,7 +107,7 @@ internal fun LineBoardCard(
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PassageHeadline(first, nowMs, fontSize = 28.sp)
                     PassageTexts.headlineDetail(board, nowMs)?.let { detail ->
-                        Text(detail, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        Text(detail, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
                     }
                 }

@@ -58,7 +58,7 @@ class TransitStopService {
                     commune = f.properties.commune ?: "",
                     latitude = place.latitude,
                     longitude = place.longitude,
-                    desserte = f.properties.desserte ?: "",
+                    desserte = TransitStop.withPublicNames(f.properties.desserte ?: ""),
                     pmr = f.properties.pmr ?: false
                 )
             }
@@ -87,7 +87,7 @@ class TransitStopService {
                 .map { v ->
                     Passage(
                         stopId = v.id,
-                        ligne = v.ligne,
+                        ligne = TransitStop.withPublicNames(v.ligne),
                         direction = v.direction,
                         delaipassage = v.delaipassage,
                         heurepassage = v.heurepassage,
