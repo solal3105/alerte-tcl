@@ -224,7 +224,7 @@ internal class FollowedVehicle(
             val halfWidth = MapMiniature.HALO.toFloat() / 2 * side
             val halfHeight = halfWidth * flatness.toFloat()
             val middle = side * MapMiniature.GROUND.toFloat()
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.backgroundHex(line)) }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.routeStrokeHex(line)) }
             fun oval() = canvas.drawOval(side / 2 - halfWidth, middle - halfHeight, side / 2 + halfWidth, middle + halfHeight, paint)
             paint.alpha = 56
             oval()

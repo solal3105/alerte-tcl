@@ -138,7 +138,7 @@ private struct CutDiagram: View {
     var body: some View {
         GeometryReader { geo in
             let xs = positions(width: geo.size.width)
-            let lineColor = LineColorHelper.backgroundColor(for: line)
+            let lineColor = LineColorHelper.strokeColor(for: line)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(stops.dropLast().enumerated()), id: \.offset) { i, stop in
                     segment(from: xs[i], to: xs[i + 1], stop: stop, lineColor: lineColor)

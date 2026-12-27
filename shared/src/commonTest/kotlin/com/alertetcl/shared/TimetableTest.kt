@@ -209,6 +209,9 @@ class TimetableTest {
         assertEquals("#6BA230", LineColors.routeStrokeHex("T2"))
         assertTrue(LineColors.needsBorder("TS"), "fond blanc : bordure")
         assertFalse(LineColors.needsBorder("T2"))
+        assertEquals(listOf("#6BA230", "#FFFFFF"), listOf(LineColors.headingHex("T2"), LineColors.dotHeadingHex("T2")))
+        assertEquals("#999999", LineColors.routeStrokeHex("TS"), "un trait blanc ne se verrait pas sur la carte")
+        assertEquals(listOf("#CFB254", "#CFB254"), listOf(LineColors.headingHex("TS"), LineColors.dotHeadingHex("TS")))
         assertEquals("#E5E5EA", LineColors.backgroundHex("T9"), "ligne absente de la palette : fond neutre")
 
         LinePalette.apply(index)

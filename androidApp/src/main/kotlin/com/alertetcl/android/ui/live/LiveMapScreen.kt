@@ -216,8 +216,6 @@ private const val VEHICLES_HALO_LAYER = "vehicles-halo-layer"
 private const val VEHICLES_LAYER  = "vehicles-layer"
 private const val VEHICLES_ARROW_LAYER = "vehicles-arrow-layer"
 private const val VEHICLES_DOT_DIRECTION_LAYER = "vehicles-dot-direction-layer"
-/** Flèche blanche posée sur le point d'un véhicule en dezoom (même image pour toutes les lignes). */
-private const val VEHICLE_DOT_DIRECTION_ICON = "vehicle_dot_direction"
 private const val STOPS_LAYER       = "stops-layer"        // CircleLayer mode compact
 private const val STOPS_BADGE_LAYER = "stops-badge-layer"  // SymbolLayer mode badges (zoom serré)
 // Distance (dp) à laquelle un doigt touche une ligne en pointillés.
@@ -748,8 +746,8 @@ fun LiveMapScreen(
         // Register circle body + dot + arrow icons (once per unique line)
         if (style.getImage("no_arrow") == null)
             style.addImage("no_arrow", Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
-        if (style.getImage(VEHICLE_DOT_DIRECTION_ICON) == null)
-            style.addImage(VEHICLE_DOT_DIRECTION_ICON, vehicleDotDirectionBitmap())
+        for (line in current.map { it.lineName }.distinctBy(::vehicleDotHeadingKey))
+            if (style.getImage(vehicleDotHeadingKey(line)) == null) style.addImage(vehicleDotHeadingKey(line), vehicleDotHeadingBitmap(line))
 
         // Collecte les lignes manquantes sur Main (style.getImage doit rester sur Main),
         // puis construit les bitmaps Canvas sur Default pour ne pas bloquer le UI thread.
@@ -828,7 +826,7 @@ fun LiveMapScreen(
                                 Expression.switchCase(
                                     Expression.eq(Expression.get("arrow_icon"), Expression.literal("no_arrow")),
                                     Expression.literal("no_arrow"),
-                                    Expression.literal(VEHICLE_DOT_DIRECTION_ICON)
+                                    Expression.get("dot_heading")
                                 ),
                                 Expression.literal(MapStyle.ZOOM_VEHICLE_BODY), Expression.literal("no_arrow")
                             )
@@ -2019,6 +2017,8 @@ private fun LineFilterRow(
 private fun vehicleIconKey(line: String, type: VehicleType) = "v${LinePalette.version.value}_${type.iconKey}_${line.replace(ICON_KEY_REGEX, "_")}"
 private fun vehicleDotKey(line: String)   = "vd${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
 private fun vehicleArrowKey(line: String) = "va${LinePalette.version.value}_${line.replace(ICON_KEY_REGEX, "_")}"
+/** La flèche posée sur un point : une image par couleur, la même pour presque toutes les lignes. */
+private fun vehicleDotHeadingKey(line: String) = "vh${LineColors.dotHeadingHex(line)}"
 
 internal const val EMPTY_FEATURE_COLLECTION = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 
@@ -2081,6 +2081,8 @@ private fun buildVehicleStaticProps(v: Vehicle): String = buildString {
     append(",\"destination\":\""); append(v.destination.jsonEscape());   append('"')
     append(",\"icon\":\"");        append(vehicleIconKey(v.lineName, v.vehicleType));   append('"')
     append(",\"dot_icon\":\"");    append(vehicleDotKey(v.lineName));    append('"')
+    append(",\"dot_heading\":\""); append(vehicleDotHeadingKey(v.lineName)); append('"')
+    append(",\"line_col\":\"");    append(LineColors.routeStrokeHex(v.lineName)); append('"')
 }
 
 /**
@@ -2115,9 +2117,8 @@ private fun buildVehicleGeoJson(
         sb.append(if (bearing != 0.0) (arrowCache[v.id] ?: "no_arrow") else "no_arrow")
         sb.append("\",\"bearing\":")
         sb.append(bearing.toFloat())
-        appendDynamicProps(sb, v, vm.stopFocus.value?.vehicleId)
-        sb.append("}")
-        sb.append("}")
+        sb.append(",\"sel\":").append(if (v.id == vm.stopFocus.value?.vehicleId) 1 else 0)
+        sb.append("}}")
     }
     sb.append("]}")    
     return sb.toString()
@@ -2128,12 +2129,6 @@ private fun LiveVehiclesViewModel.placeOf(v: Vehicle, now: Double): StreetRide.P
     animatedVehicleFor(v.id)?.placeAt(now) ?: StreetRide.Place(v.coordinate, v.bearing)
 
 private fun LiveVehiclesViewModel.isMoving(v: Vehicle, now: Double): Boolean = animatedVehicleFor(v.id)?.isMoving(now) == true
-
-/** Propriétés dynamiques ajoutées au GeoJSON du hot path : sélection et couleur de ligne. */
-private fun appendDynamicProps(sb: StringBuilder, v: Vehicle, focusedId: String?) {
-    sb.append(",\"sel\":").append(if (v.id == focusedId) 1 else 0)
-    sb.append(",\"line_col\":\"").append(LineColors.backgroundHex(v.lineName)).append('"')
-}
 
 // ── Bitmap helpers ───────────────────────────────────────────────────────
 
@@ -2216,10 +2211,9 @@ internal fun drawVehicleLabel(canvas: Canvas, line: String, cx: Float, top: Floa
     canvas.drawText(line, cx, rect.centerY() - (paint.descent() + paint.ascent()) / 2, paint)
 }
 
-/** Triangle directionnel (pointe vers le haut = nord), coloré avec la couleur de ligne. */
+/** Triangle directionnel (pointe vers le haut = nord). */
 private fun bearingArrowBitmap(line: String): Bitmap {
     val density = android.content.res.Resources.getSystem().displayMetrics.density
-    val bg = parseAndroidColor(LineColors.backgroundHex(line))
     // Bitmap 14×27dp : flèche triangulaire dans les 10dp supérieurs, 17dp transparents en bas.
     // iconAnchor("bottom") place le bas du bitmap au centre du véhicule.
     // iconRotate(bearing) orbit la flèche autour de ce point → pointe toujours vers l'extérieur.
@@ -2234,13 +2228,13 @@ private fun bearingArrowBitmap(line: String): Bitmap {
     path.lineTo(w.toFloat(), hArrow.toFloat())
     path.lineTo(0f, hArrow.toFloat())
     path.close()
-    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg; style = Paint.Style.FILL })
+    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.headingHex(line)); style = Paint.Style.FILL })
     return bmp
 }
 
 /**
- * Point dezoom — disque plat 14dp, couleur de ligne, sans texte ni bordure.
- * Miroir exact du mode simplifié iOS (14 pt) ; le sens de marche s'y pose en blanc (VEHICLES_DOT_DIRECTION_LAYER).
+ * Point dezoom — disque plat 14dp, couleur de ligne, sans texte, une bordure fine le détachant d'un fond clair.
+ * Miroir exact du mode simplifié iOS (14 pt) ; le sens de marche s'y pose (VEHICLES_DOT_DIRECTION_LAYER).
  */
 private fun vehicleDotBitmap(line: String): Bitmap {
     val density = android.content.res.Resources.getSystem().displayMetrics.density
@@ -2248,17 +2242,19 @@ private fun vehicleDotBitmap(line: String): Bitmap {
     val size = (14 * density).toInt().coerceAtLeast(1)
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val cx = size / 2f
-    Canvas(bmp).drawCircle(cx, cx, cx, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = bg; style = Paint.Style.FILL
+    val canvas = Canvas(bmp)
+    canvas.drawCircle(cx, cx, cx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg; style = Paint.Style.FILL })
+    canvas.drawCircle(cx, cx, cx - density / 4, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(46, 0, 0, 0); style = Paint.Style.STROKE; strokeWidth = density / 2
     })
     return bmp
 }
 
 /**
- * Pointe de flèche blanche 8dp (pointe vers le haut = nord), centrée sur le point dezoom et tournée selon le cap.
- * Miroir de `MarkerImageCache.vehicleDotDirection` sur iOS.
+ * Pointe de flèche 8dp (pointe vers le haut = nord), centrée sur le point dezoom et tournée selon le cap.
+ * Miroir de `MarkerImageCache.vehicleDotHeading` sur iOS.
  */
-private fun vehicleDotDirectionBitmap(): Bitmap {
+private fun vehicleDotHeadingBitmap(line: String): Bitmap {
     val density = android.content.res.Resources.getSystem().displayMetrics.density
     val size = (8 * density).toInt().coerceAtLeast(1).toFloat()
     val bmp = Bitmap.createBitmap(size.toInt(), size.toInt(), Bitmap.Config.ARGB_8888)
@@ -2268,7 +2264,7 @@ private fun vehicleDotDirectionBitmap(): Bitmap {
     path.lineTo(size / 2f, size * 0.7f)
     path.lineTo(0f, size)
     path.close()
-    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE; style = Paint.Style.FILL })
+    Canvas(bmp).drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseAndroidColor(LineColors.dotHeadingHex(line)); style = Paint.Style.FILL })
     return bmp
 }
 

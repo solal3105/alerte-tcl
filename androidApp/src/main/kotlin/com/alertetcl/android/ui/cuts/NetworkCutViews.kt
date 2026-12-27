@@ -128,7 +128,7 @@ private fun CutNews(block: NetworkCuts.LineBlock) {
  */
 @Composable
 private fun CutDiagram(stops: List<NetworkCuts.DiagramStop>, line: String, isNow: Boolean) {
-    val lineColor = colorFromHex(LineColors.backgroundHex(line))
+    val lineColor = colorFromHex(LineColors.routeStrokeHex(line))
     val cutColor = Tokens.cutTrace
     val ring = linesCardColor
     val muted = MaterialTheme.colorScheme.onSurfaceVariant

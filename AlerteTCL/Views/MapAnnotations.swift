@@ -118,7 +118,7 @@ final class VehicleAnnotationView: MKAnnotationView {
 
     private let bodyLayer  = CALayer()
     private let arrowLayer = CALayer()
-    /// Sens de marche en blanc sur le point.
+    /// Sens de marche, sur le point.
     private let dotDirectionLayer = CALayer()
     /// Numéro de ligne dans une capsule, juste sous le véhicule.
     private let labelLayer = CALayer()
@@ -150,7 +150,6 @@ final class VehicleAnnotationView: MKAnnotationView {
 
         arrowLayer.bounds = CGRect(x: 0, y: 0, width: Layout.arrowW, height: Layout.arrowH)
         dotDirectionLayer.bounds = CGRect(x: 0, y: 0, width: Layout.dotDirectionSize, height: Layout.dotDirectionSize)
-        dotDirectionLayer.contents = MarkerImageCache.vehicleDotDirection.cgImage
         centerOffset = .zero
     }
 
@@ -212,7 +211,9 @@ final class VehicleAnnotationView: MKAnnotationView {
         dotDirectionLayer.position = center
 
         labelLayer.isHidden = isDot
-        if !isDot {
+        if isDot {
+            dotDirectionLayer.contents = MarkerImageCache.vehicleDotHeading(lineName: new.line).cgImage
+        } else {
             arrowLayer.contents = MarkerImageCache.vehicleBearingArrow(lineName: new.line).cgImage
             let label = MarkerImageCache.vehicleLabel(lineName: new.line)
             let ring = isMiniature ? Layout.labelRing : 0
@@ -228,7 +229,7 @@ final class VehicleAnnotationView: MKAnnotationView {
         if zPriority != order { zPriority = order }
         haloLayer.isHidden = !isFollowed
         if isFollowed {
-            let color = UIColor(LineColorHelper.backgroundColor(for: new.line))
+            let color = UIColor(LineColorHelper.strokeColor(for: new.line))
             haloLayer.fillColor = color.withAlphaComponent(0.22).cgColor
             haloLayer.strokeColor = color.cgColor
             drawHalo(CGSize(width: Layout.halo, height: Layout.halo))

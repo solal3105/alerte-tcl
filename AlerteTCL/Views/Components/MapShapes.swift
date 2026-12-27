@@ -133,7 +133,7 @@ extension NetworkLine {
     }
 
     private func shape(key: String = "", opacity: CGFloat, paths: @escaping () -> [LinePath]) -> MapShape {
-        let color = LineColorHelper.backgroundColor(for: name)
+        let color = LineColorHelper.strokeColor(for: name)
         return MapShape(
             id: "\(name) \(color)\(key)", paths: { paths().map(\.coordinates) },
             color: color, width: MapStyle.shared.routeWidth(line: name), opacity: opacity
