@@ -29,8 +29,8 @@ class StopLinesTest {
 
     @Test
     fun theRiverShuttleHasOneName() {
-        // « NAVI1 » dans les arrêts et les passages de Grand Lyon, « N1 » pour les voyageurs et dans les fiches horaires
-        assertEquals("N1:R,N1:A", TransitStop.withPublicNames("NAVI1:R,NAVI1:A"))
+        assertEquals("N1:R,N1:A", TransitStop.withPublicNames("NAVI1:R,NAVI1:A"), "dans les arrêts de Grand Lyon")
+        assertEquals("N1", TransitStop.withPublicNames("7601"), "dans ses passages")
         assertEquals("C12", TransitStop.withPublicNames("C12"))
     }
 

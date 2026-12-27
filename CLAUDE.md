@@ -112,7 +112,7 @@ Les véhicules l'attendaient à chaque lancement : un dixième de seconde d'ordi
 téléphone, comme les terminus des bus (`/bus-termini`) que la fiche d'un arrêt attend : `KeptTable`, testé, redemandé au bout de deux
 jours, et une réponse incomplète ne fait oublier aucun code déjà connu.
 
-Le Navigône N1 a deux autres noms chez Grand Lyon : « 7601 » dans le flux SIRI, « NAVI1 » dans les arrêts et les passages
+Le Navigône N1 a deux autres noms chez Grand Lyon : « 7601 » dans le flux SIRI et les passages, « NAVI1 » dans les arrêts
 (`TransitStop.withPublicNames`, à la lecture).
 
 Note : SYTRAL n'implémente pas LinesDiscovery. Les seuls services SIRI disponibles sont :
