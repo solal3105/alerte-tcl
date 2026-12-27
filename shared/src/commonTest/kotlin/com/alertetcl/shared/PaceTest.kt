@@ -38,10 +38,16 @@ class PaceTest {
     }
 
     @Test
+    fun aPhoneWithoutAGraphicsCardStopsAtTheThirdImage() {
+        // Une image y prend de quelques dixièmes de seconde à plus d'une seconde
+        assertEquals(listOf(3 to Advice.STOP), advices(600) { image, _ -> if (image == 1) 1.7 else 0.4 })
+    }
+
+    @Test
     fun aHopelessPhoneStopsWithinSeconds() {
-        // Sans carte graphique, une image peut prendre une demi-seconde
+        // Juste assez vite pour que chaque image compte entière
         var spent = 0.0
-        val given = advices(600) { _, _ -> 0.5.also { spent += it } }
+        val given = advices(600) { _, _ -> 0.24.also { spent += it } }
         assertEquals(listOf(Advice.STOP), given.map { it.second })
         assertTrue(spent <= 3.0, "La 3D a fait attendre $spent secondes")
     }
