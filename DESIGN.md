@@ -251,8 +251,8 @@ Une carte cachée par une feuille va d'un coup où elle doit être, sans glisser
 la feuille se ferme.
 
 Le bouton « Ma position » (`LocateButton`) répond toujours : il amène la carte sur nous, en demandant la position au téléphone la première
-fois. Si on l'a refusée, ou si la localisation du téléphone est coupée, une fenêtre du système le dit et mène au bon réglage
-(`LocationRefusal`, module partagé) ; de retour des réglages, la carte y va d'elle-même. Jamais de bouton qui ne fait rien.
+fois. Si on l'a refusée, ou si la localisation du téléphone est coupée, une fenêtre du système dit laquelle des deux et mène aux
+réglages (`LocationRefusal`, module partagé) ; au retour, la carte y va d'elle-même. Jamais de bouton qui ne fait rien.
 
 ## Filtres de la carte Transport
 

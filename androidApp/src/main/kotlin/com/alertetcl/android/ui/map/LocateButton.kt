@@ -63,7 +63,8 @@ internal fun LocateButton(map: MapLibreMap?) {
             confirmButton = {
                 TextButton(onClick = {
                     refusal = null
-                    settings.launch(settingsFor(shown, context))
+                    // Quelques téléphones n'ont pas cet écran de réglages
+                    runCatching { settings.launch(settingsFor(shown, context)) }
                 }) { Text(LocationRefusal.SETTINGS) }
             },
             dismissButton = { TextButton(onClick = { refusal = null }) { Text(LocationRefusal.LATER) } }

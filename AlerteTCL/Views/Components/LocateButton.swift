@@ -2,24 +2,29 @@ import SwiftUI
 import CoreLocation
 import Shared
 
-/// Le bouton « Ma position » d'une carte : `show` reçoit notre position, demandée au besoin. Si on l'a refusée à l'application, iOS ne la
-/// demande plus : le bouton le dit et mène au réglage, un bouton qui ne fait rien a l'air cassé.
+/// Le bouton « Ma position » d'une carte : `show` reçoit notre position, demandée au besoin. Quand le téléphone ne la demande plus, ou que
+/// sa localisation est coupée, le bouton le dit et mène aux réglages : un bouton qui ne fait rien a l'air cassé.
 struct LocateButton: View {
     let show: (CLLocationCoordinate2D) -> Void
     @Environment(\.openURL) private var openURL
-    @State private var isRefused = false
+    @State private var refusal: LocationRefusal?
 
     var body: some View {
         MapGlassButton(name: "Ma position", systemImage: "location.fill") {
-            isRefused = !LocationService.shared.locate(show)
+            guard !LocationService.shared.locate(show) else { return }
+            Task { refusal = await LocationService.shared.refusal() }
         }
-        .alert(LocationRefusal.companion.TITLE, isPresented: $isRefused) {
+        .alert(
+            LocationRefusal.companion.TITLE,
+            isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } }),
+            presenting: refusal
+        ) { _ in
             Button(LocationRefusal.companion.SETTINGS) {
                 if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
             }
             Button(LocationRefusal.companion.LATER, role: .cancel) {}
         } message: {
-            Text(LocationRefusal.app.body)
+            Text($0.body)
         }
     }
 }

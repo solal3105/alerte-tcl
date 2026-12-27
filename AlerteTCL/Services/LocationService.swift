@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import Combine
+import Shared
 
 @MainActor
 final class LocationService: NSObject, ObservableObject {
@@ -43,6 +44,11 @@ final class LocationService: NSObject, ObservableObject {
         requestPermission()
         startUpdatingLocation()
         return isLocationAvailable || authorizationStatus == .notDetermined
+    }
+
+    /// Pourquoi l'application n'a pas notre position. Le téléphone peut tarder à le dire : on le lui demande hors du fil de l'interface.
+    func refusal() async -> LocationRefusal {
+        await Task.detached(priority: .userInitiated) { CLLocationManager.locationServicesEnabled() }.value ? .app : .phone
     }
 
     func startUpdatingLocation() {
