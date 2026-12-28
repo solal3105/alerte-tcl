@@ -97,8 +97,8 @@ def day_readings(base_url: str, day: str, now: int, cache: str | None) -> np.nda
     return table
 
 
-def download(base_url: str, first_day: dt.date, now: int, cache: str | None, log) -> np.ndarray:
-    """Tous les relevés depuis `first_day`, un jour après l'autre (jamais deux requêtes à la fois) : ceux
+def download(base_url: str, first_day: dt.date, now: int, cache: str | None, log, last_day: dt.date = dt.date.max) -> np.ndarray:
+    """Tous les relevés de `first_day` à `last_day`, un jour après l'autre (jamais deux requêtes à la fois) : ceux
     qu'annonce le relais et ceux déjà gardés dans `cache` (facultatif), d'où sortent les jours plus anciens.
     Un jour illisible est sauté : les garde-fous jugeront s'il en reste assez. Après MAX_FAILED_DAYS jours
     illisibles de suite, le relais est tenu pour en panne et laissé tranquille."""
@@ -106,7 +106,7 @@ def download(base_url: str, first_day: dt.date, now: int, cache: str | None, log
     for day in sorted(kept):
         if day < first_day.isoformat():
             os.remove(os.path.join(cache, day + CACHE_SUFFIX))
-    days = sorted(day for day in kept.union(fetch_json(base_url, "/velov-releves")["jours"]) if day >= first_day.isoformat())
+    days = sorted(day for day in kept.union(fetch_json(base_url, "/velov-releves")["jours"]) if first_day.isoformat() <= day <= last_day.isoformat())
     tables, failed_in_a_row = [], 0
     for day in days:
         try:

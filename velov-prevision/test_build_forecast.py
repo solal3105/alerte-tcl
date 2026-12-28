@@ -202,12 +202,12 @@ class RunTest(unittest.TestCase):
 class CandidateTest(unittest.TestCase):
     def test_no_candidate_below_three_weeks_of_training(self):
         with self.assertRaises(build_forecast.TooEarly), mock.patch("training.train") as train:
-            build_forecast.build_candidate(grid(27), 20 * 96, {}, CALENDAR, [], NOW)
+            build_forecast.build_candidate(grid(27), 20 * 96, {}, CALENDAR, [], NOW, lambda: [])
         train.assert_not_called()
 
     def test_no_candidate_when_the_training_weeks_are_mostly_holes(self):
         with self.assertRaises(build_forecast.TooEarly), mock.patch("training.train") as train:
-            build_forecast.build_candidate(grid(40), 33 * 96, {}, CALENDAR, [], NOW)
+            build_forecast.build_candidate(grid(40), 33 * 96, {}, CALENDAR, [], NOW, lambda: [])
         train.assert_not_called()
 
 
