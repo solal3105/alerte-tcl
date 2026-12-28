@@ -22,6 +22,7 @@ import sys
 import time
 
 import bundle
+import christmas
 import control
 import holidays
 import readings
@@ -100,8 +101,9 @@ def live_stations(relay: str) -> list[dict]:
         return []
 
 
-def build_candidate(grid: readings.Grid, cut_slot: int, check: dict, calendrier: dict, described: list[dict], now: int) -> tuple[dict, control.Verdict]:
-    """Entraîne le modèle de la semaine et le note sur les lignes de contrôle `check`. Lève une erreur
+def build_candidate(grid: readings.Grid, cut_slot: int, check: dict, calendrier: dict, described: list[dict], now: int, lessons_of) -> tuple[dict, control.Verdict]:
+    """Entraîne le modèle de la semaine et le note sur les lignes de contrôle `check`.
+    `lessons_of` rend les Noëls passés à lui apprendre, lus seulement si l'entraînement a lieu. Lève une erreur
     si l'entraînement est impossible ou si le lecteur ne retrouve pas les scores de LightGBM."""
     first_slot = max(0, cut_slot - TRAIN_DAYS * DAY // STEP)
     if cut_slot - first_slot < MIN_TRAIN_DAYS * DAY // STEP:
@@ -110,7 +112,7 @@ def build_candidate(grid: readings.Grid, cut_slot: int, check: dict, calendrier:
     if len(rows["xq"]) < MIN_TRAIN_ROWS:
         raise TooEarly(f"{len(rows['xq'])} lignes d'entraînement, il en faut {MIN_TRAIN_ROWS}")
     log(f"Entraînement : {len(rows['xq'])} lignes du {iso(grid.start + first_slot * STEP)} au {iso(grid.start + cut_slot * STEP)}")
-    modeles, habitude, boosters = training.train(rows, described, calendrier, log)
+    modeles, habitude, boosters = training.train(rows, described, calendrier, log, lessons_of())
     cut = grid.start + cut_slot * STEP
     candidate = bundle.assemble(version_of(cut), now, modeles, habitude, described, calendrier, {})
     gap = training.reader_gap(candidate, boosters, check)
@@ -191,7 +193,10 @@ def run(args: argparse.Namespace, now: int) -> list[str]:
     else:
         try:
             described = stations.describe(grid, seed["stations"], online.get("stations", []), live_stations(args.relais))
-            candidate, candidate_verdict = build_candidate(grid, cut_slot, check, calendrier, described, now)
+            candidate, candidate_verdict = build_candidate(
+                grid, cut_slot, check, calendrier, described, now,
+                lambda: christmas.lessons(args.relais, now, TRAIN_DAYS, described, calendrier, args.cache, log),
+            )
         except TooEarly as exc:
             log(f"Pas de candidat cette semaine : {exc}")
         except Exception as exc:

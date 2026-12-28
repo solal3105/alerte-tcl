@@ -24,6 +24,7 @@
  *   GET /velov-releves               → {"jours":[…]} : jours UTC pour lesquels des relevés Vélo'v existent
  *   GET /velov-releves?jour=AAAA-MM-JJ → relevés des stations Vélo'v de ce jour UTC (un toutes les 5 minutes,
  *                                      lus par le robot d'entraînement ; voir « Relevés Vélo'v »)
+ *   PUT /velov-releves               → import d'un hiver passé, fermé sans la clé IMPORT_KEY
  *
  * Les credentials Grand Lyon sont stockés en secrets Cloudflare chiffrés.
  * Aucune credential n'est dans le code ni dans le binaire iOS.
@@ -573,7 +574,8 @@ export class LiveCache {
 // ── Relevés Vélo'v ─────────────────────────────────────────────────────────
 // Toutes les 5 minutes (déclencheur planifié), l'état de chaque station est relevé et gardé
 // READINGS_KEPT_DAYS jours : le robot hebdomadaire de GitHub Actions les lit par /velov-releves
-// pour réentraîner le modèle de prévision. Le relevé part de la copie de /velov tenue par le cache
+// pour réentraîner le modèle de prévision. Les hivers, eux, restent (voir WINTER_START) : à Noël, il
+// a besoin des Noëls passés. Le relevé part de la copie de /velov tenue par le cache
 // partagé, comme une application : Grand Lyon ne reçoit rien de plus que la requête par TTL déjà
 // permise (copie fraîche → réutilisée ; périmée → c'est cet appel qui la fait rafraîchir).
 // L'historique vit dans un objet durable à part (VelovReadings, SQLite) : LiveCache reste un cache
@@ -582,6 +584,11 @@ export class LiveCache {
 // station : 288 écritures par jour au lieu de 130 000, l'offre gratuite en permet 100 000.
 const READINGS_FIELDS = ["id", "elec", "meca", "places", "capacite", "ouvert"];
 const READINGS_KEPT_DAYS = 75;
+// Du 20 octobre au 10 janvier : les vacances de Noël et les huit semaines d'avant, dont le robot tire
+// l'habitude des stations (velov-prevision/christmas.py). On garde l'hiver en cours et KEPT_WINTERS passés.
+const WINTER_START = "10-20";
+const WINTER_END = "01-10";
+const KEPT_WINTERS = 4;
 // Âge maximal de la copie de /velov pour être relevée : plus vieille, c'est que l'amont ne répond
 // plus (dernière copie connue resservie). Une journée UTC est donc figée ce délai après minuit.
 const READINGS_MAX_AGE_SECONDS = 600;
@@ -597,6 +604,13 @@ function parseDay(raw) {
 /** Jour UTC « AAAA-MM-JJ » d'un instant en secondes epoch. */
 function isoDay(seconds) {
   return new Date(seconds * 1000).toISOString().slice(0, 10);
+}
+
+/** Premier jour (secondes epoch) du plus ancien hiver encore gardé à l'instant `seconds`. */
+function oldestKeptWinter(seconds) {
+  const day = isoDay(seconds);
+  const winter = parseInt(day.slice(0, 4), 10) - (day.slice(5) < WINTER_START ? 1 : 0);
+  return parseDay(`${winter - KEPT_WINTERS}-${WINTER_START}`);
 }
 
 /** L'unique objet durable qui garde les relevés. */
@@ -624,11 +638,24 @@ async function collectVelovReadings(env) {
 }
 
 /**
+ * Range dans l'historique les relevés d'un hiver que le relais n'a pas vu lui-même (PUT /velov-releves).
+ * Fermé d'ordinaire : il faut le secret IMPORT_KEY, posé le temps d'un import (`wrangler secret put
+ * IMPORT_KEY`) puis retiré (`wrangler secret delete IMPORT_KEY`).
+ */
+function importReadings(request, env) {
+  if (!env.IMPORT_KEY || request.headers.get("Authorization") !== `Bearer ${env.IMPORT_KEY}`) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  return velovReadings(env).fetch("https://velov-readings/", { method: "PUT", body: request.body });
+}
+
+/**
  * Objet durable : historique des relevés Vélo'v, une ligne par relevé.
  *   t        heure (secondes epoch) à laquelle le relais a lu les stations chez Grand Lyon
  *   updated  mise à jour de station la plus récente annoncée par Grand Lyon (0 si aucune)
  *   stations JSON [[id, elec, meca, places, capacite, ouvert], …] trié par identifiant
- * POST enregistre un relevé (tâche planifiée seulement, le worker ne relaie que des GET) ;
+ * POST enregistre un relevé (tâche planifiée seulement) ; PUT range ceux d'un hiver passé, que le worker
+ * ne relaie qu'avec la clé d'import (voir importReadings) ;
  * GET liste les jours, GET ?jour= rend les relevés d'un jour (paramètre validé par le worker).
  */
 export class VelovReadings {
@@ -641,6 +668,7 @@ export class VelovReadings {
 
   async fetch(request) {
     if (request.method === "POST") return this.store(await request.json());
+    if (request.method === "PUT") return this.restore(await request.json());
     const day = new URL(request.url).searchParams.get("jour");
     return day === null ? this.days() : this.day(day);
   }
@@ -653,8 +681,7 @@ export class VelovReadings {
    *    relevé. Les deux conditions ensemble, pour qu'une station à l'horloge déréglée, qui
    *    bloquerait la dernière mise à jour, n'arrête pas la collecte pour toujours.
    * Un trou dans les heures des relevés veut donc dire « pas de donnée nouvelle », jamais « rien n'a bougé ».
-   * Chaque enregistrement purge les jours au-delà de READINGS_KEPT_DAYS (jours entiers : à part
-   * aujourd'hui, un jour listé n'est jamais amputé de son début).
+   * Le premier enregistrement d'un jour purge ceux d'avant (voir purge).
    */
   store({ t, updated, stations }) {
     const payload = JSON.stringify(stations);
@@ -663,7 +690,27 @@ export class VelovReadings {
     const known = last && (t <= last.t || (updated === last.updated && payload === last.stations));
     if (!tooOld && !known) {
       this.sql.exec("INSERT INTO readings (t, updated, stations) VALUES (?, ?, ?)", t, updated, payload);
-      this.sql.exec("DELETE FROM readings WHERE t < ?", t - t % DAY_SECONDS - READINGS_KEPT_DAYS * DAY_SECONDS);
+      if (!last || isoDay(last.t) !== isoDay(t)) this.purge(t);
+    }
+    return new Response(null, { status: 204 });
+  }
+
+  /**
+   * Retire les jours au-delà de READINGS_KEPT_DAYS, sauf ceux des hivers gardés. Des jours entiers : à part
+   * aujourd'hui, un jour listé n'est jamais amputé de son début. Une fois par jour et pas à chaque relevé :
+   * la requête parcourt tous les hivers, et l'offre gratuite limite les lignes lues.
+   */
+  purge(t) {
+    this.sql.exec(
+      `DELETE FROM readings WHERE t < ? OR (t < ? AND strftime('%m-%d', t, 'unixepoch') > ? AND strftime('%m-%d', t, 'unixepoch') < ?)`,
+      oldestKeptWinter(t), t - t % DAY_SECONDS - READINGS_KEPT_DAYS * DAY_SECONDS, WINTER_END, WINTER_START
+    );
+  }
+
+  /** Range les relevés [{t, stations}, …] d'un jour passé ; un relevé déjà gardé n'est jamais remplacé. */
+  restore(releves) {
+    for (const { t, stations } of releves) {
+      this.sql.exec("INSERT OR IGNORE INTO readings (t, updated, stations) VALUES (?, 0, ?)", t, JSON.stringify(stations));
     }
     return new Response(null, { status: 204 });
   }
@@ -788,6 +835,9 @@ export default {
     const userAgent = request.headers.get("User-Agent") ?? "";
     if (!ALLOWED_UA.test(userAgent)) {
       return new Response("Forbidden", { status: 403 });
+    }
+    if (request.method === "PUT" && new URL(request.url).pathname === "/velov-releves") {
+      return importReadings(request, env);
     }
     if (request.method !== "GET") {
       return new Response("Method Not Allowed", { status: 405 });

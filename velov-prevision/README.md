@@ -7,15 +7,16 @@ prévision des stations Vélo'v (vélos, dont électriques et mécaniques, et pl
 ## Chaîne de traitement
 
 1. Le relais Cloudflare relève l'état de toutes les stations toutes les 5 minutes et garde
-   75 jours (`/velov-releves`). Le robot ne lit que le relais, jamais Grand Lyon, un jour après
-   l'autre ; il garde les jours terminés d'une semaine à l'autre (cache GitHub Actions) et ne
-   redemande que les nouveaux. Sans ce cache, il relit tout.
+   75 jours, et quatre hivers passés (`/velov-releves`). Le robot ne lit que le relais, jamais Grand
+   Lyon, un jour après l'autre ; il garde les jours terminés d'une semaine à l'autre (cache GitHub
+   Actions) et ne redemande que les nouveaux. Sans ce cache, il relit tout.
 2. `.github/workflows/velov-prevision.yml` lance `build_forecast.py` chaque lundi vers 3 h (et
    le mercredi en rattrapage si le lundi n'a rien pu contrôler). Le script :
    - met les relevés sur une grille au quart d'heure et écarte les stations figées
      (`readings.py`, règles de l'étude d'origine) ;
    - entraîne un candidat sur les 8 semaines qui précèdent la dernière semaine (`training.py`,
-     recette « légère » de l'étude : 19 modèles LightGBM) ;
+     recette « légère » de l'étude : 19 modèles LightGBM), et sur les Noëls passés quand les fêtes
+     approchent (`christmas.py`, voir plus bas) ;
    - note le candidat **et** le modèle en ligne sur la dernière semaine, jamais vue à
      l'entraînement (`control.py`), en relisant les fichiers publiés comme le fait l'application
      (`reader.py`) ;
@@ -157,6 +158,13 @@ applications) et ses scores comparés à ceux de LightGBM sur toute la semaine d
   `fr-en-calendrier-scolaire`) ; si elle ne répond pas, répond de travers ou voit moins loin que
   le calendrier en ligne, les vacances de celui-ci sont reprises. Une panne de calendrier ne
   bloque jamais ; les vacances ne vont pas plus loin que ce que le ministère a publié.
+- **Noël.** Les trajets du quotidien s'arrêtent, et un modèle qui n'a pas vu de fêtes continue de les
+  annoncer : le 28 décembre 2026, aucun n'a passé le contrôle (à 2 h, 2,8 vélos d'erreur contre 2,1 pour
+  « comme maintenant »). Quand un modèle doit servir ou être jugé pendant les vacances de Noël, `christmas.py`
+  ajoute donc à l'entraînement celles des hivers passés, chaque ligne avec l'habitude des huit semaines
+  d'avant ce Noël-là. Sur cette même semaine, l'erreur descend à 2,0 et le modèle passe, seuils inchangés. Le
+  relais garde de lui-même chaque hiver (20 octobre au 10 janvier) ; ceux de 2023 à 2025, d'avant la collecte,
+  y ont été rangés une fois, au quart d'heure, depuis les relevés de l'étude d'origine.
 - **Stations nouvelles.** L'altitude et les distances au métro, au tram et à la gare ont été
   relevées une fois par l'étude d'origine (elles sont dans l'amorce). Une station apparue depuis
   prend sa position et son nom au relais (`/velov`), et l'altitude et les distances de la station
