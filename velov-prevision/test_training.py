@@ -166,6 +166,24 @@ class TrainingTest(unittest.TestCase):
     def test_the_reader_finds_the_scores_of_lightgbm_in_the_published_file(self):
         self.assertLess(training.reader_gap(self.bundle, self.boosters, self.check), 1e-6)
 
+    def test_a_past_period_teaches_what_the_last_weeks_never_showed(self):
+        # Pendant les vacances, les vélos ne bougent plus ; les dernières semaines n'en contiennent pas.
+        grid, still = synthetic_grid(15, 10), synthetic_grid(15, 10)
+        still.start = T0 - 365 * DAY_SLOTS * reader.STEP
+        for values in (still.elec, still.meca, still.bornes):
+            values[:] = values[0]
+        calendar = {"feries": [], "vacances": [[still.start * 1000, still.end * 1000]]}
+        rows, past = training.training_rows(grid, 0, 15 * DAY_SLOTS), training.training_rows(still, 0, 15 * DAY_SLOTS)
+        habit = training.habit_of(rows, [], calendar)
+        errors = []
+        for lessons in ([], [training.lesson(past, habit, [], calendar)]):
+            with mock.patch.object(training, "MAX_TREES", 25):
+                modeles, habitude, _ = training.train(rows, [], calendar, lambda msg: None, lessons)
+            self.assertEqual(training.habit_json(habit), habitude, "l'habitude publiée ne vient que des dernières semaines")
+            pred = reader.predict(bundle.assemble("x", T0, modeles, habitude, [], calendar, {}), past)
+            errors.append(np.abs(pred["q"]["velos"][:, 2] - past["y_elec"] - past["y_meca"]).mean())
+        self.assertLess(errors[1], errors[0] / 2)
+
     def test_missing_values_were_learnt_and_exported(self):
         flags = {d for m in self.bundle["modeles"].values() for tree in m["arbres"] for d in tree["d"]}
         self.assertTrue(flags & {8, 10}, "aucun nœud à valeur manquante NaN dans les arbres")

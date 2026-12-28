@@ -14,8 +14,9 @@ import urllib.request
 
 SCHOOL_API = "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/exports/json"
 USER_AGENT = "AlerteTCL/velov-prevision"
-# Ancienneté au-delà de laquelle des vacances terminées ne sont plus publiées : tout l'entraînement tient dedans.
-SCHOOL_PAST_DAYS = 400
+# Ancienneté au-delà de laquelle des vacances terminées ne sont plus publiées : l'entraînement et les Noëls passés
+# qu'il reprend (christmas.py) tiennent dedans.
+SCHOOL_PAST_DAYS = 5 * 366
 # Des vacances de plus de cent jours n'existent pas : au-delà, la réponse est jugée fausse.
 MAX_HOLIDAY_DAYS = 100
 DAY_MS = 86_400_000
@@ -48,15 +49,16 @@ def public_holidays(today: dt.date) -> list[str]:
 
 def parse_school_holidays(records: list[dict], today: dt.date) -> list[list[int]]:
     """Réponse de l'API → périodes [début, fin exclue] en millisecondes epoch, triées et fusionnées.
-    Les lignes propres aux enseignants (prérentrée) sont écartées, comme les périodes sans fin
-    ou terminées depuis plus de SCHOOL_PAST_DAYS jours."""
+    Les lignes propres aux enseignants (prérentrée) sont écartées, comme les périodes sans fin,
+    sans durée (un pont d'un jour, écrit avec la même date au début et à la fin) ou terminées depuis plus de
+    SCHOOL_PAST_DAYS jours."""
     oldest = dt.datetime.combine(today - dt.timedelta(days=SCHOOL_PAST_DAYS), dt.time(), dt.timezone.utc).timestamp() * 1000
     periods = []
     for record in records:
         if record.get("population") == "Enseignants" or not record.get("start_date") or not record.get("end_date"):
             continue
         start, end = (int(dt.datetime.fromisoformat(record[key]).timestamp() * 1000) for key in ("start_date", "end_date"))
-        if end >= oldest:
+        if start < end and end >= oldest:
             periods.append([start, end])
     merged: list[list[int]] = []
     for start, end in sorted(periods):
@@ -88,7 +90,7 @@ def fetch_school_holidays(today: dt.date) -> list[list[int]]:
 def choose_school_holidays(fetched: list[list[int]] | None, published: list[list[int]]) -> tuple[list[list[int]], str | None]:
     """Vacances à publier, et la raison du repli quand celles du ministère sont écartées. Les nouvelles
     ne remplacent les anciennes que si elles sont saines et voient au moins aussi loin : le calendrier
-    en ligne ne recule jamais."""
+    en ligne ne recule jamais, et garde les vacances passées que le ministère ne donne plus."""
     if fetched is None:
         return published, "API injoignable ou réponse illisible"
     defect = school_holidays_defect(fetched)
@@ -96,7 +98,7 @@ def choose_school_holidays(fetched: list[list[int]] | None, published: list[list
         return published, defect
     if published and fetched[-1][1] < published[-1][1]:
         return published, "réponse moins étendue que le calendrier en ligne"
-    return fetched, None
+    return [period for period in published if period[1] < fetched[0][0]] + fetched, None
 
 
 def build_calendar(today: dt.date, published: dict) -> tuple[dict, str | None]:

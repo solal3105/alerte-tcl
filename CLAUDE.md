@@ -227,9 +227,10 @@ relevé et à chaque changement de filtre ; à « Maintenant », rien n'est calc
 ne font que dessiner, règles dans `DESIGN.md` (« Prévision Vélo'v »). Aucune prévision n'est montrée si le dernier contrôle du modèle
 (`verifie`) a plus de 21 jours (`VelovForecastFreshness`) : mieux vaut rien que du faux. Tout tourne sans
 intervention : le relais relève l'état des stations toutes les 5 minutes à partir de sa copie de `/velov`
-(objet durable `VelovReadings`, 75 jours gardés, route `/velov-releves`), sans requête de plus chez Grand
+(objet durable `VelovReadings`, 75 jours gardés, et quatre hivers passés, route `/velov-releves`), sans requête de plus chez Grand
 Lyon tant que l'application est utilisée ; chaque lundi, `.github/workflows/velov-prevision.yml` lance
-`velov-prevision/build_forecast.py`, qui réapprend sur les huit semaines précédentes, contrôle sur la
+`velov-prevision/build_forecast.py`, qui réapprend sur les huit semaines précédentes (et, à l'approche des fêtes, sur les Noëls
+passés : `christmas.py`, sans eux aucun modèle ne passait le contrôle le 28 décembre 2026), contrôle sur la
 dernière semaine et ne publie (branche orpheline `velov-prevision`, relayée sous `/velov-prevision/`) qu'un
 modèle qui passe les garde-fous et n'est pas moins bon que celui en ligne. Formats, seuils et amorce :
 `velov-prevision/README.md`. Ne jamais publier de relevés station par station dans le dépôt.
