@@ -44,6 +44,7 @@ struct StopEquipmentCard: View {
     /// La première rangée, où mène « Ascenseur hors service ».
     static let firstRow = "équipements"
     let equipment: StopEquipment
+    @State private var isOpen = false
 
     var body: some View {
         Section {
@@ -56,15 +57,18 @@ struct StopEquipmentCard: View {
                 .id(index == 0 ? Self.firstRow : "\(Self.firstRow) \(index)")
             }
             if let title = equipment.escalatorsTitle {
-                DisclosureGroup {
-                    ForEach(Array(equipment.escalators.enumerated()), id: \.offset) { _, notice in
-                        StopSheetRow { Color.clear.frame(height: 1) } content: { EquipmentNoticeView(notice: notice) }
-                    }
-                } label: {
+                EquipmentToggle(isOpen: $isOpen) {
                     StopSheetRow {
                         EquipmentSymbol(isLift: false)
                     } content: {
                         Text(title).font(.headline)
+                    }
+                }
+                if isOpen {
+                    ForEach(Array(equipment.escalators.enumerated()), id: \.offset) { _, notice in
+                        // Le signe est celui de la rangée du dessus, dont celles-ci sont la suite
+                        StopSheetRow { Color.clear.frame(height: 1) } content: { EquipmentNoticeView(notice: notice) }
+                            .listRowSeparator(.hidden, edges: .top)
                     }
                 }
             }
@@ -80,21 +84,7 @@ private struct EquipmentRow<Title: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation { isOpen.toggle() } } label: {
-                HStack(spacing: 10) {
-                    title
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(isOpen ? 180 : 0))
-                }
-                .padding(.vertical, 13)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isOpen ? "Détails affichés" : "Détails masqués")
+            EquipmentToggle(isOpen: $isOpen) { title.padding(.vertical, 13) }
             if isOpen {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in EquipmentNoticeView(notice: notice) }
@@ -102,6 +92,29 @@ private struct EquipmentRow<Title: View>: View {
                 .padding(.bottom, 14)
             }
         }
+    }
+}
+
+/// Ce qu'on touche pour déplier des équipements, et son chevron.
+private struct EquipmentToggle<Title: View>: View {
+    @Binding var isOpen: Bool
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        Button { withAnimation { isOpen.toggle() } } label: {
+            HStack(spacing: 10) {
+                title
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isOpen ? "Détails affichés" : "Détails masqués")
     }
 }
 

@@ -86,22 +86,25 @@ struct StopSheet: View {
                     if let notice = model.sheet.notice {
                         StopNoticeView(notice: notice) { Task { await model.retry() } }
                             .listRowBackground(Color.clear)
-                    } else {
+                    }
+                    Group {
                         ForEach(lines, id: \.line) { line in
                             LineBoardCard(
                                 line: line, cuts: stopCuts, nowEpoch: nowEpoch,
                                 onShowTimetable: { timetableRequest = request(for: $0.group) }, onLocate: locate
                             )
                         }
-                    }
-                    if let equipment, equipment.isAnythingOut { StopEquipmentCard(equipment: equipment) }
-                    if model.sheet.notice == nil {
-                        Section {
-                            widgetButton
-                        } footer: {
-                            if let allClear = equipment?.allClear { Text(allClear) }
+                        if let equipment, equipment.isAnythingOut { StopEquipmentCard(equipment: equipment) }
+                        if model.sheet.notice == nil {
+                            Section {
+                                widgetButton
+                            } footer: {
+                                if let allClear = equipment?.allClear { Text(allClear) }
+                            }
                         }
                     }
+                    // Dans une feuille à mi-hauteur, le système met sinon un gris derrière les rangées, et tout s'y lit moins bien
+                    .listRowBackground(Color(.secondarySystemGroupedBackground))
                 }
                 .listStyle(.insetGrouped)
                 .listSectionSpacing(.compact)
@@ -109,6 +112,9 @@ struct StopSheet: View {
             }
         }
     }
+
+    /// Celle des sections d'une liste du système : le nom de l'arrêt s'aligne sur leur bord.
+    private static let margin: CGFloat = 20
 
     private func header(liftAlert: String?, onShowLifts: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 12) {
@@ -131,7 +137,7 @@ struct StopSheet: View {
             Spacer(minLength: 0)
             CloseButton { dismiss() }
         }
-        .scenePadding(.horizontal)
+        .padding(.horizontal, Self.margin)
         .padding(.top, 22)
         .padding(.bottom, 8)
     }
@@ -152,8 +158,7 @@ struct StopSheet: View {
                 }
             }
             // Le premier badge s'aligne sur le nom de l'arrêt, malgré la marge qui l'agrandit sous le doigt
-            .padding(.horizontal, -3)
-            .scenePadding(.horizontal)
+            .padding(.horizontal, Self.margin - 3)
         }
     }
 
