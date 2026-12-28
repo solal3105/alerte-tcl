@@ -700,7 +700,7 @@ object NetworkCuts {
         return if (withDe) "du $text" else text
     }
 
-    private fun dayMonth(day: LocalDate): String = "${dayNumber(day)} ${MONTHS[day.monthNumber - 1]}"
+    internal fun dayMonth(day: LocalDate): String = "${dayNumber(day)} ${MONTHS[day.monthNumber - 1]}"
     private fun dayNumber(day: LocalDate): String = if (day.dayOfMonth == 1) "1er" else day.dayOfMonth.toString()
 
     /** « 21 h 20 », « 13 h ». */

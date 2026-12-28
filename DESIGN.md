@@ -727,6 +727,20 @@ carte du sens touché le dit en une phrase. Ce que TCL a publié pour les jours 
 carte. Une alerte « ne circule pas » que la lecture n'a pas su placer n'est que dans la page de sa ligne,
 avec le signe « ! ».
 
+## Ascenseurs et escaliers mécaniques
+
+Pour qui se déplace en fauteuil, avec une poussette ou une valise. Tout vient de ce que TCL publie (`StationNews`, module partagé).
+
+- Fiche d'un arrêt : une carte d'une ligne au-dessus des passages, seulement quand un équipement de la station est hors service :
+  « 1 ascenseur et 2 escaliers mécaniques hors service ». La toucher déplie chacun, les ascenseurs d'abord : « Ascenseur en panne », ce
+  qu'il relie, « Retour annoncé demain à 14 h 30 », puis le conseil de TCL pour s'en passer.
+- Sous les passages d'une station de métro ou de funiculaire accessible, quand aucun ascenseur n'est en cause : « Aucune panne d'ascenseur
+  signalée par TCL », en gris. Rien si TCL n'a pas tenu sa liste à jour depuis trois heures, ni sans réseau.
+- Page d'une ligne : « Ascenseurs hors service », une carte par station, après les horaires ; absente quand tous marchent. Les escaliers
+  mécaniques restent dans la fiche de l'arrêt.
+
+Une seule couleur, l'orange du pictogramme. Un retour annoncé dont l'heure est passée ne s'écrit pas.
+
 ## Lignes et horaires
 
 Le trafic, les horaires et les coupures annoncées n'ont qu'une entrée, sans onglets : la capsule « Lignes
