@@ -101,20 +101,27 @@ d'état « À l'arrêt » : un bus vu à l'arrêt en est le plus souvent déjà 
 annonce dépassée depuis moins de deux minutes reste « À l'approche » ; un bus à l'approche que TCL
 n'annonce plus reste affiché.
 
-En haut, le nom de l'arrêt en grand, sa commune, le pictogramme PMR et la croix qui ferme. À partir de quatre lignes, une rangée de
-badges les rappelle : toucher le sien mène à sa carte. Puis une carte par ligne, celles qu'on suit d'abord (`StopSheet.lines`) : son
-badge une seule fois, à gauche, et ses sens l'un sous l'autre. Chaque sens se lit de haut en bas (`StopPassages.group`) :
+En haut, le nom de l'arrêt en grand, sa commune, le pictogramme PMR (ou l'ascenseur hors service) et la croix qui ferme. À partir de
+quatre lignes, une rangée de badges les rappelle : toucher le sien mène à sa carte. Puis une carte par ligne, celles qu'on suit d'abord (`StopSheet.lines`).
 
-- où il va (le bout de la ligne, ou celui de la branche quand toutes les courses de l'arrêt y vont) et, en gros à droite, dans combien de
+Sur iOS, c'est une liste du système (`List`, `.insetGrouped`) : une section par ligne, puis celle des équipements et « Ajouter au widget ». Android
+reprend la même forme avec ses cartes et ses styles de texte Material. Partout, une rangée (`StopSheetRow`) a son signe à gauche, badge ou
+pictogramme, dans une colonne de même largeur : tous les textes de la fiche partent du même bord, et les traits aussi. Deux tailles de texte dans
+une rangée, celle du titre et celle du reste ; seul le temps d'attente est un peu plus grand. Les heures sont toujours de la couleur du texte,
+jamais en gris (demande de Solal du 28 décembre 2026 : « c'est illisible »).
+
+Un sens, une rangée (`StopPassages.group`) :
+
+- où il va (le bout de la ligne, ou celui de la branche quand toutes les courses de l'arrêt y vont) et, à droite, dans combien de
   temps : un délai (« 4 min »), un mot (« À l'approche ») ou, au-delà d'une heure, l'heure ; jamais une heure passée. Un point vert qui bat
   (à une quinzaine d'images par seconde : il bat tant que la fiche reste ouverte) dit que le véhicule est suivi en direct ; un horaire
-  seulement prévu est en gris, sans point ;
+  seulement prévu n'a pas de point, et la phrase du dessous l'écrit (« Prévu 14:34 ») ;
 - « jusqu'à Debourg » pour une course qui s'arrête avant, « vers St Germain Gare » pour une course de l'autre branche (121) : où
   s'arrête une course se lit toujours en entier. Un bus encore garé au départ de sa course n'est rattaché à aucun passage (il n'est pas
   parti : l'annonce TCL fait foi) ;
-- ce qui vient après, en une phrase (`PassageTexts.afterwards`) : « puis 23:20 et 23:35 », « puis 23:35, dernier à 00:12 »,
-  « dernier passage, puis demain 05:12 et 05:30 ». Que se passe-t-il si je le rate ? Le dernier départ de la journée est rappelé quand il
-  part dans moins de deux heures ; la nuit, la fiche horaire prend le relais. À droite, l'heure exacte du premier, sous son délai ;
+- ses heures, dans l'ordre et en une phrase (`PassageTexts.hours`) : « Prévu 23:05, puis 23:20 et 23:35 », « 23:20, puis 23:35, dernier à
+  00:12 », « Prévu 00:12, dernier passage, puis demain 05:12 et 05:30 ». Que se passe-t-il si je le rate ? Le dernier départ de la journée est rappelé quand il
+  part dans moins de deux heures ; la nuit, la fiche horaire prend le relais ;
 - quand le véhicule est reconnu, la voie qui mène à l'arrêt, toujours à la même échelle (`ApproachTrack`, module partagé, testé) : votre
   arrêt est le gros anneau à droite, les quatre d'avant sont plus petits, le véhicule est de profil là où il en est. Derrière lui la voie est
   pâle ; s'il est plus loin que ces quatre arrêts, elle est en pointillés devant lui. Il glisse d'un arrêt au suivant. Dessous,
@@ -122,10 +129,10 @@ badge une seule fois, à gauche, et ses sens l'un sous l'autre. Chaque sens se l
   lorsqu'elle date (plus de 45 s), en gris, et le délai prend alors un « ~ ».
 
 Toucher le haut d'un sens ouvre tous ses horaires, toucher le véhicule cadre la carte sur lui et sur l'arrêt. Une coupure se dit sous le sens
-qu'elle touche, ou une seule fois au bas de la carte quand elle les touche tous. Sur iOS, « Ajouter au widget » suit les cartes.
+qu'elle touche, ou une seule fois au bas de la carte quand elle les touche tous. Sur iOS, « Ajouter au widget » est la dernière rangée.
 
 Chaque couleur a un seul sens : la palette de la ligne pour son badge et sa voie, le vert pour le
-direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire (« À l'heure » n'a pas de couleur).
+direct, l'orange pour un écart à l'horaire (« À l'heure » n'a pas de couleur).
 Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
 
 Les quais d'un arrêt, les bouts de ligne et la fiche horaire de chaque sens répondent chacun de leur côté. `StopSheetAnswers` (module
@@ -726,6 +733,25 @@ carte du sens touché le dit en une phrase. Ce que TCL a publié pour les jours 
 « Coupures annoncées » (« Lignes et horaires ») ; ce qui est coupé maintenant n'y est pas, c'est sur la
 carte. Une alerte « ne circule pas » que la lecture n'a pas su placer n'est que dans la page de sa ligne,
 avec le signe « ! ».
+
+## Ascenseurs et escaliers mécaniques
+
+Pour qui se déplace en fauteuil, avec une poussette ou une valise. Tout vient de ce que TCL publie (`StationNews`, module partagé).
+
+Les prochains passages restent la première chose que donne une fiche. Un ascenseur ferme une station à un fauteuil, un escalier mécanique
+non : l'un s'annonce en haut et se lit déplié, l'autre reste replié en bas.
+
+- Fiche d'un arrêt, sous son nom : « Ascenseur hors service », à la place du pictogramme du fauteuil, qui dirait le contraire. Le toucher
+  mène à la carte des équipements.
+- Sous les passages, cette carte : chaque ascenseur (« Ascenseur en panne »), ce qu'il relie, « Retour annoncé demain à 14 h 30 » en gris,
+  puis comment s'en passer, un trajet à la fois (« Pour accéder au quai », « Pour sortir ») ; un conseil que TCL écrit autrement reste entier,
+  sous « Message de TCL ». Les escaliers mécaniques suivent, dans une seule rangée qui se déplie : « 2 escaliers mécaniques hors service ».
+- Dans une station de métro ou de funiculaire accessible, quand aucun ascenseur n'est en cause : « Aucune panne d'ascenseur signalée par
+  TCL », en gris sous les passages. Rien si TCL n'a pas tenu sa liste à jour depuis trois heures, ni sans réseau.
+- Page d'une ligne, après les horaires : « Ascenseurs hors service », une rangée par station avec le retour annoncé ; la toucher dit ce que
+  l'ascenseur relie et comment s'en passer. La section est absente quand tous marchent, et les escaliers mécaniques n'y sont pas.
+
+Une seule couleur, l'orange du pictogramme. Un retour annoncé dont l'heure est passée ne s'écrit pas.
 
 ## Lignes et horaires
 

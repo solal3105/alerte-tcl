@@ -156,7 +156,7 @@ alertes en cours repartent d'un coup en notification.
 Le relais (`cloudflare-worker/`) tourne sur une adresse `*.workers.dev`, où `caches.default` n'a aucun
 effet : sans cache réel, chaque appel des applications partait jusqu'à data.grandlyon.com, qui s'en est
 plaint en octobre 2026. Les routes temps réel (`/vehicles`, `/passages`, `/alerts`, `/parc-relais-tr`,
-`/velov`) passent donc par l'objet durable `LiveCache` (`liveRoute` dans `worker.js`) : au plus une
+`/velov`, `/equipements`) passent donc par l'objet durable `LiveCache` (`liveRoute` dans `worker.js`) : au plus une
 requête amont par TTL et par clé, quel que soit le nombre d'utilisateurs. Toute nouvelle route qui
 interroge Grand Lyon souvent doit passer par `liveRoute`. Les routes presque fixes (tracés, arrêts, `/line-mapping`) restent sur
 `caches.default`, qui leur répond bien de mémoire : un dixième de seconde, sauf la première demande d'un centre Cloudflare (mesuré le
@@ -491,6 +491,16 @@ les horaires prévus pendant une coupure (`cutWindows`). La carte ne dessine qu'
 `drawnLine`), sans repère (demande de Solal du 26 décembre 2026). Les vues (`NetworkCutViews.swift`,
 `LiveMapRepresentable.swift`, `ui/cuts/NetworkCutViews.kt`, `ui/live/NetworkCutsMapLayer.kt`) ne font que
 dessiner ; règles dans `DESIGN.md` (« Coupures du réseau »). Pas de tracé de déviation.
+
+### Ascenseurs et escaliers mécaniques
+
+TCL publie en continu ceux qui sont hors service (`tclalerteaccessibilite`, compte Grand Lyon exigé), jamais la liste de tous, et les champs
+`ascenseur` / `escalator` des arrêts sont faux pour la moitié du métro : l'application ne dit donc jamais qu'une station a ou n'a pas
+d'ascenseur. Le relais les donne sous `/equipements` (`liveRoute`, 5 min) avec les quais de leur station, lus dans `tclstation` : le
+`code_lieu` d'une panne est l'`id_station` de ses accès sans son dernier chiffre. Les stations de tram n'y sont pas : elles se retrouvent
+par leur nom. `StationNews` (module partagé, testé) décide de tout ce qui s'écrit, dans la fiche d'un arrêt et la page d'une ligne ;
+`StationNewsService` le demande. Vues : `StationEquipmentViews.swift` et `ui/lines/StationEquipmentViews.kt`, règles dans `DESIGN.md`
+(« Ascenseurs et escaliers mécaniques »).
 
 ### Lignes et horaires
 

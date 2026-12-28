@@ -21,6 +21,8 @@
  *                                      `velov-prevision`, réentraîné chaque semaine par GitHub Actions)
  *   GET /coupures                    → coupures du réseau lues dans les alertes (coupures.json de la branche
  *                                      `coupures`, relue toutes les 5 minutes par .github/workflows/coupures.yml)
+ *   GET /equipements                 → ascenseurs et escaliers mécaniques indisponibles (tclalerteaccessibilite),
+ *                                      avec les quais de leur station (tclstation)
  *   GET /velov-releves               → {"jours":[…]} : jours UTC pour lesquels des relevés Vélo'v existent
  *   GET /velov-releves?jour=AAAA-MM-JJ → relevés des stations Vélo'v de ce jour UTC (un toutes les 5 minutes,
  *                                      lus par le robot d'entraînement ; voir « Relevés Vélo'v »)
@@ -33,7 +35,7 @@
  *   Grand Lyon reçoit 1 requête toutes les N secondes quel que soit le nombre
  *   d'utilisateurs. Quand le cache est périmé, on sert l'ancienne réponse
  *   immédiatement et on rafraîchit en arrière-plan.
- *   Routes temps réel (vehicles, passages, alerts, parc-relais-tr, velov, coupures) : cache partagé
+ *   Routes temps réel (vehicles, passages, alerts, parc-relais-tr, velov, coupures, equipements) : cache partagé
  *   par un objet durable (LiveCache), seul cache effectif sur une adresse *.workers.dev.
  *   Autres routes : caches.default.
  *   TTL par route : passages 15 s, vehicles/parc-relais-tr 30 s,
@@ -58,6 +60,10 @@ const PASSAGES_URL  = `${DOWNLOAD_BASE}/tcl_sytral.tclpassagearret/all.json`;
 // MaximumVehicles=3000 couvre largement la totalité du parc TCL (~800 véhicules en heure de pointe).
 // Sans ce paramètre, Grand Lyon répond avec ≤ 200 véhicules par défaut (MoreData: true ignoré).
 const VEHICLES_URL  = `${DATA_BASE}/siri-lite/2.0/vehicle-monitoring.json?MaximumVehicles=3000`;
+// Ascenseurs et escaliers mécaniques indisponibles, et stations du métro : le code de lieu d'une panne (5101)
+// est celui des accès de sa station sans leur dernier chiffre (51011, 51012), qui portent les identifiants de ses quais.
+const OUTAGES_URL   = `${DOWNLOAD_BASE}/tcl_sytral.tclalerteaccessibilite/all.json?maxfeatures=1000`;
+const STATIONS_URL  = `${GEO_BASE}/sytral:tcl_sytral.tclstation/items?f=application/json&limit=1000`;
 // Stations Vélo'v (données ouvertes publiques, ~460 stations) : le relais ne garde que les champs utiles.
 const VELOV_URL     = `${DOWNLOAD_BASE}/jcd_jcdecaux.jcdvelov/all.json?maxfeatures=1000`;
 
@@ -90,6 +96,7 @@ const ROUTE_TTL = {
   "/alerts":         60,   // alertes trafic
   "/velov":          60,   // disponibilité des stations Vélo'v
   "/coupures":       60,   // coupures du réseau, republiées au plus toutes les 5 minutes
+  "/equipements":    300,  // ascenseurs et escaliers mécaniques indisponibles
   "/parc-relais":    3600, // données P+R statiques
   "/horaires":       3600, // fiches horaires, régénérées chaque nuit
   "/velov-prevision": 3600, // modèle de prévision Vélo'v, réentraîné chaque semaine
@@ -219,6 +226,50 @@ async function loadVelov() {
     };
   }).filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lng) && s.id > 0);
   return new Response(JSON.stringify({ stations }), { headers: { "Content-Type": "application/json" } });
+}
+
+// Quais de chaque station du métro (code de lieu → identifiants), relus une fois par jour.
+let stationQuays = { at: 0, byPlace: new Map() };
+
+/** Les stations ne changent presque jamais : un échec garde les dernières connues, et les pannes partent sans attendre mieux. */
+async function readStationQuays() {
+  if (Date.now() - stationQuays.at < GEO_TTL * 1000) return stationQuays.byPlace;
+  try {
+    const upstream = await fetch(STATIONS_URL, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+    if (!upstream.ok) return stationQuays.byPlace;
+    const byPlace = new Map();
+    for (const { properties } of (await upstream.json()).features) {
+      const place = Math.floor(properties.id_station / 10);
+      const quays = byPlace.get(place) ?? new Set();
+      for (const id of (properties.desserte ?? "").split(",")) if (Number(id) > 0) quays.add(Number(id));
+      byPlace.set(place, quays);
+    }
+    stationQuays = { at: Date.now(), byPlace };
+  } catch { /* les dernières connues */ }
+  return stationQuays.byPlace;
+}
+
+/** Chargement de /equipements : les pannes du moment, réduites à ce que lisent les applications (StationOutagesFile). */
+async function loadStationOutages(env) {
+  const [upstream, quays] = await Promise.all([
+    fetch(OUTAGES_URL, { headers: grandLyonHeaders(env), signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) }),
+    readStationQuays(),
+  ]);
+  if (!upstream.ok) return passThroughError(upstream);
+  const rows = (await upstream.json()).values ?? [];
+  return new Response(JSON.stringify({
+    format: 1,
+    updated: rows.map(row => row.date_maj ?? "").sort().at(-1) || null,
+    outages: rows.map(row => ({
+      type:    row.type_equipement ?? "",
+      station: row.nom_station ?? "",
+      quays:   [...(quays.get(Number(row.code_lieu)) ?? [])],
+      place:   row.equipement ?? "",
+      cause:   row.cause ?? "",
+      end:     row.fin_indispo || null,
+      advice:  row.consequence ?? "",
+    })),
+  }), { headers: { "Content-Type": "application/json" } });
 }
 
 /**
@@ -391,6 +442,8 @@ function liveRoute(url) {
       };
     case "/velov":
       return { key: pathname, ttl: ROUTE_TTL[pathname], load: loadVelov };
+    case "/equipements":
+      return { key: pathname, ttl: ROUTE_TTL[pathname], load: loadStationOutages };
     case "/coupures":
       // Lues par GitHub Actions, demandées par chaque application à l'ouverture de la carte puis
       // toutes les quelques minutes : sans ce cache, chaque appel partirait chez GitHub. Aucune

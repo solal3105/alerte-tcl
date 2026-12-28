@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.StopSheetDivider
+import com.alertetcl.android.ui.components.StopSheetRow
 import com.alertetcl.android.ui.components.openCard
 import com.alertetcl.android.ui.lines.ExpandableMessage
 import com.alertetcl.android.ui.lines.LineNews
@@ -58,17 +60,17 @@ import com.alertetcl.shared.models.VehicleModel
 // Tout ce qui est écrit ou décidé vient de [NetworkCuts] (module partagé) ; ces vues ne font que dessiner. Règles dans DESIGN.md
 // (« Coupures du réseau »). La carte est dans `ui/live/NetworkCutsMapLayer.kt`.
 
-/** Phrase d'une carte de passages quand la ligne ne passe pas ici, maintenant ou ce soir. */
+/** Rangée d'une carte de passages, sous un trait, quand la ligne ne passe pas ici, maintenant ou ce soir. */
 @Composable
 internal fun CutNoticeRow(stopCut: NetworkCuts.StopCut, nowEpoch: Long) {
     val now = stopCut.timing.phase == NetworkCuts.Phase.NOW
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    StopSheetDivider()
+    StopSheetRow(mark = {
         Icon(
             if (now) Icons.Filled.RemoveCircle else Icons.Filled.Schedule, null,
-            tint = if (now) Tokens.error else Tokens.warning, modifier = Modifier.size(18.dp).padding(top = 1.dp)
+            tint = if (now) Tokens.error else Tokens.warning, modifier = Modifier.size(20.dp)
         )
-        Text(NetworkCuts.stopNotice(stopCut, nowEpoch), fontSize = 14.sp)
-    }
+    }) { Text(NetworkCuts.stopNotice(stopCut, nowEpoch), style = MaterialTheme.typography.bodyMedium) }
 }
 
 // ── Fiche de ligne ───────────────────────────────────────────────────────

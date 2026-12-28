@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,20 +34,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.colorFromHex
 import com.alertetcl.android.ui.components.LineBadge
+import com.alertetcl.android.ui.components.StopSheetDivider
+import com.alertetcl.android.ui.components.StopSheetRow
 import com.alertetcl.android.ui.components.VehicleProfile
 import com.alertetcl.android.ui.components.drawTrackStop
 import com.alertetcl.android.ui.components.rememberNow
@@ -78,10 +76,10 @@ import kotlin.math.cos
 private const val BEAT_MS = 1_800L
 
 /**
- * Une ligne à l'arrêt, en une carte : son badge une seule fois, puis ses sens l'un sous l'autre. Tout vient de [LineBoard]
- * ([com.alertetcl.shared.models.StopBoard]), recalculé chaque seconde avec [nowMs].
+ * Une ligne à l'arrêt, en une carte : une rangée par sens. Tout vient de [LineBoard] ([com.alertetcl.shared.models.StopBoard]), recalculé
+ * chaque seconde avec [nowMs].
  *
- * @param cuts les coupures qui touchent l'arrêt : celle qui vaut pour tous les sens ne se dit qu'une fois, au bas de la carte.
+ * @param cuts les coupures qui touchent l'arrêt : celle qui vaut pour tous les sens ne se dit qu'une fois, en dernière rangée.
  */
 @Composable
 internal fun LineBoardCard(
@@ -92,87 +90,53 @@ internal fun LineBoardCard(
     onLocate: (Vehicle) -> Unit
 ) {
     Surface(shape = MaterialTheme.shapes.large, color = linesCardColor, modifier = Modifier.fillMaxWidth()) {
-        val directions: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier) {
-                line.rows.forEachIndexed { index, row ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    val board = remember(row, cuts, nowMs) { row.board(cuts, nowMs) }
-                    DirectionBoard(board, row.noPassage, nowMs, onShowTimetable = { onShowTimetable(row) }, onLocate)
-                    line.cut(row, cuts)?.let { Box(Modifier.padding(bottom = 14.dp)) { CutNoticeRow(it, nowMs / 1000) } }
-                }
-                line.cut(cuts)?.let {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Box(Modifier.padding(vertical = 14.dp)) { CutNoticeRow(it, nowMs / 1000) }
-                }
+        Column {
+            line.rows.forEachIndexed { index, row ->
+                if (index > 0) StopSheetDivider()
+                val board = remember(row, cuts, nowMs) { row.board(cuts, nowMs) }
+                DirectionRow(board, row.noPassage, nowMs, onShowTimetable = { onShowTimetable(row) }, onLocate)
+                line.cut(row, cuts)?.let { CutNoticeRow(it, nowMs / 1000) }
             }
-        }
-        // Avec un très grand texte, le badge passe au-dessus et laisse toute la largeur
-        if (LocalDensity.current.fontScale >= 1.5f) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
-                Box(Modifier.padding(top = 14.dp)) { LineBadge(line.line, size = 30.dp) }
-                directions(Modifier)
-            }
-        } else {
-            Row(modifier = Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.widthIn(min = 34.dp).padding(top = 12.dp)) { LineBadge(line.line, size = 30.dp) }
-                directions(Modifier.weight(1f))
-            }
+            line.cut(cuts)?.let { CutNoticeRow(it, nowMs / 1000) }
         }
     }
 }
 
 /**
- * Un sens de la ligne : où elle va et, en gros à droite, dans combien de temps (délai ou état, jamais une heure passée) ; dessous, la suite,
- * puis le véhicule qui vient quand on l'a reconnu. Toucher le haut ouvre tous ses horaires, toucher le véhicule le montre sur la carte.
+ * Un sens de la ligne : où elle va et, à droite, dans combien de temps (délai ou état, jamais une heure passée) ; dessous, ses heures en une
+ * phrase, puis le véhicule qui vient quand on l'a reconnu. Toucher le haut ouvre tous ses horaires, toucher le véhicule le montre sur la carte.
  */
 @Composable
-private fun DirectionBoard(board: LineBoard, noPassage: String, nowMs: Long, onShowTimetable: () -> Unit, onLocate: (Vehicle) -> Unit) {
+private fun DirectionRow(board: LineBoard, noPassage: String, nowMs: Long, onShowTimetable: () -> Unit, onLocate: (Vehicle) -> Unit) {
     val first = board.first
-    val neutral = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Voir tous les horaires", onClick = onShowTimetable).padding(vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                buildAnnotatedString {
-                    append(board.terminus)
-                    // Attaché au dernier mot : il ne commence jamais une ligne
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.outline)) { append("\u00A0›") }
-                },
-                fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).alignByBaseline().clearAndSetSemantics { contentDescription = board.terminus }
-            )
-            first?.let { PassageHeadline(it, nowMs, fontSize = 25.sp, wordSize = 19.sp, Modifier.alignByBaseline()) }
-        }
-        if (first == null) Text(noPassage, fontSize = 15.sp, color = neutral)
-        first?.destinationNote?.let { Text(it, fontSize = 15.sp) }
-        val then = PassageTexts.afterwards(board)
-        val caption = first?.caption(nowMs)
-        if (then != null || caption != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(then.orEmpty(), fontSize = 15.sp, color = neutral, modifier = Modifier.weight(1f))
-                caption?.let { Text(it, fontSize = 15.sp, color = neutral, textAlign = TextAlign.End) }
+    val line = board.group.line
+    StopSheetRow(Modifier.clickable(onClickLabel = "Voir tous les horaires", onClick = onShowTimetable), mark = { LineBadge(line, size = 28.dp) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(board.terminus, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).alignByBaseline())
+                first?.let { PassageHeadline(it, nowMs, MaterialTheme.typography.titleLarge, Modifier.alignByBaseline()) }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.align(Alignment.CenterVertically).size(20.dp)
+                )
             }
+            first?.destinationNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Text(PassageTexts.hours(board, nowMs) ?: noPassage, style = MaterialTheme.typography.bodyMedium)
         }
     }
-    first?.approach?.let { Approach(it, first.location, board.group.line, nowMs, onLocate) }
+    first?.approach?.let { Approach(it, first.location, line, nowMs, onLocate) }
 }
 
 /**
- * Le gros texte d'un passage : un délai, un mot (« À l'approche », en [wordSize]) ou une heure. Le point vert qui le précède dit que le véhicule
- * est suivi en direct ; un horaire seulement prévu est en gris. Le même rendu sert à la fiche d'arrêt et à la fiche horaire.
+ * Le gros texte d'un passage : un délai ou une heure, en [style], ou un mot (« À l'approche »), plus long, écrit comme un titre de rangée. Seul
+ * le point vert qui le précède dit que le véhicule est suivi en direct. Le même rendu sert à la fiche d'arrêt et à la fiche horaire.
  */
 @Composable
-internal fun PassageHeadline(status: PassageStatus, nowMs: Long, fontSize: TextUnit, wordSize: TextUnit, modifier: Modifier = Modifier) {
-    val isLive = status.phase.isLive
+internal fun PassageHeadline(status: PassageStatus, nowMs: Long, style: TextStyle, modifier: Modifier = Modifier) {
+    val shown = if (status.phase == PassagePhase.APPROACHING) MaterialTheme.typography.titleMedium else style
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (isLive) LiveDot()
-        Text(
-            status.headline(nowMs), fontSize = if (status.phase == PassagePhase.APPROACHING) wordSize else fontSize, fontWeight = FontWeight.Bold, maxLines = 1,
-            color = if (isLive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = TextStyle(fontFeatureSettings = "tnum")
-        )
+        if (status.phase.isLive) LiveDot()
+        Text(status.headline(nowMs), style = shown.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -190,14 +154,13 @@ private fun LiveDot() {
 @Composable
 private fun Approach(approach: ApproachingVehicle, location: String?, line: String, nowMs: Long, onLocate: (Vehicle) -> Unit) {
     val vehicle = approach.vehicle
-    Column(
-        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Voir sur la carte") { onLocate(vehicle) }.padding(bottom = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ApproachTrackView(approach.stopsBefore, VehicleModel.of(vehicle), colorFromHex(LineColors.routeStrokeHex(line)))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { VehicleStatusLines(approach.remaining, vehicle, nowMs, spokenLead = location) }
-            Icon(Icons.Outlined.Map, contentDescription = null, tint = Tokens.accent, modifier = Modifier.size(20.dp))
+    StopSheetRow(Modifier.clickable(onClickLabel = "Voir sur la carte") { onLocate(vehicle) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ApproachTrackView(approach.stopsBefore, VehicleModel.of(vehicle), colorFromHex(LineColors.routeStrokeHex(line)))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { VehicleStatusLines(approach.remaining, vehicle, nowMs, spokenLead = location) }
+                Icon(Icons.Outlined.Map, contentDescription = null, tint = Tokens.accent, modifier = Modifier.size(20.dp))
+            }
         }
     }
 }

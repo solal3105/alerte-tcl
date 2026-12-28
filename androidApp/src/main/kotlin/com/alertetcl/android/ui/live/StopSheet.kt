@@ -43,7 +43,10 @@ import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.rememberNow
+import com.alertetcl.android.ui.lines.StopEquipmentCard
+import com.alertetcl.android.ui.lines.StopLiftAlert
 import com.alertetcl.android.ui.lines.rememberFollowedLines
+import com.alertetcl.android.ui.lines.rememberStationNews
 import com.alertetcl.android.ui.lines.rememberSubscriptions
 import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkCuts
@@ -77,6 +80,8 @@ internal fun StopSheet(
     onTimetable: (TimetableStart.ForStop) -> Unit,
     /** Cadre la carte sur un véhicule en approche et l'arrêt. */
     onLocateVehicle: (Vehicle) -> Unit,
+    /** Déploie la feuille : à mi-hauteur, ce qui suit les passages est sous le bord de l'écran. */
+    expand: suspend () -> Unit,
     onClose: () -> Unit
 ) {
     // Tout ce qui répond à la fiche, et ce qu'il faut en montrer (module partagé). Les réponses arrivent souvent au même instant : la
@@ -137,6 +142,8 @@ internal fun StopSheet(
     val stopCuts = remember(networkCuts, minute) {
         NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, minute * 60)
     }
+    val stationNews = rememberStationNews()
+    val equipment = remember(stationNews, stop, minute) { stationNews?.atStop(stop, minute * 60) }
     val followed = rememberFollowedLines(rememberSubscriptions())
     val lines = remember(sheet, followed) { sheet.lines(followed) }
     val list = rememberLazyListState()
@@ -146,10 +153,19 @@ internal fun StopSheet(
             title = stop.nom,
             onClose = onClose,
             subtitle = stop.commune.ifEmpty { null },
-            note = if (stop.pmr) {
+            note = if (stop.pmr && equipment?.alert == null) {
                 { Icon(Icons.AutoMirrored.Filled.Accessible, "Accessible en fauteuil roulant", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp)) }
             } else null
         )
+        equipment?.alert?.let { alert ->
+            // La carte des équipements suit celles des lignes ou, quand il n'y en a pas, ce qui le dit
+            StopLiftAlert(alert, onShowDetails = {
+                scope.launch {
+                    expand()
+                    list.animateScrollToItem(lines.size + if (sheet.notice == null) 0 else 1)
+                }
+            })
+        }
         if (lines.size >= StopSheet.LINES_WITH_SHORTCUTS) {
             LineShortcuts(lines.map { it.line }, onSelect = { index -> scope.launch { list.animateScrollToItem(index) } })
         }
@@ -177,6 +193,15 @@ internal fun StopSheet(
                     },
                     onLocate = { vehicle -> vehicles.firstOrNull { it.id == vehicle.id }?.let(onLocateVehicle) }
                 )
+            }
+            equipment?.takeIf { it.isAnythingOut }?.let { item(key = "équipements") { StopEquipmentCard(it) } }
+            equipment?.allClear?.takeIf { sheet.notice == null }?.let { text ->
+                item {
+                    Text(
+                        text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                    )
+                }
             }
         }
     }

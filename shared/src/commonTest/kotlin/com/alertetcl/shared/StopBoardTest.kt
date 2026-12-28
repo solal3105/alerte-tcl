@@ -222,24 +222,27 @@ class StopBoardTest {
         assertEquals("15 min", board.first?.headline(now))
         assertTrue(board.following.isEmpty())
         assertEquals("dernier à 14:44", PassageTexts.afterwards(board))
+        assertEquals("14:15, dernier à 14:44", PassageTexts.hours(board, now))
 
         val late = at(40.0)
         val lastBoard = StopBoard.board(group(emptyList()), emptyList(), timetable, guillotiere, late)
         assertTrue(lastBoard.firstIsLast)
         assertEquals("prévu 14:44", lastBoard.first?.caption(late))
         assertEquals("dernier passage, puis demain 14:14 et 14:44", PassageTexts.afterwards(lastBoard))
+        assertEquals("Prévu 14:44, dernier passage, puis demain 14:14 et 14:44", PassageTexts.hours(lastBoard, late))
 
         // La nuit, tout est du lendemain : la petite ligne du premier passage le dit déjà.
         val night = StopBoard.board(group(emptyList()), emptyList(), timetable, guillotiere, at(60.0))
         assertEquals("demain", night.first?.caption(at(60.0)))
         assertEquals("puis 14:44", PassageTexts.afterwards(night))
+        assertEquals("Demain, puis 14:44", PassageTexts.hours(night, at(60.0)))
     }
 
     @Test
     fun withoutAnythingTheCardSaysWhy() {
         val empty = StopBoard.board(group(emptyList()), emptyList(), null, emptyList(), at(0.0))
         assertNull(empty.first)
-        assertNull(PassageTexts.afterwards(empty))
+        assertNull(PassageTexts.hours(empty, at(0.0)))
     }
 
     @Test

@@ -12,6 +12,7 @@ struct LinePage: View {
     let line: String
     @EnvironmentObject private var viewModel: AlertViewModel
     @Environment(\.showNetworkCut) private var showNetworkCut
+    @State private var stationNews: StationNews?
     @State private var showOptions = false
 
     /// L'index peut arriver après la page, ouverte d'une notification : c'est lui qui dit que le C13 est un trolleybus.
@@ -54,6 +55,7 @@ struct LinePage: View {
                     TCLAlertCard(alert: alert, isUpcoming: false)
                 }
                 timetables(state: state)
+                LineLiftsSection(stations: stationNews?.liftsOn(line: line, nowEpoch: now) ?? [])
                 if !upcoming.isEmpty || nothingAhead != nil {
                     LinesSectionTitle(text: "À venir") { EmptyView() }
                 }
@@ -79,6 +81,7 @@ struct LinePage: View {
         .sheet(isPresented: $showOptions) {
             SubscriptionOptionsSheet(line: transportLine, viewModel: viewModel)
         }
+        .readsStationNews(into: $stationNews)
         .task {
             _ = try? await TimetableService.companion.shared.fetchIndex()
             #if DEBUG

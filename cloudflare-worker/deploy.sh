@@ -178,6 +178,15 @@ else
   warn "Relais des coupures en échec (HTTP $COUPURES_STATUS) — vérifie le déploiement"
 fi
 
+# Ascenseurs et escaliers mécaniques indisponibles : il y en a toujours, et ceux du métro portent les quais de leur station.
+info "Test des équipements en panne (/equipements)..."
+EQUIPEMENTS=$(relay /equipements)
+if [[ "$EQUIPEMENTS" == '{"format":1,'* && "$EQUIPEMENTS" =~ \"quays\":\[[0-9] && "$EQUIPEMENTS" =~ \"type\":\"(ASCENSEUR|ESCALIER)\" ]]; then
+  success "Équipements en panne relayés, avec les quais de leur station ✓"
+else
+  warn "Route /equipements : réponse inattendue (« ${EQUIPEMENTS:0:200} ») — vérifie le déploiement"
+fi
+
 # ── 7. Mise à jour automatique de l'adresse du relais côté Swift ──────────
 # Une seule adresse, partagée par l'application et l'extension widget.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -203,6 +212,7 @@ echo -e "  /bus-lines       : tracés bus C"
 echo -e "  /stops           : arrêts GeoServer"
 echo -e "  /horaires/...    : fiches horaires théoriques (branche GitHub horaires)"
 echo -e "  /velov           : stations Vélo'v"
+echo -e "  /equipements     : ascenseurs et escaliers mécaniques indisponibles"
 echo -e "  /velov-releves   : relevés Vélo'v (toutes les 5 min, 75 jours et les hivers passés)"
 echo -e "  /velov-prevision/: modèle de prévision Vélo'v (branche GitHub velov-prevision)"
 echo ""
