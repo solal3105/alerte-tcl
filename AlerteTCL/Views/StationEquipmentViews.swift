@@ -18,19 +18,67 @@ extension View {
     }
 }
 
-/// En haut de la fiche d'un arrêt : combien d'équipements y sont hors service ; la toucher dit lesquels.
+/// Sous le nom d'un arrêt, quand un ascenseur y est hors service : le toucher mène à ce qu'on en sait, sous les passages.
+struct StopLiftAlert: View {
+    let text: String
+    let onShowDetails: () -> Void
+
+    var body: some View {
+        Button(action: onShowDetails) {
+            HStack(spacing: 6) {
+                EquipmentSymbol(isLift: true)
+                Text(text)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Affiche les détails")
+    }
+}
+
+/// Sous les passages d'un arrêt : ses ascenseurs hors service, puis ses escaliers mécaniques, repliés.
 struct StopEquipmentCard: View {
-    let title: String
+    let equipment: StopEquipment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(equipment.lifts.enumerated()), id: \.offset) { index, notice in
+                if index > 0 { Divider() }
+                HStack(alignment: .top, spacing: 10) {
+                    EquipmentSymbol(isLift: true)
+                    EquipmentNoticeView(notice: notice)
+                }
+                .padding(.vertical, 14)
+            }
+            if let title = equipment.escalatorsTitle {
+                if !equipment.lifts.isEmpty { Divider() }
+                EquipmentRow(notices: equipment.escalators) {
+                    HStack(spacing: 10) {
+                        EquipmentSymbol(isLift: false)
+                        Text(title).font(.subheadline.weight(.semibold))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// Une rangée qui déplie des équipements hors service.
+private struct EquipmentRow<Title: View>: View {
     let notices: [EquipmentNotice]
+    @ViewBuilder let title: Title
     @State private var isOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation { isOpen.toggle() } } label: {
                 HStack(spacing: 10) {
-                    EquipmentSymbol(isLift: notices.contains(where: \.isLift))
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
+                    title
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.down")
@@ -44,58 +92,61 @@ struct StopEquipmentCard: View {
             .buttonStyle(.plain)
             .accessibilityValue(isOpen ? "Détails affichés" : "Détails masqués")
             if isOpen {
-                ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in
-                    Divider()
-                    EquipmentNoticeView(notice: notice)
-                        .padding(.vertical, 13)
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in EquipmentNoticeView(notice: notice) }
                 }
+                .padding(.bottom, 14)
             }
         }
-        .padding(.horizontal, 14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
-/// Un équipement hors service : ce qu'il relie, quand il revient et le conseil de TCL pour s'en passer.
+/// Un équipement hors service : ce qu'il relie, quand il revient et comment s'en passer.
 private struct EquipmentNoticeView: View {
     let notice: EquipmentNotice
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(notice.title)
-                .font(.subheadline.weight(.semibold))
+            if let title = notice.title { Text(title).fontWeight(.semibold) }
             if let place = notice.place { Text(place) }
-            if let back = notice.back { Text(back).foregroundStyle(.secondary) }
-            if let advice = notice.advice { Text(advice).padding(.top, 4) }
+            if let back = notice.back { note(back) }
+            ForEach(Array(notice.advice.enumerated()), id: \.offset) { _, advice in
+                note(advice.label).padding(.top, 7)
+                Text(advice.text)
+            }
         }
         .font(.subheadline)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(.secondary)
+    }
 }
 
-/// Sur la page d'une ligne : ses stations dont un ascenseur est hors service.
+/// Sur la page d'une ligne : ses stations dont un ascenseur est hors service ; en toucher une dit lequel et comment s'en passer.
 struct LineLiftsSection: View {
     let stations: [StationLifts]
 
     var body: some View {
         if !stations.isEmpty {
             LinesSectionTitle(text: StationNews.companion.LINE_TITLE) { EmptyView() }
-            ForEach(stations, id: \.station) { station in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        EquipmentSymbol(isLift: true)
-                        Text(station.station)
-                            .font(.headline)
-                    }
-                    ForEach(Array(station.notices.enumerated()), id: \.offset) { index, notice in
-                        if index > 0 { Divider() }
-                        EquipmentNoticeView(notice: notice)
+            VStack(spacing: 0) {
+                ForEach(stations, id: \.station) { station in
+                    if station.station != stations.first?.station { Divider() }
+                    EquipmentRow(notices: station.notices) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(station.station).font(.body.weight(.semibold))
+                            if let note = station.note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
+                        }
                     }
                 }
-                .linesCard()
             }
+            .padding(.horizontal, 16)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 16)
         }
     }
 }
@@ -105,7 +156,7 @@ private struct EquipmentSymbol: View {
 
     var body: some View {
         Image(systemName: isLift ? "arrow.up.arrow.down.square.fill" : "stairs")
-            .font(.title3)
+            .font(.body)
             .foregroundStyle(Color.appWarning)
             .accessibilityHidden(true)
     }

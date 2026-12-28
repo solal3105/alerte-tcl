@@ -68,19 +68,23 @@ struct StopSheet: View {
     private var page: some View {
         let lines = model.sheet.lines(followed: followedLines)
         let equipment = stationNews.map { stop.equipment(in: $0, nowEpoch: Int64(Date().timeIntervalSince1970)) }
-        return VStack(spacing: 0) {
-            header
-            ScrollViewReader { list in
+        return ScrollViewReader { list in
+            VStack(spacing: 0) {
+                header(liftAlert: equipment?.alert) { withAnimation { list.scrollTo(Self.equipmentCard, anchor: .top) } }
                 if lines.count >= Int(Shared.StopSheet.companion.LINES_WITH_SHORTCUTS) {
                     shortcuts(lines.map(\.line)) { line in withAnimation { list.scrollTo(line, anchor: .top) } }
                 }
                 ScrollView {
                     VStack(spacing: 10) {
-                        if let equipment, let title = equipment.title { StopEquipmentCard(title: title, notices: equipment.notices) }
                         if let notice = model.sheet.notice {
                             StopNoticeView(notice: notice) { Task { await model.retry() } }
                         } else {
                             cards(lines)
+                        }
+                        if let equipment, equipment.isAnythingOut {
+                            StopEquipmentCard(equipment: equipment).id(Self.equipmentCard)
+                        }
+                        if model.sheet.notice == nil {
                             if let allClear = equipment?.allClear {
                                 Text(allClear)
                                     .font(.footnote)
@@ -99,7 +103,9 @@ struct StopSheet: View {
         }
     }
 
-    private var header: some View {
+    private static let equipmentCard = "équipements"
+
+    private func header(liftAlert: String?, onShowLifts: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stop.nom)
@@ -107,13 +113,14 @@ struct StopSheet: View {
                     .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 6) {
                     if !stop.commune.isEmpty { Text(stop.commune) }
-                    if stop.pmr {
+                    if stop.pmr && liftAlert == nil {
                         Image(systemName: "figure.roll")
                             .accessibilityLabel("Accessible en fauteuil roulant")
                     }
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                if let liftAlert { StopLiftAlert(text: liftAlert, onShowDetails: onShowLifts) }
             }
             Spacer(minLength: 0)
             CloseButton { dismiss() }

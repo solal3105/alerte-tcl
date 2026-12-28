@@ -101,8 +101,8 @@ d'état « À l'arrêt » : un bus vu à l'arrêt en est le plus souvent déjà 
 annonce dépassée depuis moins de deux minutes reste « À l'approche » ; un bus à l'approche que TCL
 n'annonce plus reste affiché.
 
-En haut, le nom de l'arrêt en grand, sa commune, le pictogramme PMR et la croix qui ferme. À partir de quatre lignes, une rangée de
-badges les rappelle : toucher le sien mène à sa carte. Puis une carte par ligne, celles qu'on suit d'abord (`StopSheet.lines`) : son
+En haut, le nom de l'arrêt en grand, sa commune, le pictogramme PMR (ou l'ascenseur hors service) et la croix qui ferme. À partir de
+quatre lignes, une rangée de badges les rappelle : toucher le sien mène à sa carte. Puis une carte par ligne, celles qu'on suit d'abord (`StopSheet.lines`) : son
 badge une seule fois, à gauche, et ses sens l'un sous l'autre. Chaque sens se lit de haut en bas (`StopPassages.group`) :
 
 - où il va (le bout de la ligne, ou celui de la branche quand toutes les courses de l'arrêt y vont) et, en gros à droite, dans combien de
@@ -731,13 +731,18 @@ avec le signe « ! ».
 
 Pour qui se déplace en fauteuil, avec une poussette ou une valise. Tout vient de ce que TCL publie (`StationNews`, module partagé).
 
-- Fiche d'un arrêt : une carte d'une ligne au-dessus des passages, seulement quand un équipement de la station est hors service :
-  « 1 ascenseur et 2 escaliers mécaniques hors service ». La toucher déplie chacun, les ascenseurs d'abord : « Ascenseur en panne », ce
-  qu'il relie, « Retour annoncé demain à 14 h 30 », puis le conseil de TCL pour s'en passer.
-- Sous les passages d'une station de métro ou de funiculaire accessible, quand aucun ascenseur n'est en cause : « Aucune panne d'ascenseur
-  signalée par TCL », en gris. Rien si TCL n'a pas tenu sa liste à jour depuis trois heures, ni sans réseau.
-- Page d'une ligne : « Ascenseurs hors service », une carte par station, après les horaires ; absente quand tous marchent. Les escaliers
-  mécaniques restent dans la fiche de l'arrêt.
+Les prochains passages restent la première chose que donne une fiche. Un ascenseur ferme une station à un fauteuil, un escalier mécanique
+non : l'un s'annonce en haut et se lit déplié, l'autre reste replié en bas.
+
+- Fiche d'un arrêt, sous son nom : « Ascenseur hors service », à la place du pictogramme du fauteuil, qui dirait le contraire. Le toucher
+  mène à la carte des équipements.
+- Sous les passages, cette carte : chaque ascenseur (« Ascenseur en panne »), ce qu'il relie, « Retour annoncé demain à 14 h 30 » en gris,
+  puis comment s'en passer, un trajet à la fois (« Pour accéder au quai », « Pour sortir ») ; un conseil que TCL écrit autrement reste entier,
+  sous « Message de TCL ». Les escaliers mécaniques suivent, dans une seule rangée qui se déplie : « 2 escaliers mécaniques hors service ».
+- Dans une station de métro ou de funiculaire accessible, quand aucun ascenseur n'est en cause : « Aucune panne d'ascenseur signalée par
+  TCL », en gris sous les passages. Rien si TCL n'a pas tenu sa liste à jour depuis trois heures, ni sans réseau.
+- Page d'une ligne, après les horaires : « Ascenseurs hors service », une rangée par station avec le retour annoncé ; la toucher dit ce que
+  l'ascenseur relie et comment s'en passer. La section est absente quand tous marchent, et les escaliers mécaniques n'y sont pas.
 
 Une seule couleur, l'orange du pictogramme. Un retour annoncé dont l'heure est passée ne s'écrit pas.
 
