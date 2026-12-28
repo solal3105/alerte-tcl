@@ -103,6 +103,8 @@ internal fun LinePage(
     val summary = rememberTimetableIndex()?.line(line)
     val vehicle = VehicleModel.ofLine(line)
     val askNotifications = rememberNotificationRequest()
+    val stationNews = rememberStationNews()
+    val lifts = remember(stationNews, line, nowEpoch) { stationNews?.liftsOn(line, nowEpoch).orEmpty() }
     var showOptions by remember { mutableStateOf(false) }
     if (DemoShowcase.current == "alertes-options") LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); showOptions = true }
 
@@ -164,6 +166,7 @@ internal fun LinePage(
                 }
             }
         }
+        LineLiftsSection(lifts)
         val nothingAhead = LinesHub.nothingAhead(state, blocks)
         if (lineAlerts.upcoming.isNotEmpty() || nothingAhead != null) LinesSectionTitle("À venir")
         if (lineAlerts.upcoming.isEmpty() && nothingAhead != null) {

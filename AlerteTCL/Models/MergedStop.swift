@@ -24,6 +24,8 @@ struct MergedStop: Identifiable, Hashable {
     func hasQuay(_ id: Int) -> Bool { stops.contains { Int($0.id) == id } }
     var commune: String { shared.commune }
     var pmr: Bool { shared.pmr }
+    /// Ses ascenseurs et ses escaliers mécaniques hors service.
+    func equipment(in news: StationNews, nowEpoch: Int64) -> StopEquipment { news.atStop(stop: shared, nowEpoch: nowEpoch) }
 
     static func == (one: MergedStop, other: MergedStop) -> Bool { one.id == other.id }
 

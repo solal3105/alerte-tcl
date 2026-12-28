@@ -16,6 +16,7 @@ struct StopSheet: View {
     let onLocateVehicle: (Vehicle) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: StopSheetModel
+    @State private var stationNews: StationNews?
     @State private var showWidgetSheet = false
     @State private var timetableRequest: StopTimetableRequest?
 
@@ -50,6 +51,7 @@ struct StopSheet: View {
                 await NetworkConfiguration.pause(milliseconds: 30_000)
             }
         }
+        .readsStationNews(into: $stationNews)
         .task { for await vehicles in liveVM.$vehicles.values { model.vehiclesMoved(vehicles) } }
         #if DEBUG
         .onReceive(model.$sheet) { sheet in
@@ -65,6 +67,7 @@ struct StopSheet: View {
 
     private var page: some View {
         let lines = model.sheet.lines(followed: followedLines)
+        let equipment = stationNews.map { stop.equipment(in: $0, nowEpoch: Int64(Date().timeIntervalSince1970)) }
         return VStack(spacing: 0) {
             header
             ScrollViewReader { list in
@@ -73,10 +76,18 @@ struct StopSheet: View {
                 }
                 ScrollView {
                     VStack(spacing: 10) {
+                        if let equipment, let title = equipment.title { StopEquipmentCard(title: title, notices: equipment.notices) }
                         if let notice = model.sheet.notice {
                             StopNoticeView(notice: notice) { Task { await model.retry() } }
                         } else {
                             cards(lines)
+                            if let allClear = equipment?.allClear {
+                                Text(allClear)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.top, 6)
+                            }
                             widgetButton
                         }
                     }

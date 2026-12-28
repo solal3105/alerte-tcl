@@ -43,7 +43,9 @@ import com.alertetcl.android.ui.components.LineBadge
 import com.alertetcl.android.ui.components.SheetHeader
 import com.alertetcl.android.ui.components.WhileShown
 import com.alertetcl.android.ui.components.rememberNow
+import com.alertetcl.android.ui.lines.StopEquipmentCard
 import com.alertetcl.android.ui.lines.rememberFollowedLines
+import com.alertetcl.android.ui.lines.rememberStationNews
 import com.alertetcl.android.ui.lines.rememberSubscriptions
 import com.alertetcl.shared.models.MergedStop
 import com.alertetcl.shared.models.NetworkCuts
@@ -137,6 +139,8 @@ internal fun StopSheet(
     val stopCuts = remember(networkCuts, minute) {
         NetworkCuts.stopCuts(networkCuts, stop.nom, stop.coordinate, stop.allLines, minute * 60)
     }
+    val stationNews = rememberStationNews()
+    val equipment = remember(stationNews, stop, minute) { stationNews?.atStop(stop, minute * 60) }
     val followed = rememberFollowedLines(rememberSubscriptions())
     val lines = remember(sheet, followed) { sheet.lines(followed) }
     val list = rememberLazyListState()
@@ -151,7 +155,9 @@ internal fun StopSheet(
             } else null
         )
         if (lines.size >= StopSheet.LINES_WITH_SHORTCUTS) {
-            LineShortcuts(lines.map { it.line }, onSelect = { index -> scope.launch { list.animateScrollToItem(index) } })
+            // La carte des équipements hors service, quand il y en a, précède celles des lignes
+            val before = if (equipment?.title == null) 0 else 1
+            LineShortcuts(lines.map { it.line }, onSelect = { index -> scope.launch { list.animateScrollToItem(before + index) } })
         }
         // Seules les cartes à l'écran existent et suivent l'heure : un grand pôle en compte une vingtaine.
         LazyColumn(
@@ -159,6 +165,7 @@ internal fun StopSheet(
             contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            equipment?.title?.let { title -> item(key = "équipements") { StopEquipmentCard(title, equipment.notices) } }
             sheet.notice?.let { notice ->
                 item {
                     StopSheetNotice(notice, onRetry = {
@@ -177,6 +184,14 @@ internal fun StopSheet(
                     },
                     onLocate = { vehicle -> vehicles.firstOrNull { it.id == vehicle.id }?.let(onLocateVehicle) }
                 )
+            }
+            equipment?.allClear?.takeIf { sheet.notice == null }?.let { text ->
+                item {
+                    Text(
+                        text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                    )
+                }
             }
         }
     }
