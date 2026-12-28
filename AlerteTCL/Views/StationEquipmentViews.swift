@@ -42,6 +42,8 @@ struct StopLiftAlert: View {
 /// Sous les passages d'un arrêt : ses ascenseurs hors service, puis ses escaliers mécaniques, repliés.
 struct StopEquipmentCard: View {
     let equipment: StopEquipment
+    /// La largeur du pictogramme et de l'écart qui le suit, à la taille de texte choisie.
+    @ScaledMetric(relativeTo: .body) private var detailsIndent: CGFloat = 30
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,7 +57,7 @@ struct StopEquipmentCard: View {
             }
             if let title = equipment.escalatorsTitle {
                 if !equipment.lifts.isEmpty { Divider() }
-                EquipmentRow(notices: equipment.escalators, detailsIndent: 30) {
+                EquipmentRow(notices: equipment.escalators, detailsIndent: detailsIndent) {
                     HStack(spacing: 10) {
                         EquipmentSymbol(isLift: false)
                         Text(title).font(.subheadline.weight(.semibold))

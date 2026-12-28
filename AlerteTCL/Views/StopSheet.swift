@@ -110,6 +110,7 @@ struct StopSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stop.nom)
                     .font(.title2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 6) {
                     if !stop.commune.isEmpty { Text(stop.commune) }
