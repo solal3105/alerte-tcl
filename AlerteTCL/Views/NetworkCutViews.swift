@@ -38,10 +38,10 @@ struct CutNoticeRow: View {
 
     var body: some View {
         let now = stopCut.timing.phase == .now
-        HStack(alignment: .top, spacing: 8) {
+        StopSheetRow {
             Image(systemName: now ? "minus.circle.fill" : "clock.fill")
-                .font(.subheadline)
                 .foregroundStyle(now ? Color.appError : Color.appWarning)
+        } content: {
             Text(NetworkCuts.shared.stopNotice(stopCut: stopCut, nowEpoch: nowEpoch))
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)

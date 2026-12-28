@@ -102,19 +102,26 @@ annonce dépassée depuis moins de deux minutes reste « À l'approche » ; un b
 n'annonce plus reste affiché.
 
 En haut, le nom de l'arrêt en grand, sa commune, le pictogramme PMR (ou l'ascenseur hors service) et la croix qui ferme. À partir de
-quatre lignes, une rangée de badges les rappelle : toucher le sien mène à sa carte. Puis une carte par ligne, celles qu'on suit d'abord (`StopSheet.lines`) : son
-badge une seule fois, à gauche, et ses sens l'un sous l'autre. Chaque sens se lit de haut en bas (`StopPassages.group`) :
+quatre lignes, une rangée de badges les rappelle : toucher le sien mène à sa carte. Puis une carte par ligne, celles qu'on suit d'abord (`StopSheet.lines`).
 
-- où il va (le bout de la ligne, ou celui de la branche quand toutes les courses de l'arrêt y vont) et, en gros à droite, dans combien de
+Sur iOS, c'est une liste du système (`List`, `.insetGrouped`) : une section par ligne, puis celle des équipements et « Ajouter au widget ». Android
+reprend la même forme avec ses cartes et ses styles de texte Material. Partout, une rangée (`StopSheetRow`) a son signe à gauche, badge ou
+pictogramme, dans une colonne de même largeur : tous les textes de la fiche partent du même bord, et les traits aussi. Deux tailles de texte dans
+une rangée, celle du titre et celle du reste ; seul le temps d'attente est un peu plus grand. Les heures sont toujours de la couleur du texte,
+jamais en gris (demande de Solal du 28 décembre 2026 : « c'est illisible »).
+
+Un sens, une rangée (`StopPassages.group`) :
+
+- où il va (le bout de la ligne, ou celui de la branche quand toutes les courses de l'arrêt y vont) et, à droite, dans combien de
   temps : un délai (« 4 min »), un mot (« À l'approche ») ou, au-delà d'une heure, l'heure ; jamais une heure passée. Un point vert qui bat
   (à une quinzaine d'images par seconde : il bat tant que la fiche reste ouverte) dit que le véhicule est suivi en direct ; un horaire
-  seulement prévu est en gris, sans point ;
+  seulement prévu n'a pas de point, et la phrase du dessous l'écrit (« Prévu 14:34 ») ;
 - « jusqu'à Debourg » pour une course qui s'arrête avant, « vers St Germain Gare » pour une course de l'autre branche (121) : où
   s'arrête une course se lit toujours en entier. Un bus encore garé au départ de sa course n'est rattaché à aucun passage (il n'est pas
   parti : l'annonce TCL fait foi) ;
-- ce qui vient après, en une phrase (`PassageTexts.afterwards`) : « puis 23:20 et 23:35 », « puis 23:35, dernier à 00:12 »,
-  « dernier passage, puis demain 05:12 et 05:30 ». Que se passe-t-il si je le rate ? Le dernier départ de la journée est rappelé quand il
-  part dans moins de deux heures ; la nuit, la fiche horaire prend le relais. À droite, l'heure exacte du premier, sous son délai ;
+- ses heures, dans l'ordre et en une phrase (`PassageTexts.hours`) : « Prévu 23:05, puis 23:20 et 23:35 », « 23:20, puis 23:35, dernier à
+  00:12 », « Prévu 00:12, dernier passage, puis demain 05:12 et 05:30 ». Que se passe-t-il si je le rate ? Le dernier départ de la journée est rappelé quand il
+  part dans moins de deux heures ; la nuit, la fiche horaire prend le relais ;
 - quand le véhicule est reconnu, la voie qui mène à l'arrêt, toujours à la même échelle (`ApproachTrack`, module partagé, testé) : votre
   arrêt est le gros anneau à droite, les quatre d'avant sont plus petits, le véhicule est de profil là où il en est. Derrière lui la voie est
   pâle ; s'il est plus loin que ces quatre arrêts, elle est en pointillés devant lui. Il glisse d'un arrêt au suivant. Dessous,
@@ -122,10 +129,10 @@ badge une seule fois, à gauche, et ses sens l'un sous l'autre. Chaque sens se l
   lorsqu'elle date (plus de 45 s), en gris, et le délai prend alors un « ~ ».
 
 Toucher le haut d'un sens ouvre tous ses horaires, toucher le véhicule cadre la carte sur lui et sur l'arrêt. Une coupure se dit sous le sens
-qu'elle touche, ou une seule fois au bas de la carte quand elle les touche tous. Sur iOS, « Ajouter au widget » suit les cartes.
+qu'elle touche, ou une seule fois au bas de la carte quand elle les touche tous. Sur iOS, « Ajouter au widget » est la dernière rangée.
 
 Chaque couleur a un seul sens : la palette de la ligne pour son badge et sa voie, le vert pour le
-direct, le gris pour l'horaire prévu, l'orange pour un écart à l'horaire (« À l'heure » n'a pas de couleur).
+direct, l'orange pour un écart à l'horaire (« À l'heure » n'a pas de couleur).
 Les sens d'un arrêt sont connus à toute heure (dessertes des quais et terminus, `LineTermini`).
 
 Les quais d'un arrêt, les bouts de ligne et la fiche horaire de chaque sens répondent chacun de leur côté. `StopSheetAnswers` (module

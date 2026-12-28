@@ -1,7 +1,7 @@
 import Shared
 import SwiftUI
 
-/// La fiche d'un arrêt touché sur la carte : une carte par ligne, celles qu'on suit d'abord, avec le prochain passage dans chaque sens et le
+/// La fiche d'un arrêt touché sur la carte : une liste du système, une section par ligne, celles qu'on suit d'abord, avec le prochain passage dans chaque sens et le
 /// véhicule qui vient (parité Android StopSheet).
 struct StopSheet: View {
     let stop: MergedStop
@@ -65,45 +65,50 @@ struct StopSheet: View {
         }
     }
 
+    /// Relue chaque minute, pour les coupures qui commencent et les retours annoncés ; les délais, eux, avancent dans leur rangée.
     private var page: some View {
-        let lines = model.sheet.lines(followed: followedLines)
-        let equipment = stationNews.map { stop.equipment(in: $0, nowEpoch: Int64(Date().timeIntervalSince1970)) }
-        return ScrollViewReader { list in
-            VStack(spacing: 0) {
-                header(liftAlert: equipment?.alert) { withAnimation { list.scrollTo(Self.equipmentCard, anchor: .top) } }
-                if lines.count >= Int(Shared.StopSheet.companion.LINES_WITH_SHORTCUTS) {
-                    shortcuts(lines.map(\.line)) { line in withAnimation { list.scrollTo(line, anchor: .top) } }
-                }
-                ScrollView {
-                    VStack(spacing: 10) {
-                        if let notice = model.sheet.notice {
-                            StopNoticeView(notice: notice) { Task { await model.retry() } }
-                        } else {
-                            cards(lines)
-                        }
-                        if let equipment, equipment.isAnythingOut {
-                            StopEquipmentCard(equipment: equipment).id(Self.equipmentCard)
-                        }
-                        if model.sheet.notice == nil {
-                            if let allClear = equipment?.allClear {
-                                Text(allClear)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                                    .padding(.top, 6)
-                            }
-                            widgetButton
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .padding(.bottom, 24)
-                }
-            }
+        TimelineView(.everyMinute) { context in
+            page(nowEpoch: context.date.epochMs / 1000)
         }
     }
 
-    private static let equipmentCard = "équipements"
+    private func page(nowEpoch: Int64) -> some View {
+        let lines = model.sheet.lines(followed: followedLines)
+        let stopCuts = stop.networkCuts(in: networkCuts, nowEpoch: nowEpoch)
+        let equipment = stationNews.map { stop.equipment(in: $0, nowEpoch: nowEpoch) }
+        return ScrollViewReader { list in
+            VStack(spacing: 0) {
+                header(liftAlert: equipment?.alert) { withAnimation { list.scrollTo(StopEquipmentCard.firstRow, anchor: .top) } }
+                if lines.count >= Int(Shared.StopSheet.companion.LINES_WITH_SHORTCUTS) {
+                    shortcuts(lines) { line in withAnimation { list.scrollTo(line.rows[0].group.key, anchor: .top) } }
+                }
+                List {
+                    if let notice = model.sheet.notice {
+                        StopNoticeView(notice: notice) { Task { await model.retry() } }
+                            .listRowBackground(Color.clear)
+                    } else {
+                        ForEach(lines, id: \.line) { line in
+                            LineBoardCard(
+                                line: line, cuts: stopCuts, nowEpoch: nowEpoch,
+                                onShowTimetable: { timetableRequest = request(for: $0.group) }, onLocate: locate
+                            )
+                        }
+                    }
+                    if let equipment, equipment.isAnythingOut { StopEquipmentCard(equipment: equipment) }
+                    if model.sheet.notice == nil {
+                        Section {
+                            widgetButton
+                        } footer: {
+                            if let allClear = equipment?.allClear { Text(allClear) }
+                        }
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .listSectionSpacing(.compact)
+                .contentMargins(.top, 8, for: .scrollContent)
+            }
+        }
+    }
 
     private func header(liftAlert: String?, onShowLifts: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 12) {
@@ -126,61 +131,44 @@ struct StopSheet: View {
             Spacer(minLength: 0)
             CloseButton { dismiss() }
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 16)
+        .scenePadding(.horizontal)
         .padding(.top, 22)
         .padding(.bottom, 8)
     }
 
     /// Les lignes de l'arrêt : toucher un badge mène à sa carte.
-    private func shortcuts(_ lines: [String], onSelect: @escaping (String) -> Void) -> some View {
+    private func shortcuts(_ lines: [StopLine], onSelect: @escaping (StopLine) -> Void) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                ForEach(lines, id: \.self) { line in
+                ForEach(lines, id: \.line) { line in
                     Button { onSelect(line) } label: {
-                        LineBadge(line: line, size: 13)
+                        LineBadge(line: line.line, size: 13)
                             .padding(.horizontal, 3)
                             .padding(.vertical, 8)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(NetworkCuts.shared.lineName(line: line))
+                    .accessibilityLabel(NetworkCuts.shared.lineName(line: line.line))
                 }
             }
-            .padding(.horizontal, 17)
+            // Le premier badge s'aligne sur le nom de l'arrêt, malgré la marge qui l'agrandit sous le doigt
+            .padding(.horizontal, -3)
+            .scenePadding(.horizontal)
         }
     }
 
-    /// Une carte par ligne, recalculée chaque seconde : aucun délai ne reste figé entre deux rafraîchissements. Seules celles qui sont à
-    /// l'écran existent : un grand pôle en compte une vingtaine.
-    private func cards(_ lines: [StopLine]) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let nowMs = context.date.epochMs
-            let stopCuts = stop.networkCuts(in: networkCuts, nowEpoch: nowMs / 1000)
-            LazyVStack(spacing: 10) {
-                ForEach(lines, id: \.line) { line in
-                    LineBoardCard(
-                        line: line, cuts: stopCuts, nowMs: nowMs,
-                        onShowTimetable: { timetableRequest = request(for: $0.group) }, onLocate: locate
-                    )
-                }
-            }
-        }
-    }
-
-    /// Ajout de l'arrêt à un widget, sous les passages et sans fond : l'essentiel de la fiche reste en haut.
+    /// Ajout de l'arrêt à un widget, en dernière rangée : l'essentiel de la fiche reste en haut.
     private var widgetButton: some View {
         Button {
             showWidgetSheet = true
         } label: {
-            Label("Ajouter au widget", systemImage: "plus.rectangle.on.rectangle")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.appAccent)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .contentShape(Rectangle())
+            StopSheetRow {
+                Image(systemName: "plus.rectangle.on.rectangle")
+            } content: {
+                Text("Ajouter au widget")
+            }
+            .foregroundStyle(Color.appAccent)
         }
-        .buttonStyle(.plain)
     }
 
     private func locate(_ approaching: Shared.Vehicle) {
@@ -208,6 +196,31 @@ struct StopSheet: View {
         model.sheet.rows.map(\.group).map { group in
             let stopId = group.stopId.map { Int(truncating: $0) } ?? Int(stop.stops[0].id)
             return WidgetStop(stopId: stopId, stopName: stop.nom, line: group.line, direction: group.terminus)
+        }
+    }
+}
+
+/// Une rangée de la fiche d'un arrêt : son signe (badge de ligne ou pictogramme) dans une colonne de même largeur partout, et tous les textes
+/// partent du même bord. Avec un très grand texte, le signe passe au-dessus et laisse toute la largeur.
+struct StopSheetRow<Mark: View, Content: View>: View {
+    @ViewBuilder let mark: Mark
+    @ViewBuilder let content: Content
+    @ScaledMetric(relativeTo: .body) private var markWidth: CGFloat = 46
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                mark
+                content.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                mark.frame(width: markWidth)
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            }
         }
     }
 }
