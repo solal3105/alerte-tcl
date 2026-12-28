@@ -58,8 +58,14 @@ class SchoolHolidaysTest(unittest.TestCase):
         periods = holidays.parse_school_holidays([TOUSSAINT, longer, TOUSSAINT], TODAY)
         self.assertEqual([[ms("2026-10-16T22:00:00+00:00"), ms("2026-11-02T23:00:00+00:00")]], periods)
 
+    def test_a_period_without_length_is_ignored(self):
+        bridge = record("Pont de l'Ascension", "2027-05-07T00:00:00+02:00", "2027-05-07T00:00:00+02:00")
+        periods = holidays.parse_school_holidays([TOUSSAINT, NOEL, HIVER, bridge], TODAY)
+        self.assertEqual(3, len(periods))
+        self.assertIsNone(holidays.school_holidays_defect(periods))
+
     def test_periods_ended_long_ago_are_dropped(self):
-        old = record("Vacances de Printemps", "2025-04-19T00:00:00+02:00", "2025-05-05T00:00:00+02:00")
+        old = record("Vacances de Printemps", "2021-04-10T00:00:00+02:00", "2021-04-26T00:00:00+02:00")
         self.assertEqual(1, len(holidays.parse_school_holidays([old, TOUSSAINT], TODAY)))
 
     def test_defects(self):
@@ -76,6 +82,11 @@ class CalendarChoiceTest(unittest.TestCase):
 
     def test_a_sound_answer_replaces_the_published_holidays(self):
         self.assertEqual((self.FETCHED, None), holidays.choose_school_holidays(self.FETCHED, self.PUBLISHED))
+
+    def test_past_holidays_the_ministry_no_longer_gives_are_kept(self):
+        older = [[self.FETCHED[0][0] - 60 * DAY_MS, self.FETCHED[0][0] - 45 * DAY_MS]]
+        chosen, reason = holidays.choose_school_holidays(self.FETCHED, older + self.PUBLISHED)
+        self.assertEqual((older + self.FETCHED, None), (chosen, reason))
 
     def test_without_answer_the_published_holidays_are_kept(self):
         chosen, reason = holidays.choose_school_holidays(None, self.PUBLISHED)
