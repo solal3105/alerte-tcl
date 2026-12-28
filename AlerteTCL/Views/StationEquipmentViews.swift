@@ -55,7 +55,7 @@ struct StopEquipmentCard: View {
             }
             if let title = equipment.escalatorsTitle {
                 if !equipment.lifts.isEmpty { Divider() }
-                EquipmentRow(notices: equipment.escalators) {
+                EquipmentRow(notices: equipment.escalators, detailsIndent: 30) {
                     HStack(spacing: 10) {
                         EquipmentSymbol(isLift: false)
                         Text(title).font(.subheadline.weight(.semibold))
@@ -68,9 +68,10 @@ struct StopEquipmentCard: View {
     }
 }
 
-/// Une rangée qui déplie des équipements hors service.
+/// Une rangée qui déplie des équipements hors service, alignés sur le texte de son titre (`detailsIndent`).
 private struct EquipmentRow<Title: View>: View {
     let notices: [EquipmentNotice]
+    var detailsIndent: CGFloat = 0
     @ViewBuilder let title: Title
     @State private var isOpen = false
 
@@ -95,6 +96,7 @@ private struct EquipmentRow<Title: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in EquipmentNoticeView(notice: notice) }
                 }
+                .padding(.leading, detailsIndent)
                 .padding(.bottom, 14)
             }
         }

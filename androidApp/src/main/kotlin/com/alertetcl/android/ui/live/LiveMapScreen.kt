@@ -51,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import com.alertetcl.android.ui.components.BottomSheet
 import com.alertetcl.shared.util.DemoShowcase
 import com.alertetcl.shared.models.VehicleModel
@@ -1014,7 +1015,8 @@ fun LiveMapScreen(
         BottomSheet(onDismiss = close, dragHandle = null) { SheetText { VehicleSheet(v, onClose = close) } }
     }
     selectedStop.value?.let { stop ->
-        BottomSheet(onDismiss = { selectedStop.value = null }) {
+        val sheetState = rememberModalBottomSheetState()
+        BottomSheet(onDismiss = { selectedStop.value = null }, state = sheetState) {
             SheetText {
                 StopSheet(
                     stop = stop,
@@ -1026,6 +1028,7 @@ fun LiveMapScreen(
                         vm.focusOnStop(StopLineFocus.forVehicle(vehicle))
                         fitCamera(mapLibreMap, listOf(LatLng(vehicle.latitude, vehicle.longitude), LatLng(stop.latitude, stop.longitude)))
                     },
+                    expand = { sheetState.expand() },
                     onClose = { selectedStop.value = null }
                 )
             }
