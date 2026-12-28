@@ -39,41 +39,42 @@ struct StopLiftAlert: View {
     }
 }
 
-/// Sous les passages d'un arrêt : ses ascenseurs hors service, puis ses escaliers mécaniques, repliés.
+/// Sous les passages d'un arrêt, une section de la liste : ses ascenseurs hors service, puis ses escaliers mécaniques, repliés.
 struct StopEquipmentCard: View {
+    /// La première rangée, où mène « Ascenseur hors service ».
+    static let firstRow = "équipements"
     let equipment: StopEquipment
-    /// La largeur du pictogramme et de l'écart qui le suit, à la taille de texte choisie.
-    @ScaledMetric(relativeTo: .body) private var detailsIndent: CGFloat = 30
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Section {
             ForEach(Array(equipment.lifts.enumerated()), id: \.offset) { index, notice in
-                if index > 0 { Divider() }
-                HStack(alignment: .top, spacing: 10) {
+                StopSheetRow {
                     EquipmentSymbol(isLift: true)
+                } content: {
                     EquipmentNoticeView(notice: notice)
                 }
-                .padding(.vertical, 14)
+                .id(index == 0 ? Self.firstRow : "\(Self.firstRow) \(index)")
             }
             if let title = equipment.escalatorsTitle {
-                if !equipment.lifts.isEmpty { Divider() }
-                EquipmentRow(notices: equipment.escalators, detailsIndent: detailsIndent) {
-                    HStack(spacing: 10) {
+                DisclosureGroup {
+                    ForEach(Array(equipment.escalators.enumerated()), id: \.offset) { _, notice in
+                        StopSheetRow { Color.clear.frame(height: 1) } content: { EquipmentNoticeView(notice: notice) }
+                    }
+                } label: {
+                    StopSheetRow {
                         EquipmentSymbol(isLift: false)
-                        Text(title).font(.subheadline.weight(.semibold))
+                    } content: {
+                        Text(title).font(.headline)
                     }
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
-/// Une rangée qui déplie des équipements hors service, alignés sur le texte de son titre (`detailsIndent`).
+/// Une rangée de la page d'une ligne, qui déplie des équipements hors service.
 private struct EquipmentRow<Title: View>: View {
     let notices: [EquipmentNotice]
-    var detailsIndent: CGFloat = 0
     @ViewBuilder let title: Title
     @State private var isOpen = false
 
@@ -98,7 +99,6 @@ private struct EquipmentRow<Title: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in EquipmentNoticeView(notice: notice) }
                 }
-                .padding(.leading, detailsIndent)
                 .padding(.bottom, 14)
             }
         }
@@ -111,7 +111,7 @@ private struct EquipmentNoticeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if let title = notice.title { Text(title).fontWeight(.semibold) }
+            if let title = notice.title { Text(title).font(.headline) }
             if let place = notice.place { Text(place) }
             if let back = notice.back { note(back) }
             ForEach(Array(notice.advice.enumerated()), id: \.offset) { _, advice in
@@ -126,7 +126,7 @@ private struct EquipmentNoticeView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.footnote).foregroundStyle(.secondary)
+        Text(text).foregroundStyle(.secondary)
     }
 }
 

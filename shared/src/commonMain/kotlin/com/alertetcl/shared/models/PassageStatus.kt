@@ -60,7 +60,7 @@ data class PassageStatus(
     }
 
     /**
-     * La petite ligne sous le gros texte : l'heure exacte quand elle est à venir (« 22:54 », « prévu
+     * Ce qui accompagne le gros texte : l'heure exacte quand elle est à venir (« 22:54 », « prévu
      * 23:33 »), « demain » ou « prévu » quand le gros texte est déjà une heure, rien sinon.
      */
     fun caption(nowEpochMs: Long): String? = when {
@@ -100,6 +100,10 @@ object PassageTexts {
 
     /** Sur une ligne ou deux : avec une espace insécable, le point ne commence jamais la seconde. */
     private fun joined(vararg parts: String?): String? = parts.filterNotNull().joinToString("\u00A0· ").ifEmpty { null }
+
+    /** Les heures d'un sens, dans l'ordre et en une phrase, sous son terminus : « Prévu 14:34, puis 14:40 et 14:46 ». Null quand il n'y a rien. */
+    fun hours(board: LineBoard, nowEpochMs: Long): String? =
+        listOfNotNull(board.first?.caption(nowEpochMs), afterwards(board)).joinToString().ifEmpty { null }?.replaceFirstChar { it.uppercase() }
 
     /**
      * Ce qui vient après le premier passage : « puis 23:20 et 23:35 », « puis 23:35, dernier à 00:12 », « dernier passage, puis demain 05:12 et

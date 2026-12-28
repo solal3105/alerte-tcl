@@ -1,129 +1,93 @@
 import Shared
 import SwiftUI
 
-/// Une ligne à l'arrêt, en une carte : son badge une seule fois, puis ses sens l'un sous l'autre. Tout vient de `LineBoard` (`StopBoard`,
-/// module partagé), recalculé chaque seconde avec `nowMs`.
+/// Une ligne à l'arrêt : une section de la liste, une rangée par sens. Tout vient de `LineBoard` (`StopBoard`, module partagé).
 struct LineBoardCard: View {
     let line: StopLine
-    /// Les coupures qui touchent l'arrêt : celle qui vaut pour tous les sens ne se dit qu'une fois, au bas de la carte.
+    /// Les coupures qui touchent l'arrêt : celle qui vaut pour tous les sens ne se dit qu'une fois, en dernière rangée.
     let cuts: [NetworkCuts.StopCut]
-    let nowMs: Int64
+    let nowEpoch: Int64
     let onShowTimetable: (StopRow) -> Void
     /// Cadre la carte sur le véhicule d'un passage et l'arrêt.
     let onLocate: (Shared.Vehicle) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        // Avec un très grand texte, le badge passe au-dessus et laisse toute la largeur
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
-        layout {
-            LineBadge(line: line.line, size: 14)
-                .frame(minWidth: 46, alignment: .leading)
-                .padding(.top, textSize.isAccessibilitySize ? 14 : 0)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(line.rows.enumerated()), id: \.element.group.key) { index, row in
-                    if index > 0 { Divider() }
-                    DirectionBoard(
-                        board: row.board(cuts: cuts, nowEpochMs: nowMs), noPassage: row.noPassage, nowMs: nowMs,
-                        onShowTimetable: { onShowTimetable(row) }, onLocate: onLocate
-                    )
-                    if let cut = line.cut(row: row, cuts: cuts) { CutNoticeRow(stopCut: cut, nowEpoch: nowMs / 1000).padding(.bottom, 14) }
-                }
-                if let cut = line.cut(cuts: cuts) {
-                    Divider()
-                    CutNoticeRow(stopCut: cut, nowEpoch: nowMs / 1000)
-                        .padding(.vertical, 14)
-                }
+        Section {
+            ForEach(line.rows, id: \.group.key) { row in
+                DirectionRow(row: row, cuts: cuts, onShowTimetable: { onShowTimetable(row) }, onLocate: onLocate)
+                if let cut = line.cut(row: row, cuts: cuts) { CutNoticeRow(stopCut: cut, nowEpoch: nowEpoch) }
             }
+            if let cut = line.cut(cuts: cuts) { CutNoticeRow(stopCut: cut, nowEpoch: nowEpoch) }
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
-/// Un sens de la ligne : où elle va et, en gros à droite, dans combien de temps (délai ou état, jamais une heure passée) ; dessous, la suite,
-/// puis le véhicule qui vient quand on l'a reconnu. Toucher le haut ouvre tous ses horaires, toucher le véhicule le montre sur la carte.
-private struct DirectionBoard: View {
-    let board: LineBoard
-    let noPassage: String
-    let nowMs: Int64
+/// Un sens de la ligne : où elle va et, à droite, dans combien de temps (délai ou état, jamais une heure passée) ; dessous, ses heures en une
+/// phrase, puis le véhicule qui vient quand on l'a reconnu. Toucher le haut ouvre tous ses horaires, toucher le véhicule le montre sur la
+/// carte. Seule une rangée à l'écran se recalcule chaque seconde : un grand pôle en compte une quarantaine.
+private struct DirectionRow: View {
+    let row: StopRow
+    let cuts: [NetworkCuts.StopCut]
     let onShowTimetable: () -> Void
     let onLocate: (Shared.Vehicle) -> Void
 
     var body: some View {
-        Button(action: onShowTimetable) {
-            passages
-                .padding(.vertical, 13)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Ouvre tous les horaires")
-        if let first = board.first, let approach = first.approach {
-            ApproachRow(approach: approach, location: first.location, line: board.group.line, nowMs: nowMs) { onLocate(approach.vehicle) }
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let nowMs = context.date.epochMs
+            let board = row.board(cuts: cuts, nowEpochMs: nowMs)
+            StopSheetRow {
+                LineBadge(line: row.group.line, size: 13)
+            } content: {
+                VStack(alignment: .leading, spacing: 12) {
+                    Button(action: onShowTimetable) {
+                        passages(board, nowMs: nowMs)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Ouvre tous les horaires")
+                    if let first = board.first, let approach = first.approach {
+                        ApproachRow(approach: approach, location: first.location, line: row.group.line, nowMs: nowMs) { onLocate(approach.vehicle) }
+                    }
+                }
+            }
         }
     }
 
-    private var passages: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                // Attaché au dernier mot, le chevron ne commence jamais une ligne
-                Text("\(board.terminus)\u{00A0}\(Text(Image(systemName: "chevron.right")).font(.footnote.weight(.bold)).foregroundStyle(.tertiary))")
+    private func passages(_ board: LineBoard, nowMs: Int64) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(board.terminus)
                     .font(.headline)
-                    .accessibilityLabel(board.terminus)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let first = board.first { PassageHeadline(status: first, nowMs: nowMs, size: 25, wordSize: 19) }
+                if let first = board.first { PassageHeadline(status: first, nowMs: nowMs, font: .title3.weight(.semibold)) }
+                // Celui des listes du système, qui ne sait pas partager une rangée avec un second bouton
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-            if let first = board.first {
-                if let note = first.destinationNote { Text(note).font(.subheadline) }
-            } else {
-                Text(noPassage)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            let then = PassageTexts.shared.afterwards(board: board)
-            let caption = board.first?.caption(nowEpochMs: nowMs)
-            if then != nil || caption != nil {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(then ?? "")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let caption { Text(caption).layoutPriority(1) }
-                }
-                .font(.subheadline)
+            if let note = board.first?.destinationNote { Text(note) }
+            Text(PassageTexts.shared.hours(board: board, nowEpochMs: nowMs) ?? row.noPassage)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
-            }
         }
+        .font(.subheadline)
         .multilineTextAlignment(.leading)
     }
 }
 
-/// Le gros texte d'un passage : un délai, un mot (« À l'approche ») ou une heure. Le point vert qui le précède dit que le véhicule est suivi en
-/// direct ; un horaire seulement prévu est en gris. Le même rendu sert à la fiche d'arrêt et à la fiche horaire.
+/// Le gros texte d'un passage : un délai, un mot (« À l'approche ») ou une heure. Seul le point vert qui le précède dit que le véhicule est
+/// suivi en direct. Le même rendu sert à la fiche d'arrêt et à la fiche horaire.
 struct PassageHeadline: View {
     let status: PassageStatus
     let nowMs: Int64
-    @ScaledMetric private var size: CGFloat
-    @ScaledMetric private var wordSize: CGFloat
-
-    /// - Parameters:
-    ///   - size: la taille d'un délai ou d'une heure.
-    ///   - wordSize: celle d'un mot, plus long.
-    init(status: PassageStatus, nowMs: Int64, size: CGFloat, wordSize: CGFloat) {
-        self.status = status
-        self.nowMs = nowMs
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .title2)
-        _wordSize = ScaledMetric(wrappedValue: wordSize, relativeTo: .title2)
-    }
+    /// Celle d'un délai ou d'une heure ; un mot, plus long, s'écrit comme un titre de rangée.
+    let font: Font
 
     var body: some View {
         let isLive = status.phase.isLive
         Text(status.headline(nowEpochMs: nowMs))
-            .font(.system(size: status.phase == .approaching ? wordSize : size, weight: .bold, design: .rounded))
+            .font(status.phase == .approaching ? .headline : font)
             .monospacedDigit()
-            .foregroundStyle(isLive ? Color.primary : Color.secondary)
             .lineLimit(1)
             .fixedSize()
             // Le point est posé devant le texte sans compter dans l'alignement : la ligne de base reste celle du texte
@@ -198,7 +162,6 @@ private struct ApproachRow: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.bottom, 13)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

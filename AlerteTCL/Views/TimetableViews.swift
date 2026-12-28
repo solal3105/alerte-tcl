@@ -563,7 +563,7 @@ private struct TimetableDayList: View {
 
     private func liveRow(_ status: PassageStatus, nowMs: Int64) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            PassageHeadline(status: status, nowMs: nowMs, size: 17, wordSize: 17)
+            PassageHeadline(status: status, nowMs: nowMs, font: .headline)
                 .layoutPriority(1)
             if let detail = PassageTexts.shared.rowDetail(status: status, nowEpochMs: nowMs) {
                 Text(detail)
