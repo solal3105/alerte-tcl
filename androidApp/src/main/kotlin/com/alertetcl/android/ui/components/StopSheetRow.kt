@@ -23,19 +23,19 @@ private val isStacked: Boolean @Composable get() = LocalDensity.current.fontScal
 
 /**
  * Une rangée de la fiche d'un arrêt : son signe [mark] (badge de ligne ou pictogramme) dans une colonne de même largeur partout, et tous les
- * textes partent du même bord. Sans signe, la colonne reste vide.
+ * textes partent du même bord. Sans signe, elle est la suite de la rangée du dessus : rien ne l'en écarte et la colonne reste vide.
  */
 @Composable
-internal fun StopSheetRow(modifier: Modifier = Modifier, mark: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    val row = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+internal fun StopSheetRow(modifier: Modifier = Modifier, mark: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    val row = modifier.fillMaxWidth().padding(start = 16.dp, top = if (mark == null) 0.dp else 12.dp, end = 16.dp, bottom = 12.dp)
     if (isStacked) {
         Column(row, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            mark()
+            mark?.invoke()
             content()
         }
     } else {
         Row(row, horizontalArrangement = Arrangement.spacedBy(MARK_GAP)) {
-            Box(Modifier.width(MARK_WIDTH), contentAlignment = Alignment.TopCenter) { mark() }
+            Box(Modifier.width(MARK_WIDTH), contentAlignment = Alignment.TopCenter) { mark?.invoke() }
             Box(Modifier.weight(1f)) { content() }
         }
     }
