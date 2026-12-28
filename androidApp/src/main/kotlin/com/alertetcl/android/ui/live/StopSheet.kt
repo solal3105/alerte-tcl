@@ -80,6 +80,8 @@ internal fun StopSheet(
     onTimetable: (TimetableStart.ForStop) -> Unit,
     /** Cadre la carte sur un véhicule en approche et l'arrêt. */
     onLocateVehicle: (Vehicle) -> Unit,
+    /** Déploie la feuille : à mi-hauteur, ce qui suit les passages est sous le bord de l'écran. */
+    expand: suspend () -> Unit,
     onClose: () -> Unit
 ) {
     // Tout ce qui répond à la fiche, et ce qu'il faut en montrer (module partagé). Les réponses arrivent souvent au même instant : la
@@ -157,7 +159,12 @@ internal fun StopSheet(
         )
         equipment?.alert?.let { alert ->
             // La carte des équipements suit celles des lignes ou, quand il n'y en a pas, ce qui le dit
-            StopLiftAlert(alert, onShowDetails = { scope.launch { list.animateScrollToItem(lines.size + if (sheet.notice == null) 0 else 1) } })
+            StopLiftAlert(alert, onShowDetails = {
+                scope.launch {
+                    expand()
+                    list.animateScrollToItem(lines.size + if (sheet.notice == null) 0 else 1)
+                }
+            })
         }
         if (lines.size >= StopSheet.LINES_WITH_SHORTCUTS) {
             LineShortcuts(lines.map { it.line }, onSelect = { index -> scope.launch { list.animateScrollToItem(index) } })

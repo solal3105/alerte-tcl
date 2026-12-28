@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alertetcl.android.ui.components.WhileShown
@@ -98,7 +99,7 @@ internal fun StopEquipmentCard(equipment: StopEquipment) {
             }
             equipment.escalatorsTitle?.let { title ->
                 if (equipment.lifts.isNotEmpty()) EquipmentDivider()
-                EquipmentRow(equipment.escalators) {
+                EquipmentRow(equipment.escalators, detailsIndent = 30.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         EquipmentSymbol(isLift = false)
                         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -109,9 +110,9 @@ internal fun StopEquipmentCard(equipment: StopEquipment) {
     }
 }
 
-/** Une rangée qui déplie des équipements hors service. */
+/** Une rangée qui déplie des équipements hors service, alignés sur le texte de son titre ([detailsIndent]). */
 @Composable
-private fun EquipmentRow(notices: List<EquipmentNotice>, title: @Composable () -> Unit) {
+private fun EquipmentRow(notices: List<EquipmentNotice>, detailsIndent: Dp = 0.dp, title: @Composable () -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (isOpen) 180f else 0f, label = "chevron")
     Column {
@@ -127,7 +128,7 @@ private fun EquipmentRow(notices: List<EquipmentNotice>, title: @Composable () -
             Icon(Icons.Filled.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.rotate(turn))
         }
         AnimatedVisibility(isOpen) {
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.padding(start = 14.dp + detailsIndent, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 notices.forEach { EquipmentNoticeText(it) }
             }
         }
