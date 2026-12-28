@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -37,6 +39,7 @@ import com.alertetcl.android.ui.theme.Tokens
 import com.alertetcl.shared.models.EquipmentNotice
 import com.alertetcl.shared.models.StationLifts
 import com.alertetcl.shared.models.StationNews
+import com.alertetcl.shared.models.StopEquipment
 import com.alertetcl.shared.network.PhoneNetwork
 import com.alertetcl.shared.services.StationNewsService
 import com.alertetcl.shared.util.AppLogger
@@ -65,30 +68,40 @@ internal fun rememberStationNews(): StationNews? {
     return news
 }
 
-/** En haut de la fiche d'un arrêt : combien d'équipements y sont hors service ; la toucher dit lesquels. */
+/** Sous le nom d'un arrêt, quand un ascenseur y est hors service : le toucher mène à ce qu'on en sait, sous les passages. */
 @Composable
-internal fun StopEquipmentCard(title: String, notices: List<EquipmentNotice>) {
-    var isOpen by remember { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (isOpen) 180f else 0f, label = "chevron")
+internal fun StopLiftAlert(text: String, onShowDetails: () -> Unit) {
+    Row(
+        modifier = Modifier.padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = "Afficher les détails", onClick = onShowDetails)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        EquipmentSymbol(isLift = true)
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Sous les passages d'un arrêt : ses ascenseurs hors service, puis ses escaliers mécaniques, repliés. */
+@Composable
+internal fun StopEquipmentCard(equipment: StopEquipment) {
     Surface(shape = MaterialTheme.shapes.large, color = linesCardColor, modifier = Modifier.fillMaxWidth()) {
         Column {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clickable { isOpen = !isOpen }
-                    .semantics { stateDescription = if (isOpen) "Détails affichés" else "Détails masqués" }
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                EquipmentSymbol(isLift = notices.any { it.isLift })
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Icon(Icons.Filled.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.rotate(turn))
+            equipment.lifts.forEachIndexed { index, notice ->
+                if (index > 0) EquipmentDivider()
+                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EquipmentSymbol(isLift = true)
+                    EquipmentNoticeText(notice)
+                }
             }
-            AnimatedVisibility(isOpen) {
-                Column(Modifier.padding(horizontal = 14.dp)) {
-                    notices.forEach { notice ->
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        EquipmentNoticeText(notice, Modifier.padding(vertical = 13.dp))
+            equipment.escalatorsTitle?.let { title ->
+                if (equipment.lifts.isNotEmpty()) EquipmentDivider()
+                EquipmentRow(equipment.escalators) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EquipmentSymbol(isLift = false)
+                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -96,32 +109,67 @@ internal fun StopEquipmentCard(title: String, notices: List<EquipmentNotice>) {
     }
 }
 
-/** Un équipement hors service : ce qu'il relie, quand il revient et le conseil de TCL pour s'en passer. */
+/** Une rangée qui déplie des équipements hors service. */
 @Composable
-private fun EquipmentNoticeText(notice: EquipmentNotice, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(notice.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        notice.place?.let { Text(it, fontSize = 15.sp) }
-        notice.back?.let { Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        notice.advice?.let { Text(it, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
+private fun EquipmentRow(notices: List<EquipmentNotice>, title: @Composable () -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (isOpen) 180f else 0f, label = "chevron")
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .clickable { isOpen = !isOpen }
+                .semantics { stateDescription = if (isOpen) "Détails affichés" else "Détails masqués" }
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.weight(1f)) { title() }
+            Icon(Icons.Filled.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.rotate(turn))
+        }
+        AnimatedVisibility(isOpen) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                notices.forEach { EquipmentNoticeText(it) }
+            }
+        }
     }
 }
 
-/** Sur la page d'une ligne : ses stations dont un ascenseur est hors service. */
+/** Un équipement hors service : ce qu'il relie, quand il revient et comment s'en passer. */
+@Composable
+private fun EquipmentNoticeText(notice: EquipmentNotice) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        notice.title?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        notice.place?.let { Text(it, fontSize = 15.sp) }
+        notice.back?.let { EquipmentNote(it) }
+        notice.advice.forEach { advice ->
+            EquipmentNote(advice.label, Modifier.padding(top = 7.dp))
+            Text(advice.text, fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun EquipmentNote(text: String, modifier: Modifier = Modifier) {
+    Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+@Composable
+private fun EquipmentDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** Sur la page d'une ligne : ses stations dont un ascenseur est hors service ; en toucher une dit lequel et comment s'en passer. */
 @Composable
 internal fun LineLiftsSection(stations: List<StationLifts>) {
     if (stations.isEmpty()) return
     LinesSectionTitle(StationNews.LINE_TITLE)
-    stations.forEach { station ->
-        LinesCard(shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    EquipmentSymbol(isLift = true)
-                    Text(station.station, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                }
-                station.notices.forEachIndexed { index, notice ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    EquipmentNoticeText(notice)
+    LinesCard {
+        stations.forEachIndexed { index, station ->
+            if (index > 0) EquipmentDivider()
+            EquipmentRow(station.notices) {
+                Column {
+                    Text(station.station, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    station.note?.let { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
@@ -130,5 +178,5 @@ internal fun LineLiftsSection(stations: List<StationLifts>) {
 
 @Composable
 private fun EquipmentSymbol(isLift: Boolean) {
-    Icon(if (isLift) Icons.Filled.Elevator else Icons.Filled.Escalator, contentDescription = null, tint = Tokens.warning, modifier = Modifier.size(24.dp))
+    Icon(if (isLift) Icons.Filled.Elevator else Icons.Filled.Escalator, contentDescription = null, tint = Tokens.warning, modifier = Modifier.size(20.dp))
 }

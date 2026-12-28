@@ -37,21 +37,35 @@ data class StationOutage(
 
 /** Un équipement indisponible, tel qu'il s'écrit. */
 data class EquipmentNotice(
-    val isLift: Boolean,
-    val title: String,
+    /** « Ascenseur en panne » ; null quand le titre de sa rangée le dit déjà. */
+    val title: String?,
     /** Ce qu'il relie. */
     val place: String?,
-    /** Quand TCL annonce son retour ; null quand l'heure annoncée est passée. */
+    /** Quand TCL annonce son retour ; null quand l'heure annoncée est passée, ou déjà écrite au-dessus. */
     val back: String?,
-    /** Le conseil de TCL pour s'en passer. */
-    val advice: String?
+    /** Comment s'en passer, d'après TCL. */
+    val advice: List<EquipmentAdvice>
 )
 
-/** Ce que la fiche d'un arrêt dit de ses équipements. [title] manque quand aucun n'est signalé, [allClear] quand on ne peut pas l'affirmer. */
-data class StopEquipment(val title: String?, val notices: List<EquipmentNotice>, val allClear: String?)
+/** Un conseil de TCL et ce à quoi il sert : « Pour sortir ». */
+data class EquipmentAdvice(val label: String, val text: String)
 
-/** Une station d'une ligne où des ascenseurs sont indisponibles. */
-data class StationLifts(val station: String, val notices: List<EquipmentNotice>)
+/** Ce que la fiche d'un arrêt dit de ses équipements. */
+data class StopEquipment(
+    /** Sous le nom de l'arrêt, avant les passages ; null quand aucun ascenseur n'est en cause. */
+    val alert: String? = null,
+    val lifts: List<EquipmentNotice> = emptyList(),
+    /** Le titre de la rangée qui déplie [escalators] ; null quand aucun n'est en cause. */
+    val escalatorsTitle: String? = null,
+    val escalators: List<EquipmentNotice> = emptyList(),
+    /** Null quand on ne peut pas l'affirmer. */
+    val allClear: String? = null
+) {
+    val isAnythingOut: Boolean get() = alert != null || escalatorsTitle != null
+}
+
+/** Une station d'une ligne où des ascenseurs sont indisponibles : [note] se lit sous son nom, [notices] quand on la déplie. */
+data class StationLifts(val station: String, val note: String?, val notices: List<EquipmentNotice>)
 
 /**
  * Les équipements indisponibles des stations, et quand on l'a appris. Grand Lyon ne publie que ceux qui ne marchent pas, jamais la liste de
@@ -81,12 +95,21 @@ class StationNews internal constructor(file: StationOutagesFile, stops: List<Tra
 
     fun atStop(stop: MergedStop, nowEpoch: Long): StopEquipment {
         val here = if (isKnown(nowEpoch)) located.filter { item -> stop.stops.any { it.id in item.quays } }.map { it.outage } else emptyList()
-        val lifts = here.count { it.isLift }
-        val counts = listOfNotNull(count(lifts, "ascenseur", "ascenseurs"), count(here.size - lifts, "escalier mécanique", "escaliers mécaniques"))
+        val (lifts, escalators) = here.partition { it.isLift }
         return StopEquipment(
-            title = if (counts.isEmpty()) null else "${counts.joinToString(" et ")} hors service",
-            notices = here.map { notice(it, nowEpoch) },
-            allClear = "Aucune panne d'ascenseur signalée par TCL".takeIf { lifts == 0 && stop.pmr && isUpToDate(nowEpoch) && stop.isUnderground }
+            alert = when (lifts.size) {
+                0 -> null
+                1 -> "Ascenseur hors service"
+                else -> "${lifts.size} ascenseurs hors service"
+            },
+            lifts = lifts.map { notice(it, nowEpoch, isTitled = true) },
+            escalatorsTitle = when (escalators.size) {
+                0 -> null
+                1 -> "1 escalier mécanique hors service"
+                else -> "${escalators.size} escaliers mécaniques hors service"
+            },
+            escalators = escalators.map { notice(it, nowEpoch) },
+            allClear = "Aucune panne d'ascenseur signalée par TCL".takeIf { lifts.isEmpty() && stop.pmr && isUpToDate(nowEpoch) && stop.isUnderground }
         )
     }
 
@@ -95,7 +118,11 @@ class StationNews internal constructor(file: StationOutagesFile, stops: List<Tra
         if (!isKnown(nowEpoch)) return emptyList()
         return located.filter { it.outage.isLift && line in it.lines }
             .groupBy({ it.stationName }) { notice(it.outage, nowEpoch) }
-            .map { (station, notices) -> StationLifts(station, notices) }
+            .map { (station, notices) ->
+                val only = notices.singleOrNull()
+                if (only == null) StationLifts(station, "${notices.size} ascenseurs", notices)
+                else StationLifts(station, only.back, listOf(only.copy(back = null)))
+            }
             .sortedBy { DirectionMatching.normalize(it.station) }
     }
 
@@ -119,30 +146,38 @@ class StationNews internal constructor(file: StationOutagesFile, stops: List<Tra
         private const val KNOWN_SECONDS = 60 * 60L
         private const val UPDATED_SECONDS = 3 * 60 * 60L
 
-        private fun count(number: Int, one: String, several: String): String? = when (number) {
-            0 -> null
-            1 -> "1 $one"
-            else -> "$number $several"
-        }
-
-        private fun notice(outage: StationOutage, nowEpoch: Long): EquipmentNotice {
+        /** [isTitled] : faux quand ce qui précède dit déjà de quel équipement il s'agit. */
+        private fun notice(outage: StationOutage, nowEpoch: Long, isTitled: Boolean = false): EquipmentNotice {
             val state = when {
                 outage.cause.startsWith("Panne") -> "en panne"
                 outage.cause.startsWith("Entretien") -> "en entretien"
                 else -> "hors service"
             }
+            val place = sentence(outage.place)
             return EquipmentNotice(
-                isLift = outage.isLift,
-                title = (if (outage.isLift) "Ascenseur " else "Escalier mécanique ") + state,
-                place = sentence(outage.place),
+                title = ((if (outage.isLift) "Ascenseur " else "Escalier mécanique ") + state).takeIf { isTitled || place == null },
+                place = place,
                 back = back(parsePassageEpoch(outage.end), nowEpoch),
-                advice = sentence(outage.advice)
+                advice = advice(outage.advice)
             )
+        }
+
+        private val ADVICE_START = Regex("(?:^|\\. )(Pour accéder au quai|Pour sortir) ?[:,] ?")
+
+        /** TCL écrit le plus souvent « Pour accéder au quai : … Pour sortir, … » : chaque trajet se lit alors à part. */
+        private fun advice(text: String): List<EquipmentAdvice> {
+            val whole = sentence(text) ?: return emptyList()
+            val starts = ADVICE_START.findAll(whole).toList()
+            if (starts.firstOrNull()?.range?.first != 0) return listOf(EquipmentAdvice("Message de TCL", whole))
+            return starts.mapIndexedNotNull { index, start ->
+                val end = starts.getOrNull(index + 1)?.range?.first ?: whole.length
+                sentence(whole.substring(start.range.last + 1, end).removeSuffix("."))?.let { EquipmentAdvice(start.groupValues[1], it) }
+            }
         }
 
         /** Le texte de TCL, sans ses espaces en double et avec sa majuscule ; null s'il ne contient aucun mot. */
         private fun sentence(text: String): String? =
-            text.trim().replace(Regex("\\s+"), " ").takeIf { words -> words.any { it.isLetter() } }?.replaceFirstChar { it.uppercase() }
+            text.trim().replace(Regex("\\s+"), " ").replace(" ,", ",").takeIf { words -> words.any { it.isLetter() } }?.replaceFirstChar { it.uppercase() }
 
         /** « Retour annoncé aujourd'hui à 14 h 30 », « Retour annoncé le 31 janvier 2027 ». */
         private fun back(end: Long?, nowEpoch: Long): String? {

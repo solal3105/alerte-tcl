@@ -1,5 +1,6 @@
 package com.alertetcl.shared
 
+import com.alertetcl.shared.models.EquipmentAdvice
 import com.alertetcl.shared.models.StationLifts
 import com.alertetcl.shared.models.StationNews
 import com.alertetcl.shared.models.StationOutage
@@ -37,7 +38,7 @@ class StationNewsTest {
 
     private val outages = listOf(
         StationOutage("ESCALIER", "Flachet", listOf(46058, 42737), "du quai direction Vaulx-en-Velin La Soie jusqu'à la sortie cours Emile Zola", "Panne", "2027-01-15 17:30:00", "."),
-        StationOutage("ASCENSEUR", "Laurent Bonnevay", listOf(46061, 46060), "du quai direction Vaulx-en-Velin La Soie, accès à la mezzanine", "Panne", "2026-12-31 17:30:00", "Pour accéder au quai :  métro A direction Perrache, changement de quai à Cusset."),
+        StationOutage("ASCENSEUR", "Laurent Bonnevay", listOf(46061, 46060), "du quai direction Vaulx-en-Velin La Soie, accès à la mezzanine", "Panne", "2026-12-31 17:30:00", "Pour accéder au quai :  métro A direction Perrache, changement de quai à Cusset. Pour sortir, poursuivre jusqu'à Vaulx-en-Velin , revenir direction Perrache"),
         StationOutage("ASCENSEUR", "Hôtel de Ville L. Pradel", listOf(46052, 30156, 42743), "accès Mairie Annexe", "Panne", "2026-12-28 14:30:00"),
         StationOutage("ASCENSEUR", "IUT Feyssine", emptyList(), "Liaison entre les quais", "Panne", "2027-12-29 05:30:00", "Liaison impossible"),
         StationOutage("ESCALIER", "Gorge de Loup", listOf(30205, 30206), "sortie Place Basse", "Entretien programmé", null, "."),
@@ -51,45 +52,59 @@ class StationNewsTest {
     @Test
     fun aBrokenLiftSaysWhereUntilWhenAndHowToDoWithoutIt() {
         val equipment = news().at(46060)
-        assertEquals("1 ascenseur hors service", equipment.title)
+        assertEquals("Ascenseur hors service", equipment.alert)
+        assertNull(equipment.escalatorsTitle)
         assertNull(equipment.allClear)
-        with(equipment.notices.single()) {
-            assertTrue(isLift)
+        with(equipment.lifts.single()) {
             assertEquals("Ascenseur en panne", title)
             assertEquals("Du quai direction Vaulx-en-Velin La Soie, accès à la mezzanine", place)
             assertEquals("Retour annoncé le 31 décembre", back)
-            assertEquals("Pour accéder au quai : métro A direction Perrache, changement de quai à Cusset.", advice)
+            assertEquals(
+                listOf(
+                    EquipmentAdvice("Pour accéder au quai", "Métro A direction Perrache, changement de quai à Cusset"),
+                    EquipmentAdvice("Pour sortir", "Poursuivre jusqu'à Vaulx-en-Velin, revenir direction Perrache")
+                ),
+                advice
+            )
         }
     }
 
     @Test
-    fun liftsComeFirstAndEachCauseHasItsWord() {
+    fun anAdviceWrittenOtherwiseStaysWhole() {
+        assertEquals(listOf(EquipmentAdvice("Message de TCL", "Liaison impossible")), news().at(900).lifts.single().advice)
+        assertTrue(news().at(30205).run { lifts + escalators }.all { it.advice.isEmpty() }, "un point n'est pas un conseil")
+    }
+
+    @Test
+    fun escalatorsStayApartFromLifts() {
         val equipment = news().at(30205)
-        assertEquals("1 ascenseur et 2 escaliers mécaniques hors service", equipment.title)
-        assertEquals(listOf("Ascenseur en panne", "Escalier mécanique en entretien", "Escalier mécanique hors service"), equipment.notices.map { it.title })
-        // Demain, sans date, puis une heure déjà passée : elle ne s'écrit pas
-        assertEquals(listOf("Retour annoncé demain à 2 h 30", "Aucune date de retour annoncée", null), equipment.notices.map { it.back })
-        assertTrue(equipment.notices.all { it.advice == null }, "un point n'est pas un conseil")
+        assertEquals("Ascenseur hors service", equipment.alert)
+        assertEquals("Retour annoncé demain à 2 h 30", equipment.lifts.single().back)
+        assertEquals("2 escaliers mécaniques hors service", equipment.escalatorsTitle)
+        assertEquals(listOf("Sortie Place Basse", "Mezzanine sud"), equipment.escalators.map { it.place })
+        assertTrue(equipment.escalators.all { it.title == null }, "le titre de la rangée le dit déjà")
+        // Sans date, puis une heure déjà passée : elle ne s'écrit pas
+        assertEquals(listOf("Aucune date de retour annoncée", null), equipment.escalators.map { it.back })
     }
 
     @Test
     fun aReturnTheSameDayHasItsHourAndAnotherYearIsWritten() {
-        assertEquals("Retour annoncé aujourd'hui à 14 h 30", news().at(46052).notices.single().back)
-        assertEquals("Retour annoncé le 29 décembre 2027", news().at(900).notices.single().back)
+        assertEquals("Retour annoncé aujourd'hui à 14 h 30", news().at(46052).lifts.single().back)
+        assertEquals("Retour annoncé le 29 décembre 2027", news().at(900).lifts.single().back)
     }
 
     @Test
     fun aStationIsFoundByItsQuaysOrByItsNameAlongTheTram() {
-        assertEquals("1 escalier mécanique hors service", news().at(46058).title, "« Flachet » est « Flachet - Alain Gilles »")
-        assertEquals("1 ascenseur hors service", news().at(900).title, "le tram n'a pas de quais dans la liste des stations")
-        assertNull(news().at(901).title, "l'arrêt de bus du même nom n'est pas la station")
-        assertNull(news().at(700).title, "ni celui du trambus, quand les quais de la station sont connus")
+        assertEquals("1 escalier mécanique hors service", news().at(46058).escalatorsTitle, "« Flachet » est « Flachet - Alain Gilles »")
+        assertEquals("Ascenseur hors service", news().at(900).alert, "le tram n'a pas de quais dans la liste des stations")
+        assertFalse(news().at(901).isAnythingOut, "l'arrêt de bus du même nom n'est pas la station")
+        assertFalse(news().at(700).isAnythingOut, "ni celui du trambus, quand les quais de la station sont connus")
     }
 
     @Test
     fun nothingBrokenIsSaidOnlyWhereItIsTrueAndUseful() {
         val calm = "Aucune panne d'ascenseur signalée par TCL"
-        assertEquals(StopEquipment(null, emptyList(), calm), news().at(46050))
+        assertEquals(StopEquipment(allClear = calm), news().at(46050))
         assertEquals(calm, news().at(46058).allClear, "un escalier mécanique en panne n'empêche pas de prendre l'ascenseur")
         assertNull(news().at(46049).allClear, "Ampère n'est pas accessible en fauteuil")
         assertNull(news().at(901).allClear, "un arrêt de rue n'a pas d'ascenseur")
@@ -100,9 +115,9 @@ class StationNewsTest {
     @Test
     fun withoutNetworkForAnHourNothingIsKnownAnymore() {
         val old = news(readAt = now - 3600)
-        assertEquals(StopEquipment(null, emptyList(), null), old.at(46060))
+        assertEquals(StopEquipment(), old.at(46060))
         assertTrue(old.liftsOn("A", now).isEmpty())
-        assertNotNull(news(readAt = now - 3500).at(46060).title)
+        assertNotNull(news(readAt = now - 3500).at(46060).alert)
         assertTrue(news(readAt = now - 300).isOutdated(now))
         assertFalse(news(readAt = now - 299).isOutdated(now))
     }
@@ -114,5 +129,17 @@ class StationNewsTest {
         assertEquals(listOf("Hôtel de Ville L. Pradel"), stations("C"), "une station de correspondance est sur ses deux lignes")
         assertEquals(listOf("IUT Feyssine"), stations("T1"))
         assertTrue(stations("B").isEmpty())
+    }
+
+    @Test
+    fun aStationOfALineSaysItsReturnOnce() {
+        with(news().liftsOn("A", now).last()) {
+            assertEquals("Retour annoncé le 31 décembre", note)
+            assertNull(notices.single().back)
+            assertNull(notices.single().title)
+        }
+        val twice = StationNews(StationOutagesFile(1, null, outages + outages[1]), stops, now).liftsOn("A", now).last()
+        assertEquals("2 ascenseurs", twice.note)
+        assertEquals(listOf<String?>("Retour annoncé le 31 décembre", "Retour annoncé le 31 décembre"), twice.notices.map { it.back })
     }
 }
