@@ -10,11 +10,14 @@ et `bornes_p1`, probabilité d'au moins une place libre.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
+
 import lightgbm as lgb
 import numpy as np
 
 import reader
-from readings import Grid
+from readings import DAY, Grid
 
 # Les cinq déciles qu'affichent les applications : fourchettes 10-90 et 30-70 autour de la médiane.
 DECILES = (10, 30, 50, 70, 90)
@@ -26,8 +29,10 @@ CONTROL_HORIZONS = (1, 2, 4, 8, 12, 24, 48, 96)
 SAMPLE = 0.5
 # Blocs de temps pour l'habitude sans fuite : chaque ligne reçoit celle des trois autres blocs.
 HABIT_BLOCKS = 4
-# L'arrêt précoce se juge sur les 10 % les plus récents de l'entraînement.
+# L'arrêt précoce se juge sur les 10 % les plus récents de l'entraînement, et sur un jour sur sept des
+# périodes passées ajoutées (`Lesson`).
 VALIDATION_SHARE = 0.1
+LESSON_VALIDATION_DAYS = 7
 MAX_TREES = 300
 EARLY_STOPPING = 30
 PARAMS = dict(
@@ -157,9 +162,27 @@ def forest_json(booster: lgb.Booster) -> dict:
     return {"objectif": dump["objective"].split()[0], "arbres": [tree_arrays(tree) for tree in dump["tree_info"]]}
 
 
-def train(rows: dict, stations: list[dict], calendrier: dict, log) -> tuple[dict, dict, dict[str, lgb.Booster]]:
+def habit_of(rows: dict, stations: list[dict], calendrier: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Habitude des stations d'après toutes les lignes `rows`."""
+    return habit_table(rows, *reader.habit_slot(reader.variables(rows, stations, calendrier, None)))
+
+
+@dataclass
+class Lesson:
+    """Période passée dont le modèle doit aussi apprendre : ses lignes, et leurs variables."""
+    rows: dict
+    cols: dict[str, np.ndarray]
+
+
+def lesson(rows: dict, habit: tuple[np.ndarray, np.ndarray], stations: list[dict], calendrier: dict) -> Lesson:
+    """Période passée `rows`, dont chaque ligne porte l'habitude `habit`, relevée avant elle."""
+    return Lesson(rows, reader.variables(rows, stations, calendrier, habit))
+
+
+def train(rows: dict, stations: list[dict], calendrier: dict, log, lessons: Sequence[Lesson] = ()) -> tuple[dict, dict, dict[str, lgb.Booster]]:
     """Entraîne les dix-neuf modèles sur `rows` (lignes de `training_rows`). Rend les modèles et l'habitude au
-    format publié, ainsi que les modèles LightGBM eux-mêmes pour la contre-vérification du lecteur."""
+    format publié, ainsi que les modèles LightGBM eux-mêmes pour la contre-vérification du lecteur. Les
+    périodes passées `lessons` s'ajoutent à l'entraînement, jamais à l'habitude publiée."""
     cols = reader.variables(rows, stations, calendrier, None)
     type_jour, hour = reader.habit_slot(cols)
     target_time = rows["t0"] + rows["xq"] * reader.STEP
@@ -172,8 +195,12 @@ def train(rows: dict, stations: list[dict], calendrier: dict, log) -> tuple[dict
         table = habit_table(take(rows, others), type_jour[others], hour[others])
         habits[~others] = reader.habit_columns(table, rows["station"][~others], type_jour[~others], hour[~others])
     cols.update(zip(reader.HABIT, habits.T))
-    x = np.column_stack([cols[name] for name in VARIABLES])
-    validation = target_time >= np.quantile(target_time, 1 - VALIDATION_SHARE)
+    x = np.concatenate([np.column_stack([c[name] for name in VARIABLES]) for c in (cols, *(past.cols for past in lessons))])
+    validation = np.concatenate([
+        target_time >= np.quantile(target_time, 1 - VALIDATION_SHARE),
+        *(past.rows["t0"] // DAY % LESSON_VALIDATION_DAYS == 0 for past in lessons),
+    ])
+    seen = {name: np.concatenate([values, *(past.rows[name] for past in lessons)]) for name, values in rows.items()}
 
     def fit(name: str, target: np.ndarray, **params) -> lgb.Booster:
         def dataset(keep: np.ndarray) -> lgb.Dataset:
@@ -186,14 +213,14 @@ def train(rows: dict, stations: list[dict], calendrier: dict, log) -> tuple[dict
         log(f"  {name} : {booster.best_iteration} arbres")
         return booster
 
-    now, later = reader.bike_counts(rows["elec0"], rows["meca0"]), reader.bike_counts(rows["y_elec"], rows["y_meca"])
+    now, later = reader.bike_counts(seen["elec0"], seen["meca0"]), reader.bike_counts(seen["y_elec"], seen["y_meca"])
     boosters = {}
     for kind in reader.BIKES:
         # Quantiles appris sur l'écart à l'état actuel : à court terme la fourchette reste serrée autour du stock présent.
         delta = (later[kind] - now[kind]).astype(float)
         boosters.update({f"{kind}_q{k}": fit(f"{kind}_q{k}", delta, objective="quantile", alpha=k / 100) for k in DECILES})
         boosters[f"{kind}_p1"] = fit(f"{kind}_p1", (later[kind] >= 1).astype(float), objective="binary")
-    boosters[f"{reader.DOCKS}_p1"] = fit(f"{reader.DOCKS}_p1", (rows["y_bornes"] >= 1).astype(float), objective="binary")
+    boosters[f"{reader.DOCKS}_p1"] = fit(f"{reader.DOCKS}_p1", (seen["y_bornes"] >= 1).astype(float), objective="binary")
     modeles = {"variables": list(VARIABLES), "deciles": list(DECILES), "modeles": {name: forest_json(b) for name, b in boosters.items()}}
     return modeles, habit_json(habit_table(rows, type_jour, hour)), boosters
 
