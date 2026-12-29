@@ -18,6 +18,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secrets:
+    name: Aucun mot de passe dans le code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chercher un mot de passe ou une clé
+        run: .githooks/pre-push --tout
+
   android:
     name: Module partagé et Android
     runs-on: ubuntu-latest

@@ -1,0 +1,65 @@
+#!/usr/bin/perl
+# Empêche de publier un mot de passe, une clé, ou l'historique du dépôt d'avant sa réécriture du 29 décembre 2026.
+# Une fois par clone : git config core.hooksPath .githooks
+#   git push               lit ce que chaque branche ajoute, et refuse l'envoi
+#   .githooks/pre-push --tout   lit tous les fichiers du dépôt (vérifications automatiques sur GitHub)
+use strict;
+use warnings;
+
+# L'historique a été réécrit à partir de $FORK : toute autre suite que $NEXT est l'ancien, même fusionné au nouveau.
+my $FORK = 'b423249a90c4ebb4272d058fb25ace63e176bfdf';
+my $NEXT = '453eb9198369411e6232bc93194692177f6fd27d';
+my $FILES = qr{(^|/)(Secrets\.swift|\.dev\.vars|\.env|keystore\.properties|wrangler-account\.json)$|\.(jks|keystore|p8|p12|mobileprovision)$}i;
+my $NAME  = qr{password|passwd|mot_?de_?passe|secret|api_?key|access_?token|import_key}i;
+my @SECRETS = (
+    qr{-----BEGIN [A-Z ]*PRIVATE KEY},
+    qr{\b(gh[pousr]_\w{36}|github_pat_\w{30}|sk-ant-[\w-]{20}|AKIA[0-9A-Z]{16})},
+    # Un nom de secret suivi d'une valeur écrite en toutes lettres ; une variable (« $… ») n'en est pas une.
+    qr{$NAME\w*["']?\s*(?::\s*String\s*)?[:=]\s*["'](?=[^"']*[\d\W])[^"'\$<\{\s]{8,}["']},
+    qr{<key>\w*$NAME\w*</key>\s*<string>[^<\$]+</string>}s,
+);
+
+my @problems;
+
+# Dit où, jamais quoi : la valeur ne doit pas se retrouver dans un journal public.
+sub check {
+    my ($where, $text) = @_;
+    push @problems, $where if grep { $text =~ $_ } @SECRETS;
+}
+
+sub lines { my $pid = open(my $out, '-|', @_) or die "git : $!"; my @all = <$out>; close $out or die "git a échoué\n"; chomp @all; return @all }
+
+if (@ARGV && $ARGV[0] eq '--tout') {
+    for my $file (lines(qw(git -c core.quotePath=false ls-files))) {
+        push @problems, $file if $file =~ $FILES;
+        next unless -f $file && -T $file;
+        open(my $in, '<', $file) or die "$file : $!";
+        check($file, do { local $/; <$in> });
+    }
+} else {
+    while (my $line = <STDIN>) {
+        my (undef, $local, $remote_ref) = split ' ', $line;
+        next if $local =~ /^0+$/;
+        if (grep { /^(\w+) .*$FORK/ && $1 ne $NEXT } lines(qw(git rev-list --parents), $local)) {
+            push @problems, "$remote_ref (ancien historique du dépôt, à remplacer par celui de GitHub)";
+            next;
+        }
+        for my $commit (lines(qw(git rev-list), $local, qw(--not --remotes))) {
+            my ($file, %added) = ('');
+            for (lines(qw(git -c core.quotePath=false show --first-parent --format= --no-color --no-ext-diff --unified=0), $commit)) {
+                if (m{^\+\+\+ (?:b/)?(.*)}) { $file = $1; $added{$file} = '' if $file ne '/dev/null' }
+                elsif (/^\+(.*)/) { $added{$file} .= "$1\n" }
+            }
+            for (sort keys %added) {
+                push @problems, "$_ (" . substr($commit, 0, 7) . ')' if $_ =~ $FILES;
+                check("$_ (" . substr($commit, 0, 7) . ')', $added{$_});
+            }
+        }
+    }
+}
+
+if (@problems) {
+    my %seen;
+    print STDERR "Un secret serait publié. À retirer avant d'envoyer :\n", map { "  $_\n" } grep { !$seen{$_}++ } @problems;
+    exit 1;
+}
