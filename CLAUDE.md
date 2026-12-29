@@ -40,11 +40,11 @@ Toute la logique métier **doit vivre dans `:shared`** (module KMP) et être par
 - Les `@Published` sur un `ObservableObject` impliquent `@MainActor` — toujours déclarer la classe `@MainActor`.
 - Les mutations d'état passent par des méthodes — pas d'accès direct à des `var` depuis l'extérieur de leur type owner.
 
-### Secrets
+### Contrôle avant envoi
 
-Le dépôt est public : ni mot de passe, ni clé, même un instant. Les identifiants de Grand Lyon ne vivent que dans les secrets du relais
-Cloudflare. L'historique a été réécrit le 29 décembre 2026 : ne jamais fusionner ni renvoyer une copie d'avant cette date. `.githooks/pre-push` refuse les deux (`git config core.hooksPath .githooks`, une fois par clone), et les
-vérifications automatiques relisent tout le code avec lui.
+Le dépôt est public : aucun identifiant n'y est écrit, ils vivent dans les réglages du relais. `.githooks/pre-push` relit ce qui part
+(`git config core.hooksPath .githooks`, une fois par clone), et les vérifications automatiques relisent tout avec lui. Travailler
+depuis un clone à jour, jamais depuis une ancienne copie.
 
 ---
 
