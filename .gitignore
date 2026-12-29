@@ -99,4 +99,4 @@ nohup.out
 captures-tests/**/*.png
 
 # Cache local de wrangler (déploiement du relais)
-cloudflare-worker/.wrangler/
+.wrangler/
