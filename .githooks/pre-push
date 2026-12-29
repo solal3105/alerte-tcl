@@ -1,12 +1,11 @@
 #!/usr/bin/perl
-# Empêche de publier un mot de passe, une clé, ou l'historique du dépôt d'avant sa réécriture du 29 décembre 2026.
-# Une fois par clone : git config core.hooksPath .githooks
+# Contrôle de ce qui part sur GitHub. À activer une fois par clone : git config core.hooksPath .githooks
 #   git push               lit ce que chaque branche ajoute, et refuse l'envoi
 #   .githooks/pre-push --tout   lit tous les fichiers du dépôt (vérifications automatiques sur GitHub)
 use strict;
 use warnings;
 
-# L'historique a été réécrit à partir de $FORK : toute autre suite que $NEXT est l'ancien, même fusionné au nouveau.
+# Seul l'historique actuel est accepté : après $FORK vient $NEXT.
 my $FORK = 'b423249a90c4ebb4272d058fb25ace63e176bfdf';
 my $NEXT = '453eb9198369411e6232bc93194692177f6fd27d';
 my $FILES = qr{(^|/)(Secrets\.swift|\.dev\.vars|\.env|keystore\.properties|wrangler-account\.json)$|\.(jks|keystore|p8|p12|mobileprovision)$}i;
@@ -41,7 +40,7 @@ if (@ARGV && $ARGV[0] eq '--tout') {
         my (undef, $local, $remote_ref) = split ' ', $line;
         next if $local =~ /^0+$/;
         if (grep { /^(\w+) .*$FORK/ && $1 ne $NEXT } lines(qw(git rev-list --parents), $local)) {
-            push @problems, "$remote_ref (ancien historique du dépôt, à remplacer par celui de GitHub)";
+            push @problems, "$remote_ref (copie trop ancienne du dépôt : repartir d'un clone neuf)";
             next;
         }
         for my $commit (lines(qw(git rev-list), $local, qw(--not --remotes))) {
@@ -60,6 +59,6 @@ if (@ARGV && $ARGV[0] eq '--tout') {
 
 if (@problems) {
     my %seen;
-    print STDERR "Un secret serait publié. À retirer avant d'envoyer :\n", map { "  $_\n" } grep { !$seen{$_}++ } @problems;
+    print STDERR "Envoi refusé, à revoir :\n", map { "  $_\n" } grep { !$seen{$_}++ } @problems;
     exit 1;
 }
