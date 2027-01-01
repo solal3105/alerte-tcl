@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -13,6 +14,8 @@ import androidx.work.WorkerParameters
 import com.alertetcl.android.MainActivity
 import com.alertetcl.android.R
 import com.alertetcl.android.data.FavoritesStore
+import com.alertetcl.android.ui.colorFromHex
+import com.alertetcl.shared.design.AppColors
 import com.alertetcl.shared.models.AlertNotifications
 import com.alertetcl.shared.models.LinesHub
 import com.alertetcl.shared.services.TclApiService
@@ -72,7 +75,8 @@ class AlertWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(ctx, NotificationChannels.ALERTS_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(colorFromHex(AppColors.accent.light).toArgb())
             .setContentTitle(AlertNotifications.title(alert, pending.phase))
             .setContentText(AlertNotifications.subtitle(alert, pending.phase))
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
