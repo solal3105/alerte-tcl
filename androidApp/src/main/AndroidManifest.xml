@@ -15,9 +15,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="false">
 
+        <!-- singleTop : ouverte par une notification, l'application se posait sinon une fois de plus par-dessus elle-même, avec sa
+             carte, à chaque retour par son icône ; et l'inverse. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="Lyon Pocket"
             android:theme="@style/Theme.AlerteTCL"
             android:screenOrientation="portrait">
