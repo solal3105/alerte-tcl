@@ -12,8 +12,8 @@ android {
         applicationId = "com.alertetcl.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "2.2"
+        versionCode = 9
+        versionName = "3.0"
     }
 
     buildFeatures {
@@ -55,7 +55,7 @@ android {
     buildTypes {
         release {
             // R8 retire de l'application publiée ce dont elle ne se sert pas et raccourcit les noms, ce que la Play Console demande
-            // d'ici février 2027. Les bibliothèques (sérialisation, Ktor, MapLibre, Play Billing, WorkManager) apportent leurs propres
+            // d'ici février 2027. Les bibliothèques (sérialisation, Ktor, MapLibre, WorkManager) apportent leurs propres
             // règles de conservation ; les nôtres sont dans proguard-rules.pro.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -90,8 +90,6 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime)
-
-    implementation(libs.billing.client)
 
     debugImplementation(libs.compose.ui.tooling)
 }

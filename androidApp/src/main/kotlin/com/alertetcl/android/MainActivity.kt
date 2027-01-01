@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        touchedLine = intent.getStringExtra(EXTRA_LINE)
+        // Revenir par l'icône ne fait pas oublier la notification touchée juste avant
+        intent.getStringExtra(EXTRA_LINE)?.let { touchedLine = it }
     }
 
     companion object {
